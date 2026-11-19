@@ -1,9 +1,10 @@
 # Bookie
 
-A rental income and expense tracking app with a Spring Boot backend and a React + Tauri desktop UI.
+A household income and expense tracking desktop app built with Spring Boot, React, and Tauri.
 
 ## Contributor Docs
 
+- `PRODUCT.md` for product scope, core user workflows, trust invariants, and non-goals
 - `AGENTS.md` for coding-agent instructions, style rules, and testing requirements
 - `ARCHITECTURE.md` for the architecture overview, conventions, and environment variables, with
   detailed topic docs under `docs/architecture/`

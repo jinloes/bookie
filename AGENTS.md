@@ -4,6 +4,8 @@ This file contains general instructions for coding agents. Tech-stack-specific g
 - **Backend (Java/Spring)**: Guidelines in this file
 - **Frontend (React)**: See `frontend/AGENTS.md`
 
+Product scope, user workflows, trust invariants, and non-goals are in `PRODUCT.md` — read it when
+planning, designing, or changing user-facing behavior.
 Architecture and system details are in `ARCHITECTURE.md` (an index) and the topic docs under
 `docs/architecture/` — read only the topic doc for the area you are changing.
 
@@ -69,6 +71,7 @@ Architecture and system details are in `ARCHITECTURE.md` (an index) and the topi
 
 ## Documentation Maintenance
 
+- After any change to user-facing capabilities, workflows, domain scope, product invariants, or non-goals, update `PRODUCT.md` to match (keep it current-state only — no roadmaps, changelogs, or schema/API internals)
 - After any change to setup steps, environment variables, tech stack, or project structure, update `README.md` to match
 - Keep architecture/system details in the matching `docs/architecture/*.md` topic doc and keep `ARCHITECTURE.md` as a short index; add a new topic doc (and index row) rather than growing one past ~20 KB
 
