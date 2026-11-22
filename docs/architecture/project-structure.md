@@ -85,7 +85,7 @@ backend/src/main/resources/
 frontend/
   src/          React source
   src-tauri/    Tauri desktop wrapper (Rust)
-    src/lib.rs  Backend lifecycle + window management
+    src/        App setup (lib.rs), backend lifecycle, crash supervisor, restore restart, tray
     tauri.conf.json
   vite.config.js  Builds to frontend/dist (consumed by Tauri)
 diagrams/

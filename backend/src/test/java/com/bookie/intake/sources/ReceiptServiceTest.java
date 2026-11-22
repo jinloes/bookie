@@ -75,7 +75,14 @@ class ReceiptServiceTest {
             ledgerImportReferenceQuery,
             ledgerTransactionService,
             inboxItemStore,
-            inboxCommandsProvider);
+            inboxCommandsProvider,
+            new ReceiptArchiver(
+                CLOCK,
+                oneDrive,
+                receiptHashRepository,
+                ledgerImportReferenceQuery,
+                ledgerTransactionService),
+            new ReceiptDirectoryScanner(oneDrive, msalTokenService, ledgerImportReferenceQuery));
   }
 
   @Nested

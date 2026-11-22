@@ -2,3 +2,4 @@
 frontend/package-lock.json
 frontend/src-tauri/Cargo.lock
 frontend/src-tauri/icons/
+frontend/src/generated/api/

@@ -17,6 +17,7 @@ The frontend is a **React + Vite** app delivered as a **Tauri 2** desktop applic
 **API calls:**
 - In dev mode (`import.meta.env.DEV = true`): Vite proxies `/api` → `http://localhost:48763`
 - In production (Tauri bundle): API calls go to `http://localhost:48763/api` directly
+- `src/api/index.js` is the sole seam over `src/generated/api/` — never hand-edit or bulk-read `src/generated/api/**`; regenerate from the backend spec (`./gradlew test --tests com.bookie.architecture.OpenApiSpecExportTest` in `backend/`, then `npm run generate:api:spec`)
 
 ## Code Style
 
@@ -25,6 +26,7 @@ The frontend is a **React + Vite** app delivered as a **Tauri 2** desktop applic
 - Prettier and ESLint are integrated to avoid conflicting rules
 - Use standard React patterns: hooks, functional components, composition
 - Prefer explicit over implicit; component APIs should be clear from the JSX
+- Respect the 264k context-window rules in root `AGENTS.md`: keep pages, components, hooks, and `src-tauri/src/` Rust modules under ~20 KB (~500 lines) by extracting subcomponents, hooks, or Rust submodules rather than growing monoliths
 
 ## Testing
 

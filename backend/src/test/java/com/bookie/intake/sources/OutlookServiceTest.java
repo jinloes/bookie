@@ -94,22 +94,28 @@ class OutlookServiceTest {
                   .toList());
           return response;
         });
+    OutlookMailPort graphMailPort = new MicrosoftGraphOutlookAdapter(graphClient);
     outlookService =
         new OutlookService(
-            new MicrosoftGraphOutlookAdapter(graphClient),
-            pdfExtractorService,
-            ledgerImportReferenceQuery,
+            graphMailPort,
             outlookSettingsRepository,
             financialActivityService,
-            inboxItemStore);
+            inboxItemStore,
+            new OutlookRentalEmailLoader(
+                graphMailPort,
+                ledgerImportReferenceQuery,
+                outlookSettingsRepository,
+                inboxItemStore),
+            new OutlookMessageContentReader(graphMailPort, pdfExtractorService, inboxItemStore));
     attachmentService =
         new OutlookService(
             outlookMail,
-            pdfExtractorService,
-            ledgerImportReferenceQuery,
             outlookSettingsRepository,
             financialActivityService,
-            inboxItemStore);
+            inboxItemStore,
+            new OutlookRentalEmailLoader(
+                outlookMail, ledgerImportReferenceQuery, outlookSettingsRepository, inboxItemStore),
+            new OutlookMessageContentReader(outlookMail, pdfExtractorService, inboxItemStore));
   }
 
   @Nested

@@ -9,6 +9,36 @@ planning, designing, or changing user-facing behavior.
 Architecture and system details are in `ARCHITECTURE.md` (an index) and the topic docs under
 `docs/architecture/` — read only the topic doc for the area you are changing.
 
+## Context Window Budget (264k)
+
+This repository (~1M tracked tokens; ~600k excluding lockfiles and generated clients) is several
+times larger than a 264k token context window once system prompts, tool/MCP schemas, diffs, and
+command output are included. Both agent workflows and code/doc changes must preserve a small,
+high-signal working set:
+
+- **Load docs progressively:** Do not bulk-read docs or packages upfront. Read `PRODUCT.md` for
+  user-facing behavior, `ARCHITECTURE.md` plus only the matching `docs/architecture/*.md` topic doc
+  for structural changes, `frontend/AGENTS.md` for frontend/Tauri work, `backend/MIGRATIONS.md` for
+  Flyway/schema changes, and `diagrams/*.md` only when inspecting or updating flows/ERDs.
+- **Keep files under ~20 KB (~500 lines):** Individual docs, Java classes, React pages/components,
+  Rust modules (`frontend/src-tauri/src/`), and test classes should stay under ~20 KB so each fits
+  in a single `view` read without truncation. Split growing services, UI surfaces, or test suites
+  into cohesive collaborators, hooks/subcomponents, or focused `*Test` classes rather than
+  extending monoliths; use ranged reads (`view_range`) when inspecting existing >20 KB files.
+- **Preserve module and client seams:** Keep backend work inside Spring Modulith `@NamedInterface`
+  boundaries (`ModuleBoundaryTest`) and route frontend API usage through `frontend/src/api/index.js`
+  so a typical task touches one vertical slice (~15k–45k tokens) instead of cross-cutting internals.
+- **Skip generated, frozen, and noisy artifacts:** Never hand-read or edit
+  `frontend/src/generated/api/**` (inspect `frontend/src/api/index.js` or backend DTOs/controllers,
+  and regenerate via `OpenApiSpecExportTest` + `npm run generate:api:spec`). Avoid reading
+  historical `db/migration*` SQL unless working on migrations. Keep lockfiles, generated API
+  clients (`frontend/src/generated/api/`), and binary asset folders excluded from ripgrep in
+  `.ignore`.
+- **Scope searches and test runs:** Narrow `grep`/`glob` to the target module or directory instead
+  of repo-wide scans. Iterate with targeted, quiet test runs (e.g.
+  `./gradlew test --tests com.bookie...FooTest -q`, `npx vitest run src/.../Foo.test.jsx`) so
+  build/test output does not flood context, reserving full suite runs for final verification.
+
 ## Backend Code Style (Java)
 
 - Java code must follow the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html) — this includes always using braces for all block statements, even single-line `if`/`else`/`for`/`while` bodies
@@ -71,6 +101,7 @@ Architecture and system details are in `ARCHITECTURE.md` (an index) and the topi
 
 ## Documentation Maintenance
 
+- Keep always-loaded and index docs (`AGENTS.md`, `frontend/AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`) concise (<12 KB each) so baseline prompt overhead stays low within the 264k context window
 - After any change to user-facing capabilities, workflows, domain scope, product invariants, or non-goals, update `PRODUCT.md` to match (keep it current-state only — no roadmaps, changelogs, or schema/API internals)
 - After any change to setup steps, environment variables, tech stack, or project structure, update `README.md` to match
 - Keep architecture/system details in the matching `docs/architecture/*.md` topic doc and keep `ARCHITECTURE.md` as a short index; add a new topic doc (and index row) rather than growing one past ~20 KB

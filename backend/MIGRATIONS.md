@@ -84,7 +84,7 @@ the renamed `PAYERS*` tables must match their `COUNTERPARTIES*` successor counts
 plus expense totals per direction and year must equal the active ledger totals afterwards.
 New tables and columns are allowed; reconciliation projects post-migration rows onto the
 pre-migration columns so additive schema changes cannot hide a changed legacy value. A migration
-that deliberately rewrites a column registers it in `MigrationIntegrityVerifier.REWRITTEN_COLUMNS`
+that deliberately rewrites a column registers it in `MigrationReconciler.REWRITTEN_COLUMNS`
 under its version; that column alone is skipped, and only for upgrades crossing that version, so the
 migration must carry its own postcheck. V23 registers
 `ACTIVITY_REPORTING_PROFILE_ASSIGNMENTS.EFFECTIVE_FROM`.

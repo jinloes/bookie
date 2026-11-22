@@ -54,7 +54,9 @@ class ReportServiceTest {
   void setUp() {
     reportService =
         new ReportService(
-            ledgerReportQuery, activityCatalog, categoryCatalog, reportPolicyResolver);
+            ledgerReportQuery,
+            activityCatalog,
+            new ReportPolicyEvaluator(categoryCatalog, reportPolicyResolver));
     owner = HouseholdMember.builder().id(1L).name("Alex").active(true).build();
     teaching = activity(10L, "Teaching", ActivityType.EMPLOYMENT, TaxTreatment.W2, owner);
     tutoring =
