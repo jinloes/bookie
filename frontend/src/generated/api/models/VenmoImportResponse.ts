@@ -21,46 +21,16 @@ import { mapValues } from '../runtime';
 export interface VenmoImportResponse {
   /**
    *
-   * @type {number}
+   * @type {string}
    * @memberof VenmoImportResponse
    */
-  totalRows?: number;
+  activityName?: string;
   /**
    *
    * @type {number}
    * @memberof VenmoImportResponse
    */
   importedRows?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof VenmoImportResponse
-   */
-  skippedSenderRows?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof VenmoImportResponse
-   */
-  skippedOutgoingRows?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof VenmoImportResponse
-   */
-  skippedDuplicateRows?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof VenmoImportResponse
-   */
-  skippedInvalidRows?: number;
-  /**
-   *
-   * @type {string}
-   * @memberof VenmoImportResponse
-   */
-  senderFilter?: string;
   /**
    *
    * @type {string}
@@ -72,7 +42,43 @@ export interface VenmoImportResponse {
    * @type {string}
    * @memberof VenmoImportResponse
    */
-  activityName?: string;
+  senderFilter?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof VenmoImportResponse
+   */
+  skippedDuplicateRows?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof VenmoImportResponse
+   */
+  skippedIncomingRows?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof VenmoImportResponse
+   */
+  skippedInvalidRows?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof VenmoImportResponse
+   */
+  skippedOutgoingRows?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof VenmoImportResponse
+   */
+  skippedSenderRows?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof VenmoImportResponse
+   */
+  totalRows?: number;
 }
 
 /**
@@ -94,17 +100,19 @@ export function VenmoImportResponseFromJSONTyped(
     return json;
   }
   return {
-    totalRows: json['totalRows'] == null ? undefined : json['totalRows'],
+    activityName: json['activityName'] == null ? undefined : json['activityName'],
     importedRows: json['importedRows'] == null ? undefined : json['importedRows'],
-    skippedSenderRows: json['skippedSenderRows'] == null ? undefined : json['skippedSenderRows'],
-    skippedOutgoingRows:
-      json['skippedOutgoingRows'] == null ? undefined : json['skippedOutgoingRows'],
+    propertyName: json['propertyName'] == null ? undefined : json['propertyName'],
+    senderFilter: json['senderFilter'] == null ? undefined : json['senderFilter'],
     skippedDuplicateRows:
       json['skippedDuplicateRows'] == null ? undefined : json['skippedDuplicateRows'],
+    skippedIncomingRows:
+      json['skippedIncomingRows'] == null ? undefined : json['skippedIncomingRows'],
     skippedInvalidRows: json['skippedInvalidRows'] == null ? undefined : json['skippedInvalidRows'],
-    senderFilter: json['senderFilter'] == null ? undefined : json['senderFilter'],
-    propertyName: json['propertyName'] == null ? undefined : json['propertyName'],
-    activityName: json['activityName'] == null ? undefined : json['activityName'],
+    skippedOutgoingRows:
+      json['skippedOutgoingRows'] == null ? undefined : json['skippedOutgoingRows'],
+    skippedSenderRows: json['skippedSenderRows'] == null ? undefined : json['skippedSenderRows'],
+    totalRows: json['totalRows'] == null ? undefined : json['totalRows'],
   };
 }
 
@@ -121,14 +129,15 @@ export function VenmoImportResponseToJSONTyped(
   }
 
   return {
-    totalRows: value['totalRows'],
-    importedRows: value['importedRows'],
-    skippedSenderRows: value['skippedSenderRows'],
-    skippedOutgoingRows: value['skippedOutgoingRows'],
-    skippedDuplicateRows: value['skippedDuplicateRows'],
-    skippedInvalidRows: value['skippedInvalidRows'],
-    senderFilter: value['senderFilter'],
-    propertyName: value['propertyName'],
     activityName: value['activityName'],
+    importedRows: value['importedRows'],
+    propertyName: value['propertyName'],
+    senderFilter: value['senderFilter'],
+    skippedDuplicateRows: value['skippedDuplicateRows'],
+    skippedIncomingRows: value['skippedIncomingRows'],
+    skippedInvalidRows: value['skippedInvalidRows'],
+    skippedOutgoingRows: value['skippedOutgoingRows'],
+    skippedSenderRows: value['skippedSenderRows'],
+    totalRows: value['totalRows'],
   };
 }

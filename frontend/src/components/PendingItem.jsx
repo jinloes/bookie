@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Collapse,
   Group,
   Loader,
@@ -153,6 +154,9 @@ export default function PendingItem({
   payers,
   activities,
   defaultExpanded = false,
+  selected = false,
+  onToggleSelect = undefined,
+  onDraftChange = undefined,
   onSaved,
   onDismissed = undefined,
   onPayerCreated = undefined,
@@ -245,9 +249,9 @@ export default function PendingItem({
 
   useEffect(() => {
     if (item.state !== PENDING_STATUS.READY) return;
-    // A newer server version (e.g. a reparse) replaces the form only while it is unedited.
+    // A newer server version or late-resolving catalog replaces the form only while it is unedited.
     const pristine = form === initialFormRef.current;
-    if (form && (formVersionRef.current === item.version || !pristine)) return;
+    if (form && !pristine) return;
     const matchedProperty = item.propertyName
       ? (properties.find((p) => p.name.toLowerCase() === item.propertyName.toLowerCase()) ??
         properties.find((p) =>
@@ -262,6 +266,7 @@ export default function PendingItem({
           matchedProperty && String(activity.property?.id) === String(matchedProperty.id)
       ) ??
       null;
+    const resolvedActivityId = matchedActivity?.id ?? item.activity?.id ?? null;
     let initial;
     if (isIncome) {
       initial = {
@@ -272,7 +277,7 @@ export default function PendingItem({
         source: item.sourceLabel ?? item.counterpartyName ?? '',
         counterpartyId: item.counterpartyId ?? null,
         propertyId: matchedProperty?.id ?? null,
-        activityId: matchedActivity?.id ?? null,
+        activityId: resolvedActivityId,
         categoryId: item.category?.neutralCategoryId ?? null,
       };
     } else {
@@ -283,6 +288,7 @@ export default function PendingItem({
               (p.aliases ?? []).some((a) => a.toLowerCase() === item.counterpartyName.toLowerCase())
           ) ?? null)
         : null;
+      const resolvedPayerId = item.counterpartyId ?? matchedPayer?.id ?? null;
       initial = {
         direction: EMAIL_TYPE.EXPENSE,
         amount: item.amount ?? '',
@@ -290,10 +296,18 @@ export default function PendingItem({
         date: item.date ?? '',
         categoryId: item.category?.neutralCategoryId ?? null,
         propertyId: matchedProperty?.id ?? null,
-        activityId: matchedActivity?.id ?? null,
-        payerId: matchedPayer?.id ?? null,
-        suggestedPayerName: !matchedPayer && item.counterpartyName ? item.counterpartyName : null,
+        activityId: resolvedActivityId,
+        payerId: resolvedPayerId,
+        suggestedPayerName:
+          !resolvedPayerId && item.counterpartyName ? item.counterpartyName : null,
       };
+    }
+    if (
+      form &&
+      formVersionRef.current === item.version &&
+      JSON.stringify(initial) === JSON.stringify(initialFormRef.current)
+    ) {
+      return;
     }
     formVersionRef.current = item.version;
     initialFormRef.current = initial;
@@ -317,6 +331,19 @@ export default function PendingItem({
     payers,
     properties,
   ]);
+
+  useEffect(() => {
+    if (form && onDraftChange) {
+      const initial = initialFormRef.current;
+      const classificationEdited = Boolean(
+        initial &&
+        (String(form.direction ?? '') !== String(initial.direction ?? '') ||
+          String(form.activityId ?? '') !== String(initial.activityId ?? '') ||
+          String(form.categoryId ?? '') !== String(initial.categoryId ?? ''))
+      );
+      onDraftChange(item.id, form, classificationEdited);
+    }
+  }, [form, item.id, onDraftChange]);
 
   const handleReset = () => {
     if (initialFormRef.current) {
@@ -429,6 +456,15 @@ export default function PendingItem({
       </Modal>
 
       <Group justify="space-between" wrap="nowrap" align="flex-start">
+        {onToggleSelect && !isProcessing && (
+          <Checkbox
+            mt={3}
+            size="xs"
+            checked={selected}
+            onChange={() => onToggleSelect(item.id)}
+            aria-label={`Select ${item.subject || item.description || item.counterpartyName || `item ${item.id}`}`}
+          />
+        )}
         <UnstyledButton
           aria-expanded={expanded}
           aria-controls={`pending-item-content-${item.id}`}

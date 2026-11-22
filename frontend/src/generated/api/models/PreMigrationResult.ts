@@ -29,16 +29,16 @@ import {
 export interface PreMigrationResult {
   /**
    *
-   * @type {Array<BackupFile>}
-   * @memberof PreMigrationResult
-   */
-  uploaded?: Array<BackupFile>;
-  /**
-   *
    * @type {string}
    * @memberof PreMigrationResult
    */
   localDirectory?: string;
+  /**
+   *
+   * @type {Array<BackupFile>}
+   * @memberof PreMigrationResult
+   */
+  uploaded?: Array<BackupFile>;
 }
 
 /**
@@ -60,11 +60,11 @@ export function PreMigrationResultFromJSONTyped(
     return json;
   }
   return {
+    localDirectory: json['localDirectory'] == null ? undefined : json['localDirectory'],
     uploaded:
       json['uploaded'] == null
         ? undefined
         : (json['uploaded'] as Array<any>).map(BackupFileFromJSON),
-    localDirectory: json['localDirectory'] == null ? undefined : json['localDirectory'],
   };
 }
 
@@ -81,10 +81,10 @@ export function PreMigrationResultToJSONTyped(
   }
 
   return {
+    localDirectory: value['localDirectory'],
     uploaded:
       value['uploaded'] == null
         ? undefined
         : (value['uploaded'] as Array<any>).map(BackupFileToJSON),
-    localDirectory: value['localDirectory'],
   };
 }

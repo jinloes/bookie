@@ -285,7 +285,8 @@ class InboxItemCreationServiceTest {
     void returnsTheConcurrentlyCreatedItemAfterAUniqueIdentityConflict() {
       InboxItem concurrent = item(9L, ExpenseSource.RECEIPT, InboxState.QUEUED);
       when(inboxItemStore.findBySourceIdentity(ExpenseSource.RECEIPT, "drive-1"))
-          .thenReturn(Optional.empty(), Optional.of(concurrent));
+          .thenReturn(Optional.empty())
+          .thenReturn(Optional.of(concurrent));
       doThrow(new DataIntegrityViolationException("uk_inbox_items_origin_identity"))
           .when(inboxItemStore)
           .save(any());
@@ -347,6 +348,40 @@ class InboxItemCreationServiceTest {
             assertThat(artifact.getTextValue()).isEqualTo("acct-9");
           });
       verify(inboxItemStore).save(item);
+    }
+
+    @Test
+    void populatesMissingReceiptArtifactChecksumFromParsedBytes() {
+      InboxItem item = item(6L, ExpenseSource.RECEIPT, InboxState.PROCESSING);
+      item.addArtifact(
+          InboxArtifact.builder()
+              .type(InboxArtifactType.RECEIPT)
+              .externalId("ext-scan-1")
+              .fileName("scan.pdf")
+              .build());
+      when(inboxItemStore.findById(6L)).thenReturn(Optional.of(item));
+      when(activityCatalog.resolveForSuggestedProperty("Main St")).thenReturn(rental);
+      NeutralCategory repairs = NeutralCategory.builder().id(11L).build();
+      when(financialCategoryService.resolve(
+              null, "REPAIRS", TransactionDirection.EXPENSE, rental, LocalDate.of(2026, 3, 2)))
+          .thenReturn(repairs);
+      String sha = "b".repeat(64);
+
+      service.markReady(6L, suggestion(EmailType.EXPENSE, null, "REPAIRS"), List.of(), sha);
+
+      assertThat(item.getArtifacts())
+          .filteredOn(artifact -> artifact.getType() == InboxArtifactType.RECEIPT)
+          .singleElement()
+          .extracting(InboxArtifact::getSha256)
+          .isEqualTo(sha);
+
+      String updatedSha = "c".repeat(64);
+      service.markReady(6L, suggestion(EmailType.EXPENSE, null, "REPAIRS"), List.of(), updatedSha);
+      assertThat(item.getArtifacts())
+          .filteredOn(artifact -> artifact.getType() == InboxArtifactType.RECEIPT)
+          .singleElement()
+          .extracting(InboxArtifact::getSha256)
+          .isEqualTo(updatedSha);
     }
 
     @Test

@@ -21,12 +21,6 @@ import { mapValues } from '../runtime';
 export interface BackupStatus {
   /**
    *
-   * @type {string}
-   * @memberof BackupStatus
-   */
-  vendor?: string;
-  /**
-   *
    * @type {boolean}
    * @memberof BackupStatus
    */
@@ -37,6 +31,12 @@ export interface BackupStatus {
    * @memberof BackupStatus
    */
   keyConfirmed?: boolean;
+  /**
+   *
+   * @type {string}
+   * @memberof BackupStatus
+   */
+  vendor?: string;
 }
 
 /**
@@ -55,9 +55,9 @@ export function BackupStatusFromJSONTyped(json: any, ignoreDiscriminator: boolea
     return json;
   }
   return {
-    vendor: json['vendor'] == null ? undefined : json['vendor'],
     frozen: json['frozen'] == null ? undefined : json['frozen'],
     keyConfirmed: json['keyConfirmed'] == null ? undefined : json['keyConfirmed'],
+    vendor: json['vendor'] == null ? undefined : json['vendor'],
   };
 }
 
@@ -74,8 +74,8 @@ export function BackupStatusToJSONTyped(
   }
 
   return {
-    vendor: value['vendor'],
     frozen: value['frozen'],
     keyConfirmed: value['keyConfirmed'],
+    vendor: value['vendor'],
   };
 }

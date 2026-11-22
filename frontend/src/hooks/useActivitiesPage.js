@@ -3,6 +3,7 @@ import { notifications } from '@mantine/notifications';
 import {
   createFinancialActivity,
   createHouseholdMember,
+  getActivityKeywords,
   getFinancialActivities,
   getFinancialActivityTypes,
   getHouseholdMembers,
@@ -29,6 +30,10 @@ export function useActivitiesPage() {
   const taxTreatmentsQuery = useQuery({
     queryKey: queryKeys.taxTreatments,
     queryFn: getTaxTreatments,
+  });
+  const activityKeywordsQuery = useQuery({
+    queryKey: queryKeys.activityKeywords,
+    queryFn: getActivityKeywords,
   });
 
   const saveActivity = async (id, data) => {
@@ -67,6 +72,7 @@ export function useActivitiesPage() {
     members: membersQuery.data ?? [],
     activityTypes: activityTypesQuery.data ?? [],
     taxTreatments: taxTreatmentsQuery.data ?? [],
+    activityKeywords: activityKeywordsQuery.data ?? [],
     isLoading:
       activitiesQuery.isLoading ||
       membersQuery.isLoading ||

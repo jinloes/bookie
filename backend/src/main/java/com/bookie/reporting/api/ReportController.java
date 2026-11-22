@@ -37,4 +37,15 @@ public class ReportController {
     return ReportResponses.ScheduleEReportResponse.from(
         reportService.scheduleE(year, ownerId, activityId));
   }
+
+  @Operation(operationId = "getTaxSummaryReport")
+  @GetMapping("/tax-summary")
+  public ReportResponses.TaxSummaryReportResponse taxSummary(
+      @RequestParam com.bookie.catalog.reportpolicy.domain.ReportingProfileKey profile,
+      @RequestParam int year,
+      @RequestParam(required = false) Long ownerId,
+      @RequestParam(required = false) Long activityId) {
+    return ReportResponses.TaxSummaryReportResponse.from(
+        reportService.taxSummary(profile, year, ownerId, activityId));
+  }
 }

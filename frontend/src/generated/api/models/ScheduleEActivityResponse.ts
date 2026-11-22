@@ -42,10 +42,10 @@ export interface ScheduleEActivityResponse {
   activity?: FinancialActivityResponse;
   /**
    *
-   * @type {number}
+   * @type {Array<CategoryTotalResponse>}
    * @memberof ScheduleEActivityResponse
    */
-  rentalIncome?: number;
+  categories?: Array<CategoryTotalResponse>;
   /**
    *
    * @type {number}
@@ -60,10 +60,10 @@ export interface ScheduleEActivityResponse {
   netIncome?: number;
   /**
    *
-   * @type {Array<CategoryTotalResponse>}
+   * @type {number}
    * @memberof ScheduleEActivityResponse
    */
-  categories?: Array<CategoryTotalResponse>;
+  rentalIncome?: number;
 }
 
 /**
@@ -89,13 +89,13 @@ export function ScheduleEActivityResponseFromJSONTyped(
   return {
     activity:
       json['activity'] == null ? undefined : FinancialActivityResponseFromJSON(json['activity']),
-    rentalIncome: json['rentalIncome'] == null ? undefined : json['rentalIncome'],
-    expenses: json['expenses'] == null ? undefined : json['expenses'],
-    netIncome: json['netIncome'] == null ? undefined : json['netIncome'],
     categories:
       json['categories'] == null
         ? undefined
         : (json['categories'] as Array<any>).map(CategoryTotalResponseFromJSON),
+    expenses: json['expenses'] == null ? undefined : json['expenses'],
+    netIncome: json['netIncome'] == null ? undefined : json['netIncome'],
+    rentalIncome: json['rentalIncome'] == null ? undefined : json['rentalIncome'],
   };
 }
 
@@ -113,12 +113,12 @@ export function ScheduleEActivityResponseToJSONTyped(
 
   return {
     activity: FinancialActivityResponseToJSON(value['activity']),
-    rentalIncome: value['rentalIncome'],
-    expenses: value['expenses'],
-    netIncome: value['netIncome'],
     categories:
       value['categories'] == null
         ? undefined
         : (value['categories'] as Array<any>).map(CategoryTotalResponseToJSON),
+    expenses: value['expenses'],
+    netIncome: value['netIncome'],
+    rentalIncome: value['rentalIncome'],
   };
 }

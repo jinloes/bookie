@@ -14,6 +14,8 @@ const mockGetFinancialActivityTypes = vi.mocked(api.getFinancialActivityTypes);
 mockGetFinancialActivityTypes.mockResolvedValue([]);
 const mockGetTaxTreatments = vi.mocked(api.getTaxTreatments);
 mockGetTaxTreatments.mockResolvedValue([]);
+const mockGetActivityKeywords = vi.mocked(api.getActivityKeywords);
+mockGetActivityKeywords.mockResolvedValue([]);
 const mockCreateActivity = vi.mocked(api.createFinancialActivity);
 const mockCreateMember = vi.mocked(api.createHouseholdMember);
 

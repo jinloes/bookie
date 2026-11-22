@@ -198,6 +198,83 @@ public class JpaClassificationHistory implements ClassificationHistory {
         .toList();
   }
 
+  @Override
+  public List<ActivityKeywordHistory> getAllActivityKeywords() {
+    return keywordClassificationHistoryRepo.findAll().stream()
+        .map(history ->
+            ActivityKeywordHistory.builder()
+                .id(history.getId())
+                .keyword(history.getKeyword())
+                .activityId(history.getActivity() == null ? null : history.getActivity().getId())
+                .activityName(
+                    history.getActivity() == null ? null : history.getActivity().getName())
+                .categoryId(
+                    history.getNeutralCategory() == null
+                        ? null
+                        : history.getNeutralCategory().getId())
+                .categoryKey(
+                    history.getNeutralCategory() == null
+                        ? null
+                        : history.getNeutralCategory().getKey())
+                .categoryLabel(
+                    history.getNeutralCategory() == null
+                        ? null
+                        : history.getNeutralCategory().getLabel())
+                .categoryDirection(
+                    history.getNeutralCategory() == null
+                        ? null
+                        : history.getNeutralCategory().getDirection())
+                .occurrences(history.getOccurrences())
+                .version(history.getVersion())
+                .build())
+        .toList();
+  }
+
+  @Override
+  @Transactional
+  public boolean deleteActivityKeyword(Long id) {
+    if (id == null) {
+      return false;
+    }
+    return keywordClassificationHistoryRepo
+        .findById(id)
+        .map(entity -> {
+          keywordClassificationHistoryRepo.delete(entity);
+          return true;
+        })
+        .orElse(false);
+  }
+
+  @Override
+  @Transactional
+  public boolean deleteCounterpartyKeyword(Long id) {
+    if (id == null) {
+      return false;
+    }
+    return keywordPayerHistoryRepo
+        .findById(id)
+        .map(entity -> {
+          keywordPayerHistoryRepo.delete(entity);
+          return true;
+        })
+        .orElse(false);
+  }
+
+  @Override
+  @Transactional
+  public boolean deletePropertyKeyword(Long id) {
+    if (id == null) {
+      return false;
+    }
+    return keywordPropertyHistoryRepo
+        .findById(id)
+        .map(entity -> {
+          keywordPropertyHistoryRepo.delete(entity);
+          return true;
+        })
+        .orElse(false);
+  }
+
   public List<HistoryHint> getPayerHints(List<String> keywords) {
     if (CollectionUtils.isEmpty(keywords)) {
       return List.of();

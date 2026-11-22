@@ -215,23 +215,38 @@ export default function Backup() {
       'Could not confirm the backup key.'
     );
 
-  const handleRestore = (fileId, name) => {
+  const handleRestore = (fileId, name, category) => {
+    const isLegacy =
+      category === 'LEGACY' || (typeof name === 'string' && !name.endsWith('.bookiebak'));
     modals.openConfirmModal({
-      title: 'Restore backup',
+      title: isLegacy ? 'Restore unsigned legacy backup' : 'Restore backup',
       children: (
-        <Text size="sm">
-          Restore from <strong>{name}</strong>? Bookie validates the backup and keeps a safety copy
-          of the current data before replacing it. Older backups may need a backend restart to
-          activate.
-        </Text>
+        <Stack gap="xs">
+          <Text size="sm">
+            Restore from <strong>{name}</strong>? Bookie validates the backup and keeps a safety
+            copy of the current data before replacing it. Older backups may need a backend restart
+            to activate.
+          </Text>
+          {isLegacy && (
+            <Alert color="yellow" variant="light" p="xs">
+              <Text size="xs">
+                This legacy <code>.sql</code> backup is unencrypted and unsigned. Only restore it if
+                you trust the contents of your OneDrive backups folder.
+              </Text>
+            </Alert>
+          )}
+        </Stack>
       ),
-      labels: { confirm: 'Restore', cancel: 'Cancel' },
+      labels: { confirm: isLegacy ? 'Trust and restore' : 'Restore', cancel: 'Cancel' },
       confirmProps: { color: 'orange' },
       onConfirm: async () => {
         setMessage(null);
         setActionError(null);
         try {
-          const result = await runRestore(fileId);
+          const result = await runRestore(
+            fileId,
+            isLegacy ? { allowUnsignedLegacySql: true } : undefined
+          );
           if (result.outcome === 'manual-restart') {
             setPendingRestoreId(result.status.restoreId);
             setMessage(
@@ -419,7 +434,7 @@ export default function Backup() {
                         leftSection={<IconCloudDownload size={14} />}
                         loading={restoringId === b.id}
                         disabled={isRestoring || restartPending}
-                        onClick={() => handleRestore(b.id, b.name)}
+                        onClick={() => handleRestore(b.id, b.name, b.category)}
                       >
                         Restore
                       </Button>

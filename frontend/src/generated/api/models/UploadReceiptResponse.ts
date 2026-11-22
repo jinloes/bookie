@@ -29,16 +29,16 @@ import {
 export interface UploadReceiptResponse {
   /**
    *
-   * @type {ReceiptDto}
-   * @memberof UploadReceiptResponse
-   */
-  receipt?: ReceiptDto;
-  /**
-   *
    * @type {boolean}
    * @memberof UploadReceiptResponse
    */
   duplicate?: boolean;
+  /**
+   *
+   * @type {ReceiptDto}
+   * @memberof UploadReceiptResponse
+   */
+  receipt?: ReceiptDto;
 }
 
 /**
@@ -60,8 +60,8 @@ export function UploadReceiptResponseFromJSONTyped(
     return json;
   }
   return {
-    receipt: json['receipt'] == null ? undefined : ReceiptDtoFromJSON(json['receipt']),
     duplicate: json['duplicate'] == null ? undefined : json['duplicate'],
+    receipt: json['receipt'] == null ? undefined : ReceiptDtoFromJSON(json['receipt']),
   };
 }
 
@@ -78,7 +78,7 @@ export function UploadReceiptResponseToJSONTyped(
   }
 
   return {
-    receipt: ReceiptDtoToJSON(value['receipt']),
     duplicate: value['duplicate'],
+    receipt: ReceiptDtoToJSON(value['receipt']),
   };
 }

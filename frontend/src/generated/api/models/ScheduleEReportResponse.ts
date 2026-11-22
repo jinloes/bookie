@@ -29,16 +29,10 @@ import {
 export interface ScheduleEReportResponse {
   /**
    *
-   * @type {number}
+   * @type {Array<ScheduleEActivityResponse>}
    * @memberof ScheduleEReportResponse
    */
-  year?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof ScheduleEReportResponse
-   */
-  rentalIncome?: number;
+  activities?: Array<ScheduleEActivityResponse>;
   /**
    *
    * @type {number}
@@ -53,10 +47,16 @@ export interface ScheduleEReportResponse {
   netIncome?: number;
   /**
    *
-   * @type {Array<ScheduleEActivityResponse>}
+   * @type {number}
    * @memberof ScheduleEReportResponse
    */
-  activities?: Array<ScheduleEActivityResponse>;
+  rentalIncome?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof ScheduleEReportResponse
+   */
+  year?: number;
 }
 
 /**
@@ -78,14 +78,14 @@ export function ScheduleEReportResponseFromJSONTyped(
     return json;
   }
   return {
-    year: json['year'] == null ? undefined : json['year'],
-    rentalIncome: json['rentalIncome'] == null ? undefined : json['rentalIncome'],
-    expenses: json['expenses'] == null ? undefined : json['expenses'],
-    netIncome: json['netIncome'] == null ? undefined : json['netIncome'],
     activities:
       json['activities'] == null
         ? undefined
         : (json['activities'] as Array<any>).map(ScheduleEActivityResponseFromJSON),
+    expenses: json['expenses'] == null ? undefined : json['expenses'],
+    netIncome: json['netIncome'] == null ? undefined : json['netIncome'],
+    rentalIncome: json['rentalIncome'] == null ? undefined : json['rentalIncome'],
+    year: json['year'] == null ? undefined : json['year'],
   };
 }
 
@@ -102,13 +102,13 @@ export function ScheduleEReportResponseToJSONTyped(
   }
 
   return {
-    year: value['year'],
-    rentalIncome: value['rentalIncome'],
-    expenses: value['expenses'],
-    netIncome: value['netIncome'],
     activities:
       value['activities'] == null
         ? undefined
         : (value['activities'] as Array<any>).map(ScheduleEActivityResponseToJSON),
+    expenses: value['expenses'],
+    netIncome: value['netIncome'],
+    rentalIncome: value['rentalIncome'],
+    year: value['year'],
   };
 }

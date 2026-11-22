@@ -1,13 +1,14 @@
 // @ts-check
 import { useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
-import { createTransaction, preservedTransactionSource, updateTransaction } from '../api/index.js';
+import { createTransaction, updateTransaction } from '../api/index.js';
 import { EXPENSE_SOURCE } from '../constants.js';
 import { queryKeys } from '../queryKeys.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { validateTransactionForm } from './transactionPageUtils.js';
 
 /** @typedef {import('../generated/api/models/CreateTransactionRequest').CreateTransactionRequest} CreateTransactionRequest */
+/** @typedef {import('../generated/api/models/UpdateTransactionRequest').UpdateTransactionRequest} UpdateTransactionRequest */
 
 /**
  * Shared create/update + cache-invalidation hook for both Expenses and Incomes on the unified
@@ -39,8 +40,7 @@ export function useSaveTransaction(direction) {
 
     const { parsed } = validation;
 
-    /** @type {CreateTransactionRequest} */
-    const data = {
+    const baseData = {
       amount: parsed.amount,
       direction,
       description: parsed.description,
@@ -49,21 +49,35 @@ export function useSaveTransaction(direction) {
       neutralCategoryId: parsed.categoryId,
       counterpartyId: parsed.payerId,
       ...(direction === 'INCOME' ? { sourceLabel: parsed.source } : {}),
-      ...preservedTransactionSource(editing),
-      ...(uploadedReceipt
-        ? {
-            origin: /** @type {CreateTransactionRequest['origin']} */ (EXPENSE_SOURCE.RECEIPT),
-            attachmentExternalId: uploadedReceipt.itemId,
-            attachmentFileName: uploadedReceipt.fileName,
-          }
-        : {}),
     };
 
     try {
       if (isEditing) {
-        await updateTransaction(editing.id, { ...data, version: editing.version });
+        /** @type {UpdateTransactionRequest} */
+        const updateData = {
+          ...baseData,
+          version: editing.version,
+          ...(uploadedReceipt
+            ? {
+                attachmentExternalId: uploadedReceipt.itemId,
+                attachmentFileName: uploadedReceipt.fileName,
+              }
+            : {}),
+        };
+        await updateTransaction(editing.id, updateData);
       } else {
-        await createTransaction(data);
+        /** @type {CreateTransactionRequest} */
+        const createData = {
+          ...baseData,
+          ...(uploadedReceipt
+            ? {
+                origin: /** @type {CreateTransactionRequest['origin']} */ (EXPENSE_SOURCE.RECEIPT),
+                attachmentExternalId: uploadedReceipt.itemId,
+                attachmentFileName: uploadedReceipt.fileName,
+              }
+            : {}),
+        };
+        await createTransaction(createData);
       }
       queryClient.invalidateQueries({ queryKey: queryKeys.transactions });
       queryClient.invalidateQueries({ queryKey: queryKeys.inbox });

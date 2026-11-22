@@ -41,16 +41,16 @@ export interface EmailKeywordPropertyHistory {
   keyword?: string;
   /**
    *
-   * @type {PropertyKeywordRefResponse}
-   * @memberof EmailKeywordPropertyHistory
-   */
-  property?: PropertyKeywordRefResponse;
-  /**
-   *
    * @type {number}
    * @memberof EmailKeywordPropertyHistory
    */
   occurrences?: number;
+  /**
+   *
+   * @type {PropertyKeywordRefResponse}
+   * @memberof EmailKeywordPropertyHistory
+   */
+  property?: PropertyKeywordRefResponse;
   /**
    *
    * @type {number}
@@ -82,9 +82,9 @@ export function EmailKeywordPropertyHistoryFromJSONTyped(
   return {
     id: json['id'] == null ? undefined : json['id'],
     keyword: json['keyword'] == null ? undefined : json['keyword'],
+    occurrences: json['occurrences'] == null ? undefined : json['occurrences'],
     property:
       json['property'] == null ? undefined : PropertyKeywordRefResponseFromJSON(json['property']),
-    occurrences: json['occurrences'] == null ? undefined : json['occurrences'],
     version: json['version'] == null ? undefined : json['version'],
   };
 }
@@ -104,8 +104,8 @@ export function EmailKeywordPropertyHistoryToJSONTyped(
   return {
     id: value['id'],
     keyword: value['keyword'],
-    property: PropertyKeywordRefResponseToJSON(value['property']),
     occurrences: value['occurrences'],
+    property: PropertyKeywordRefResponseToJSON(value['property']),
     version: value['version'],
   };
 }

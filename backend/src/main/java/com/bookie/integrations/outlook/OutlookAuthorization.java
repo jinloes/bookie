@@ -8,7 +8,19 @@ public interface OutlookAuthorization {
     return getAuthorizationUrl();
   }
 
+  default String getAuthorizationUrl(boolean desktopClient, boolean includeWholeDriveRead) {
+    return getAuthorizationUrl(desktopClient);
+  }
+
+  default boolean isDesktopClient() {
+    return false;
+  }
+
   default boolean consumeDesktopClientFlag() {
+    return false;
+  }
+
+  default boolean hasWholeDriveRead() {
     return false;
   }
 

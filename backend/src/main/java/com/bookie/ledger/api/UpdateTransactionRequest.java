@@ -24,7 +24,41 @@ public record UpdateTransactionRequest(
     String sourceLabel,
     String attachmentExternalId,
     String attachmentFileName,
-    String attachmentSha256) {
+    String attachmentSha256,
+    Boolean clearAttachment) {
+
+  public UpdateTransactionRequest(
+      Long version,
+      BigDecimal amount,
+      TransactionDirection direction,
+      LocalDate date,
+      String description,
+      Long activityId,
+      Long neutralCategoryId,
+      Long counterpartyId,
+      ExpenseSource origin,
+      String externalId,
+      String sourceLabel,
+      String attachmentExternalId,
+      String attachmentFileName,
+      String attachmentSha256) {
+    this(
+        version,
+        amount,
+        direction,
+        date,
+        description,
+        activityId,
+        neutralCategoryId,
+        counterpartyId,
+        origin,
+        externalId,
+        sourceLabel,
+        attachmentExternalId,
+        attachmentFileName,
+        attachmentSha256,
+        false);
+  }
 
   LedgerTransactionInput toInput() {
     return LedgerTransactionInput.builder()
@@ -39,12 +73,14 @@ public record UpdateTransactionRequest(
         .externalId(externalId)
         .sourceLabel(sourceLabel)
         .attachmentStorageProvider(
-            attachmentExternalId == null && attachmentFileName == null && attachmentSha256 == null
+            org.apache.commons.lang3.StringUtils.isAllBlank(
+                    attachmentExternalId, attachmentFileName, attachmentSha256)
                 ? null
                 : "ONEDRIVE")
         .attachmentExternalId(attachmentExternalId)
         .attachmentFileName(attachmentFileName)
         .attachmentSha256(attachmentSha256)
+        .clearAttachment(Boolean.TRUE.equals(clearAttachment))
         .build();
   }
 }

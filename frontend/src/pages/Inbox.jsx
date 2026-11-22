@@ -16,7 +16,10 @@ import InboxQueue from '../components/InboxQueue.jsx';
 import { IncomesImportDrawer } from './IncomesImportDrawer.jsx';
 import { getErrorMessage } from '../utils/errors.js';
 import { queryKeys } from '../queryKeys.js';
-import { useImportIncomeStatement } from '../hooks/useImportIncomeStatement.js';
+import {
+  STATEMENT_DIRECTION,
+  useImportIncomeStatement,
+} from '../hooks/useImportIncomeStatement.js';
 import { useRunAutoImport } from '../hooks/useRunAutoImport.js';
 
 function CheckForNewItemsButton() {
@@ -55,7 +58,7 @@ function CheckForNewItemsButton() {
 export default function Inbox() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const importStatement = useImportIncomeStatement();
+  const importStatement = useImportIncomeStatement({ defaultDirection: STATEMENT_DIRECTION.BOTH });
   const { data: payers = [] } = useQuery({
     queryKey: queryKeys.counterparties,
     queryFn: getCounterparties,
@@ -97,7 +100,7 @@ export default function Inbox() {
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item leftSection={<IconFileSpreadsheet size={15} />} onClick={importStatement.open}>
-            Income statement (Venmo / Bank)
+            Statement (Venmo / Bank)
           </Menu.Item>
           <Menu.Item leftSection={<IconMail size={15} />} onClick={() => navigate('/emails')}>
             Outlook emails

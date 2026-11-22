@@ -59,11 +59,11 @@ describe('useImportIncomeStatement', () => {
 
     await submit(result);
 
-    expect(mockImportBank).toHaveBeenCalledWith(file, '7');
+    expect(mockImportBank).toHaveBeenCalledWith(file, '7', 'INCOME');
     expect(mockImportVenmo).not.toHaveBeenCalled();
     expect(notifications.show).toHaveBeenCalledWith({
       title: 'Bank statement import completed',
-      message: 'Imported 2 deposits (1 duplicates, 3 debits skipped, 0 invalid).',
+      message: 'Imported 2 rows (1 duplicates, 3 debits skipped, 0 credits skipped, 0 invalid).',
       color: 'green',
     });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.transactions });
@@ -80,6 +80,7 @@ describe('useImportIncomeStatement', () => {
       skippedDuplicateRows: 0,
       skippedSenderRows: 2,
       skippedOutgoingRows: 0,
+      skippedIncomingRows: 0,
       skippedInvalidRows: 0,
       propertyName: 'Main St',
     });
@@ -88,12 +89,12 @@ describe('useImportIncomeStatement', () => {
 
     await submit(result);
 
-    expect(mockImportVenmo).toHaveBeenCalledWith(file, '9', null, '7');
+    expect(mockImportVenmo).toHaveBeenCalledWith(file, '9', null, '7', 'INCOME');
     expect(mockImportBank).not.toHaveBeenCalled();
     expect(notifications.show).toHaveBeenCalledWith({
       title: 'Venmo import completed',
       message:
-        'Imported 1 rows (0 duplicates, 2 sender mismatch, 0 outgoing, 0 invalid). Property: Main St',
+        'Imported 1 rows (0 duplicates, 2 counterparty mismatch, 0 outgoing skipped, 0 incoming skipped, 0 invalid). Property: Main St',
       color: 'green',
     });
   });
@@ -105,7 +106,9 @@ describe('useImportIncomeStatement', () => {
 
     await submit(result);
 
-    expect(result.current.importForm.error).toBe('Please select a bank statement file.');
+    expect(result.current.importForm.error).toBe(
+      'Please select a bank or credit-card statement file.'
+    );
     expect(mockImportBank).not.toHaveBeenCalled();
     expect(invalidateSpy).not.toHaveBeenCalled();
   });

@@ -27,16 +27,16 @@ export interface ApiErrorResponse {
   code?: string;
   /**
    *
-   * @type {string}
-   * @memberof ApiErrorResponse
-   */
-  message?: string;
-  /**
-   *
    * @type {{ [key: string]: any; }}
    * @memberof ApiErrorResponse
    */
   details?: { [key: string]: any };
+  /**
+   *
+   * @type {string}
+   * @memberof ApiErrorResponse
+   */
+  message?: string;
 }
 
 /**
@@ -59,8 +59,8 @@ export function ApiErrorResponseFromJSONTyped(
   }
   return {
     code: json['code'] == null ? undefined : json['code'],
-    message: json['message'] == null ? undefined : json['message'],
     details: json['details'] == null ? undefined : json['details'],
+    message: json['message'] == null ? undefined : json['message'],
   };
 }
 
@@ -78,7 +78,7 @@ export function ApiErrorResponseToJSONTyped(
 
   return {
     code: value['code'],
-    message: value['message'],
     details: value['details'],
+    message: value['message'],
   };
 }

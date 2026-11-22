@@ -44,6 +44,21 @@ class ParseQueueSupportTest {
     }
 
     @Test
+    void runWithMetadataPassesVerifiedReceiptChecksumToMarkReady() {
+      EmailSuggestion suggestion =
+          EmailSuggestion.builder()
+              .emailType(EmailType.EXPENSE)
+              .unrecognizedAliases(List.of("alias1"))
+              .build();
+      String sha = "a".repeat(64);
+
+      support.runWithMetadata(
+          10L, ExpenseSource.RECEIPT, () -> new ParseQueueSupport.ParseOutcome(suggestion, sha));
+
+      verify(inboxItemCreationService).markReady(10L, suggestion, List.of("alias1"), sha);
+    }
+
+    @Test
     void failure_marksFailedAndWrapsUntypedExceptionAsRetryable() {
       assertThatThrownBy(() ->
               support.run(

@@ -19,6 +19,11 @@ import {
   ApiErrorResponseToJSON,
 } from '../models/ApiErrorResponse';
 import {
+  type EmailKeywordClassificationHistory,
+  EmailKeywordClassificationHistoryFromJSON,
+  EmailKeywordClassificationHistoryToJSON,
+} from '../models/EmailKeywordClassificationHistory';
+import {
   type EmailKeywordPayerHistory,
   EmailKeywordPayerHistoryFromJSON,
   EmailKeywordPayerHistoryToJSON,
@@ -29,10 +34,209 @@ import {
   EmailKeywordPropertyHistoryToJSON,
 } from '../models/EmailKeywordPropertyHistory';
 
+export interface DeleteActivityKeywordRequest {
+  id: number;
+}
+
+export interface DeleteCounterpartyKeywordRequest {
+  id: number;
+}
+
+export interface DeletePropertyKeywordRequest {
+  id: number;
+}
+
 /**
  *
  */
 export class ClassificationHistoryControllerApi extends runtime.BaseAPI {
+  /**
+   * Creates request options for deleteActivityKeyword without sending the request
+   */
+  async deleteActivityKeywordRequestOpts(
+    requestParameters: DeleteActivityKeywordRequest
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['id'] == null) {
+      throw new runtime.RequiredError(
+        'id',
+        'Required parameter "id" was null or undefined when calling deleteActivityKeyword().'
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/activities/keywords/{id}`;
+    urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+    return {
+      path: urlPath,
+      method: 'DELETE',
+      headers: headerParameters,
+      query: queryParameters,
+    };
+  }
+
+  /**
+   */
+  async deleteActivityKeywordRaw(
+    requestParameters: DeleteActivityKeywordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<void>> {
+    const requestOptions = await this.deleteActivityKeywordRequestOpts(requestParameters);
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.VoidApiResponse(response);
+  }
+
+  /**
+   */
+  async deleteActivityKeyword(
+    requestParameters: DeleteActivityKeywordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<void> {
+    await this.deleteActivityKeywordRaw(requestParameters, initOverrides);
+  }
+
+  /**
+   * Creates request options for deleteCounterpartyKeyword without sending the request
+   */
+  async deleteCounterpartyKeywordRequestOpts(
+    requestParameters: DeleteCounterpartyKeywordRequest
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['id'] == null) {
+      throw new runtime.RequiredError(
+        'id',
+        'Required parameter "id" was null or undefined when calling deleteCounterpartyKeyword().'
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/counterparties/keywords/{id}`;
+    urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+    return {
+      path: urlPath,
+      method: 'DELETE',
+      headers: headerParameters,
+      query: queryParameters,
+    };
+  }
+
+  /**
+   */
+  async deleteCounterpartyKeywordRaw(
+    requestParameters: DeleteCounterpartyKeywordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<void>> {
+    const requestOptions = await this.deleteCounterpartyKeywordRequestOpts(requestParameters);
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.VoidApiResponse(response);
+  }
+
+  /**
+   */
+  async deleteCounterpartyKeyword(
+    requestParameters: DeleteCounterpartyKeywordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<void> {
+    await this.deleteCounterpartyKeywordRaw(requestParameters, initOverrides);
+  }
+
+  /**
+   * Creates request options for deletePropertyKeyword without sending the request
+   */
+  async deletePropertyKeywordRequestOpts(
+    requestParameters: DeletePropertyKeywordRequest
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['id'] == null) {
+      throw new runtime.RequiredError(
+        'id',
+        'Required parameter "id" was null or undefined when calling deletePropertyKeyword().'
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/properties/keywords/{id}`;
+    urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+    return {
+      path: urlPath,
+      method: 'DELETE',
+      headers: headerParameters,
+      query: queryParameters,
+    };
+  }
+
+  /**
+   */
+  async deletePropertyKeywordRaw(
+    requestParameters: DeletePropertyKeywordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<void>> {
+    const requestOptions = await this.deletePropertyKeywordRequestOpts(requestParameters);
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.VoidApiResponse(response);
+  }
+
+  /**
+   */
+  async deletePropertyKeyword(
+    requestParameters: DeletePropertyKeywordRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<void> {
+    await this.deletePropertyKeywordRaw(requestParameters, initOverrides);
+  }
+
+  /**
+   * Creates request options for getActivityKeywords without sending the request
+   */
+  async getActivityKeywordsRequestOpts(): Promise<runtime.RequestOpts> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/activities/keywords`;
+
+    return {
+      path: urlPath,
+      method: 'GET',
+      headers: headerParameters,
+      query: queryParameters,
+    };
+  }
+
+  /**
+   */
+  async getActivityKeywordsRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<Array<EmailKeywordClassificationHistory>>> {
+    const requestOptions = await this.getActivityKeywordsRequestOpts();
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      jsonValue.map(EmailKeywordClassificationHistoryFromJSON)
+    );
+  }
+
+  /**
+   */
+  async getActivityKeywords(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<Array<EmailKeywordClassificationHistory>> {
+    const response = await this.getActivityKeywordsRaw(initOverrides);
+    return await response.value();
+  }
+
   /**
    * Creates request options for getCounterpartyKeywords without sending the request
    */

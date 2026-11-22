@@ -21,16 +21,16 @@ import { mapValues } from '../runtime';
 export interface UpsertHouseholdMemberRequest {
   /**
    *
-   * @type {string}
-   * @memberof UpsertHouseholdMemberRequest
-   */
-  name: string;
-  /**
-   *
    * @type {boolean}
    * @memberof UpsertHouseholdMemberRequest
    */
   active?: boolean;
+  /**
+   *
+   * @type {string}
+   * @memberof UpsertHouseholdMemberRequest
+   */
+  name: string;
 }
 
 /**
@@ -55,8 +55,8 @@ export function UpsertHouseholdMemberRequestFromJSONTyped(
     return json;
   }
   return {
-    name: json['name'],
     active: json['active'] == null ? undefined : json['active'],
+    name: json['name'],
   };
 }
 
@@ -73,7 +73,7 @@ export function UpsertHouseholdMemberRequestToJSONTyped(
   }
 
   return {
-    name: value['name'],
     active: value['active'],
+    name: value['name'],
   };
 }

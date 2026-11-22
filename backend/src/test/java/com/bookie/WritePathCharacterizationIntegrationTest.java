@@ -193,10 +193,10 @@ class WritePathCharacterizationIntegrationTest {
                            "activityId":%d,"neutralCategoryId":%d,"counterpartyId":%d}
                           """
                               .formatted(
-                                  proposal.get("amount").asText(),
-                                  proposal.get("direction").asText(),
-                                  proposal.get("date").asText(),
-                                  proposal.get("description").asText(),
+                                  proposal.get("amount").asString(),
+                                  proposal.get("direction").asString(),
+                                  proposal.get("date").asString(),
+                                  proposal.get("description").asString(),
                                   proposal.get("activityId").asLong(),
                                   proposal.get("neutralCategoryId").asLong(),
                                   proposal.get("counterpartyId").asLong()))));
@@ -231,12 +231,12 @@ class WritePathCharacterizationIntegrationTest {
       await()
           .atMost(INTAKE_TIMEOUT)
           .untilAsserted(() ->
-              assertThat(inbox(inboxId).get("immutableSourceId").asText())
+              assertThat(inbox(inboxId).get("immutableSourceId").asString())
                   .isEqualTo("immutable-char-email-1"));
 
       JsonNode saved = save(inboxId, "EXPENSE", "72.50", fixture, "REPAIRS_AND_MAINTENANCE", false);
 
-      assertThat(saved.get("state").asText()).isEqualTo("SAVED");
+      assertThat(saved.get("state").asString()).isEqualTo("SAVED");
       assertThat(describe(saved.get("financialTransactionId").asLong()))
           .isEqualTo(
               "EXPENSE 72.50 2026-07-04 'Characterization email repair' activity=Characterization"
@@ -284,7 +284,7 @@ class WritePathCharacterizationIntegrationTest {
                   + " refs=[OUTLOOK_EMAIL|"
                   + ATTACHMENT_SOURCE_ID
                   + "|char-attach-1|-] attachments=[]");
-      assertThat(inbox(inboxId).get("sourceId").asText()).isEqualTo(ATTACHMENT_SOURCE_ID);
+      assertThat(inbox(inboxId).get("sourceId").asString()).isEqualTo(ATTACHMENT_SOURCE_ID);
     }
 
     @Test
@@ -351,7 +351,7 @@ class WritePathCharacterizationIntegrationTest {
                       .param("activityId", Long.toString(fixture.activityId()))));
       assertThat(imported.get("importedRows").asInt()).isEqualTo(1);
       JsonNode item = activeInboxItem("VENMO", "char-venmo-1");
-      assertThat(item.get("state").asText()).isEqualTo("READY");
+      assertThat(item.get("state").asString()).isEqualTo("READY");
 
       JsonNode saved =
           save(item.get("id").asLong(), "INCOME", "950.00", fixture, "RENTAL_INCOME", true);
@@ -393,7 +393,7 @@ class WritePathCharacterizationIntegrationTest {
       assertThat(imported.get("importedRows").asInt()).isEqualTo(1);
       assertThat(imported.get("skippedDebitRows").asInt()).isEqualTo(1);
       JsonNode item = activeInboxItemFrom("BANK");
-      String sourceId = item.get("sourceId").asText();
+      String sourceId = item.get("sourceId").asString();
       assertThat(sourceId).matches("ofx:[0-9a-f]{64}");
       assertThat(item.toString()).doesNotContain("987654321");
 
@@ -431,7 +431,7 @@ class WritePathCharacterizationIntegrationTest {
       JsonNode saved = save(inboxId, "EXPENSE", "10.00", fixture, "REPAIRS_AND_MAINTENANCE", false);
 
       assertThat(activeTransactionsNamed("Characterization atomic%")).isOne();
-      assertThat(saved.get("state").asText()).isEqualTo("SAVED");
+      assertThat(saved.get("state").asString()).isEqualTo("SAVED");
       assertThat(jobTypes(inboxId).stream().filter(type -> type.startsWith("MOVE_"))).hasSize(1);
     }
 
@@ -453,7 +453,7 @@ class WritePathCharacterizationIntegrationTest {
           .andExpect(status().is5xxServerError());
 
       assertThat(activeTransactionsNamed("Characterization rollback%")).isZero();
-      assertThat(inbox(inboxId).get("state").asText()).isEqualTo("READY");
+      assertThat(inbox(inboxId).get("state").asString()).isEqualTo("READY");
       assertThat(jobTypes(inboxId).stream().filter(type -> type.startsWith("MOVE_"))).isEmpty();
     }
 
@@ -477,7 +477,7 @@ class WritePathCharacterizationIntegrationTest {
       long inboxId = parseEmail("char-processing-1");
       assertThat(parsing.await(INTAKE_TIMEOUT.toSeconds(), TimeUnit.SECONDS)).isTrue();
       try {
-        assertThat(inbox(inboxId).get("state").asText()).isEqualTo("PROCESSING");
+        assertThat(inbox(inboxId).get("state").asString()).isEqualTo("PROCESSING");
         mockMvc
             .perform(post("/api/v2/inbox/{id}/reparse", inboxId))
             .andExpect(status().isConflict());
@@ -558,7 +558,7 @@ class WritePathCharacterizationIntegrationTest {
   private void awaitReady(long inboxId) {
     await()
         .atMost(INTAKE_TIMEOUT)
-        .untilAsserted(() -> assertThat(inbox(inboxId).get("state").asText()).isEqualTo("READY"));
+        .untilAsserted(() -> assertThat(inbox(inboxId).get("state").asString()).isEqualTo("READY"));
   }
 
   private JsonNode save(
@@ -595,8 +595,8 @@ class WritePathCharacterizationIntegrationTest {
     Map<String, Object> request = new java.util.LinkedHashMap<>();
     request.put("direction", direction);
     request.put("amount", new java.math.BigDecimal(amount));
-    request.put("date", proposal.get("date").asText());
-    request.put("description", proposal.get("description").asText());
+    request.put("date", proposal.get("date").asString());
+    request.put("description", proposal.get("description").asString());
     request.put("activityId", fixture.activityId());
     request.put("neutralCategoryId", neutralCategory(neutralCategoryKey));
     request.put("counterpartyId", fixture.counterpartyId());
@@ -608,8 +608,8 @@ class WritePathCharacterizationIntegrationTest {
 
   private JsonNode activeInboxItem(String origin, String sourceId) throws Exception {
     for (JsonNode item : json(mockMvc.perform(get("/api/v2/inbox")))) {
-      if (origin.equals(item.get("origin").asText())
-          && sourceId.equals(item.get("sourceId").asText())) {
+      if (origin.equals(item.get("origin").asString())
+          && sourceId.equals(item.get("sourceId").asString())) {
         return item;
       }
     }
@@ -618,7 +618,7 @@ class WritePathCharacterizationIntegrationTest {
 
   private JsonNode activeInboxItemFrom(String origin) throws Exception {
     for (JsonNode item : json(mockMvc.perform(get("/api/v2/inbox")))) {
-      if (origin.equals(item.get("origin").asText())) {
+      if (origin.equals(item.get("origin").asString())) {
         return item;
       }
     }
@@ -632,7 +632,7 @@ class WritePathCharacterizationIntegrationTest {
   private List<String> jobTypes(long inboxId) throws Exception {
     List<String> types = new java.util.ArrayList<>();
     json(mockMvc.perform(get("/api/v2/inbox/{id}/jobs", inboxId)))
-        .forEach(job -> types.add(job.get("type").asText()));
+        .forEach(job -> types.add(job.get("type").asString()));
     return types;
   }
 

@@ -72,6 +72,8 @@ Schema is managed by [Flyway](https://flywaydb.org). `spring.jpa.hibernate.ddl-a
   `email_keyword_category_history`, `legacy_category_map` and `financial_categories`, resets any
   mid-flight `LEASED` `background_jobs` rows to `AVAILABLE`, drops `background_jobs.execution_*`,
   and drops the `jobrunr_*` view and tables.
+- V26 populates `category_reporting_mappings.report_line` labels for system Schedule C and W-2
+  employment categories across both H2 and SQL Server.
 
 `backend/MIGRATIONS.md` documents the immutable-migration release check and the versioned integrity
 manifest. The verifier captures canonical row hashes without raw values, table/reference counts,
@@ -102,8 +104,11 @@ Do not write `ApplicationRunner` or `CommandLineRunner` beans to fix up the sche
 
 Restore never executes backup SQL against the active datasource:
 
-1. The backend bounds the download, records its SHA-256, checks free space, and restores it into a
-   same-filesystem shadow H2 database.
+1. Restoring a legacy `.sql` backup requires explicit `allowUnsignedLegacySql=true` confirmation
+   (returning 409 otherwise). The backend bounds the download, records its SHA-256, checks free
+   space, lexically validates the `.sql` script with `LegacySqlSafetyValidator` (rejecting H2 code
+   execution, file I/O, external-link, and serializer statements before `RunScript.execute`), and
+   restores it into a same-filesystem shadow H2 database.
 2. Flyway and the migration integrity verifier validate the shadow. A checksummed, fsynced journal
    records live, shadow, rollback, manifest, and source hashes; the API returns
    `VALIDATED` with `restartRequired=true`.

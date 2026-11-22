@@ -96,7 +96,10 @@ describe('usePendingItemActions', () => {
   });
 
   it('updates inbox cache state and clears errorMessage on retryParse', async () => {
-    mockReparseInboxItem.mockResolvedValue({ id: 5, state: PENDING_STATUS.QUEUED });
+    mockReparseInboxItem.mockResolvedValue({
+      id: 5,
+      state: /** @type {'QUEUED'} */ (PENDING_STATUS.QUEUED),
+    });
     queryClient.setQueryData(queryKeys.inbox, [
       { id: 5, state: PENDING_STATUS.FAILED, errorMessage: 'old error' },
     ]);

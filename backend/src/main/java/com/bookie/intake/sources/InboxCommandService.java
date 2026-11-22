@@ -6,6 +6,7 @@ import com.bookie.catalog.counterparty.domain.Counterparty;
 import com.bookie.intake.application.BackgroundJobService;
 import com.bookie.intake.application.BankImportCommand;
 import com.bookie.intake.application.BankImportResult;
+import com.bookie.intake.application.BatchInboxResult;
 import com.bookie.intake.application.InboxCommands;
 import com.bookie.intake.application.InboxItemQueued;
 import com.bookie.intake.application.InboxItemSaved;
@@ -24,13 +25,17 @@ import com.bookie.ledger.application.LedgerTransactionInput;
 import com.bookie.ledger.application.LedgerTransactionService;
 import com.bookie.ledger.domain.ExpenseSource;
 import com.bookie.ledger.domain.FinancialTransaction;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -42,6 +47,7 @@ import org.springframework.web.server.ResponseStatusException;
  * transaction, the SAVED inbox state and any external-sync job together; the job is kicked only
  * after that commit ({@link InboxItemSaved}), and the relay recovers a lost kick.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InboxCommandService implements InboxCommands {
@@ -79,24 +85,124 @@ public class InboxCommandService implements InboxCommands {
 
   @Override
   public void dismiss(Long inboxItemId) {
-    transactionally(() -> {
-      InboxItem item = require(inboxItemId);
-      if (!DISMISSIBLE.contains(item.getState())) {
-        throw conflict("Inbox item cannot be dismissed while " + item.getState());
+    transactionally(() -> dismissInTransaction(inboxItemId));
+  }
+
+  private InboxItem dismissInTransaction(Long inboxItemId) {
+    InboxItem item = require(inboxItemId);
+    if (!DISMISSIBLE.contains(item.getState())) {
+      throw conflict("Inbox item cannot be dismissed while " + item.getState());
+    }
+    InboxStateMachine.transition(item, InboxState.DISMISSED);
+    boolean outlook = item.getOrigin() == ExpenseSource.OUTLOOK_EMAIL;
+    if (outlook) {
+      item.setExternalSyncState(ExternalSyncState.PENDING);
+    }
+    InboxItem dismissed = inboxItemStore.save(item);
+    backgroundJobService.terminalizeActive(dismissed.getId(), "DISMISSED");
+    if (outlook) {
+      scheduleTranslationIfNeeded(dismissed);
+      backgroundJobService.schedule(dismissed, BackgroundJobType.MOVE_OUTLOOK, null);
+    }
+    return dismissed;
+  }
+
+  @Override
+  public BatchInboxResult batchSave(List<BatchInboxResult.SaveEntry> entries) {
+    List<Long> succeededIds = new ArrayList<>();
+    List<BatchInboxResult.ItemFailure> failures = new ArrayList<>();
+    for (BatchInboxResult.SaveEntry entry : CollectionUtils.emptyIfNull(entries)) {
+      Long id = entry == null ? null : entry.id();
+      if (id == null) {
+        failures.add(new BatchInboxResult.ItemFailure(null, "Inbox item ID is required"));
+        continue;
       }
-      InboxStateMachine.transition(item, InboxState.DISMISSED);
-      boolean outlook = item.getOrigin() == ExpenseSource.OUTLOOK_EMAIL;
-      if (outlook) {
-        item.setExternalSyncState(ExternalSyncState.PENDING);
+      String validationError = validateBatchCommand(entry.command());
+      if (validationError != null) {
+        failures.add(new BatchInboxResult.ItemFailure(id, validationError));
+        continue;
       }
-      InboxItem dismissed = inboxItemStore.save(item);
-      backgroundJobService.terminalizeActive(dismissed.getId(), "DISMISSED");
-      if (outlook) {
-        scheduleTranslationIfNeeded(dismissed);
-        backgroundJobService.schedule(dismissed, BackgroundJobType.MOVE_OUTLOOK, null);
+      try {
+        isolatedTransactionally(() -> saveInTransaction(id, entry.command()));
+        succeededIds.add(id);
+      } catch (RuntimeException ex) {
+        failures.add(new BatchInboxResult.ItemFailure(id, sanitizeBatchError(id, ex)));
       }
-      return dismissed;
-    });
+    }
+    return BatchInboxResult.builder().succeededIds(succeededIds).failures(failures).build();
+  }
+
+  @Override
+  public BatchInboxResult batchDismiss(List<Long> ids) {
+    List<Long> succeededIds = new ArrayList<>();
+    List<BatchInboxResult.ItemFailure> failures = new ArrayList<>();
+    for (Long id : CollectionUtils.emptyIfNull(ids)) {
+      if (id == null) {
+        failures.add(new BatchInboxResult.ItemFailure(null, "Inbox item ID is required"));
+        continue;
+      }
+      try {
+        isolatedTransactionally(() -> {
+          dismissInTransaction(id);
+          return null;
+        });
+        succeededIds.add(id);
+      } catch (RuntimeException ex) {
+        failures.add(new BatchInboxResult.ItemFailure(id, sanitizeBatchError(id, ex)));
+      }
+    }
+    return BatchInboxResult.builder().succeededIds(succeededIds).failures(failures).build();
+  }
+
+  private static String validateBatchCommand(SaveInboxItemCommand command) {
+    if (command == null) {
+      return "Save request payload is required";
+    }
+    if (command.direction() == null) {
+      return "Direction is required";
+    }
+    if (command.amount() == null || command.amount().signum() <= 0) {
+      return "Amount must be positive";
+    }
+    if (command.amount().scale() > 2 && command.amount().stripTrailingZeros().scale() > 2) {
+      return "Amount supports at most two decimal places";
+    }
+    java.math.BigDecimal stripped = command.amount().stripTrailingZeros();
+    if (stripped.precision() - stripped.scale() > 36) {
+      return "Amount exceeds maximum supported digits";
+    }
+    if (command.date() == null) {
+      return "Date is required";
+    }
+    if (StringUtils.isBlank(command.description())) {
+      return "Description is required";
+    }
+    if (command.activityId() == null) {
+      return "Activity is required";
+    }
+    if (command.neutralCategoryId() == null) {
+      return "Category is required";
+    }
+    return null;
+  }
+
+  private static String sanitizeBatchError(Long id, RuntimeException ex) {
+    if (ex instanceof ResponseStatusException rse) {
+      return StringUtils.defaultIfBlank(rse.getReason(), "Request failed");
+    }
+    if (ex instanceof IllegalArgumentException iae) {
+      return StringUtils.defaultIfBlank(iae.getMessage(), "Invalid request");
+    }
+    if (ex instanceof DataIntegrityViolationException) {
+      return "Data integrity violation: constraint or unique key violation";
+    }
+    for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+      if (cause instanceof jakarta.validation.ConstraintViolationException) {
+        return "Validation constraint violation";
+      }
+    }
+    log.error("Batch inbox operation failed for item {}", id, ex);
+    return "Unexpected error processing item";
   }
 
   @Override
@@ -128,20 +234,16 @@ public class InboxCommandService implements InboxCommands {
       throw conflict("Inbox item cannot be saved while " + item.getState());
     }
     boolean imported = IMPORTED_INCOME_ORIGINS.contains(item.getOrigin());
-    if (imported && command.direction() != TransactionDirection.INCOME) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Imported income can only be saved as income");
-    }
     outlookService.validateEmailAutoMove(item.getOrigin());
     boolean income = command.direction() == TransactionDirection.INCOME;
-    // Imported income already carries the sender and label resolved at import; the review keeps
-    // them unless the user picks others.
+    // Imported statement income retains its resolved sender/source label when omitted; expense
+    // saves honor explicit null counterparty selections directly.
     Long counterpartyId =
-        command.counterpartyId() != null || !imported
+        command.counterpartyId() != null || !imported || !income
             ? command.counterpartyId()
             : item.getCounterpartyId();
     String sourceLabel =
-        command.sourceLabel() != null || !imported
+        command.sourceLabel() != null || !imported || !income
             ? command.sourceLabel()
             : item.getProposedSourceLabel();
     InboxArtifact outlookSource = artifact(item, InboxArtifactType.OUTLOOK_EMAIL).orElse(null);
@@ -250,6 +352,13 @@ public class InboxCommandService implements InboxCommands {
 
   private InboxItem transactionally(java.util.function.Supplier<InboxItem> work) {
     return new TransactionTemplate(transactionManager).execute(status -> work.get());
+  }
+
+  private InboxItem isolatedTransactionally(java.util.function.Supplier<InboxItem> work) {
+    TransactionTemplate template = new TransactionTemplate(transactionManager);
+    template.setPropagationBehavior(
+        org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    return template.execute(status -> work.get());
   }
 
   private static ResponseStatusException conflict(String message) {

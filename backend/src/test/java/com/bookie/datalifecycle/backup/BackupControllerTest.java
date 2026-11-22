@@ -93,7 +93,7 @@ class BackupControllerTest {
 
     @Test
     void returnsAPortableRestoreThatNeedsNoRestart() throws Exception {
-      when(backupService.restore("file-1"))
+      when(backupService.restore("file-1", false))
           .thenReturn(
               new RestoreResult(
                   null, RestoreState.POST_START_VALIDATED, true, true, false, "restored"));
@@ -108,13 +108,13 @@ class BackupControllerTest {
 
     @Test
     void returnsAValidatedShadowRestoreThatNeedsARestart() throws Exception {
-      when(backupService.restore("file-123"))
+      when(backupService.restore("file-123", true))
           .thenReturn(
               new RestoreResult(
                   "restore-123", RestoreState.VALIDATED, false, true, true, "Restart required"));
 
       mockMvc
-          .perform(post("/api/backup/restore/file-123"))
+          .perform(post("/api/backup/restore/file-123").param("allowUnsignedLegacySql", "true"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.restoreId").value("restore-123"))
           .andExpect(jsonPath("$.state").value("VALIDATED"))
@@ -124,7 +124,7 @@ class BackupControllerTest {
 
     @Test
     void returnsBadRequestForFilesThatCannotBeRestored() throws Exception {
-      when(backupService.restore("file-9"))
+      when(backupService.restore("file-9", false))
           .thenThrow(new IllegalArgumentException("Encrypted .sql copies are kept"));
 
       mockMvc.perform(post("/api/backup/restore/file-9")).andExpect(status().isBadRequest());

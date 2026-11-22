@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -195,7 +196,7 @@ class IntakeJobDispatcherAdapterTest {
   class ParseReceipt {
 
     @Test
-    void checksThePersistedReceiptIdentityAndParsesBytes() throws Exception {
+    void checksThePersistedReceiptIdentityComputesChecksumAndParsesBytes() throws Exception {
       BackgroundJob job = job(BackgroundJobType.PARSE_RECEIPT, "receipt-item");
       job.getInboxItem().setId(11L);
       when(receiptService.getReceiptName("receipt-item")).thenReturn("synthetic.pdf");
@@ -210,12 +211,23 @@ class IntakeJobDispatcherAdapterTest {
               .build();
       when(emailParserService.suggestFromReceipt("synthetic.pdf", "extracted", null))
           .thenReturn(suggestion);
-      runParseTask();
+      AtomicReference<ParseQueueSupport.ParseOutcome> capturedOutcome = new AtomicReference<>();
+      doAnswer(
+              invocation -> {
+                @SuppressWarnings("unchecked")
+                Callable<ParseQueueSupport.ParseOutcome> task = invocation.getArgument(2);
+                capturedOutcome.set(task.call());
+                return null;
+              })
+          .when(parseQueueSupport)
+          .runWithMetadata(any(), any(), any());
 
       dispatcher.execute(job);
 
       verify(emailParserService).suggestFromReceipt("synthetic.pdf", "extracted", null);
       verify(classificationHistory).storeKeywords("receipt-item", List.of("receipt-keyword"));
+      assertThat(capturedOutcome.get().receiptSha256())
+          .isEqualTo(ReceiptService.sha256Hex("pdf".getBytes()));
     }
   }
 

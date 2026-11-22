@@ -24,13 +24,13 @@ export interface EnumOptionResponse {
    * @type {string}
    * @memberof EnumOptionResponse
    */
-  value?: string;
+  label?: string;
   /**
    *
    * @type {string}
    * @memberof EnumOptionResponse
    */
-  label?: string;
+  value?: string;
 }
 
 /**
@@ -52,8 +52,8 @@ export function EnumOptionResponseFromJSONTyped(
     return json;
   }
   return {
-    value: json['value'] == null ? undefined : json['value'],
     label: json['label'] == null ? undefined : json['label'],
+    value: json['value'] == null ? undefined : json['value'],
   };
 }
 
@@ -70,7 +70,7 @@ export function EnumOptionResponseToJSONTyped(
   }
 
   return {
-    value: value['value'],
     label: value['label'],
+    value: value['value'],
   };
 }

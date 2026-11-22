@@ -3,106 +3,109 @@ package com.bookie.integrations.outlook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.microsoft.aad.msal4j.IAccount;
 import com.microsoft.aad.msal4j.IAuthenticationResult;
-import java.lang.reflect.Field;
+import com.microsoft.aad.msal4j.MsalInteractionRequiredException;
+import com.microsoft.aad.msal4j.MsalServiceException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class MsalTokenServiceTest {
+
+  private static final Instant NOW = Instant.parse("2026-09-22T19:00:00Z");
+  private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+  private static final OutlookProperties PROPERTIES =
+      new OutlookProperties(
+          "client-id", "secret", "tenant", "http://localhost:48763/api/outlook/callback");
+
+  @Mock private MsalClient msalClient;
+  private MsalTokenService service;
+
+  @BeforeEach
+  void setUp() {
+    service = new MsalTokenService(msalClient, PROPERTIES, FIXED_CLOCK);
+  }
 
   private static MsalTokenService newServiceWithMissingClientId() {
     OutlookTokenRepository tokenRepository = mock(OutlookTokenRepository.class);
     TokenCacheCrypto tokenCacheCrypto = mock(TokenCacheCrypto.class);
     OutlookProperties properties =
         new OutlookProperties("", "secret", "tenant", "http://localhost");
-    return new MsalTokenService(
-        tokenRepository,
-        properties,
-        tokenCacheCrypto,
-        Clock.fixed(Instant.parse("2026-09-22T19:00:00Z"), ZoneOffset.UTC));
+    return new MsalTokenService(tokenRepository, properties, tokenCacheCrypto, FIXED_CLOCK);
   }
 
-  /**
-   * Allocates a MsalTokenService instance without invoking the constructor (which would attempt
-   * MSAL network I/O), then wires the pendingOauthState field so validateState logic can be
-   * exercised in isolation.
-   */
-  @SuppressWarnings("unchecked")
-  private static MsalTokenService allocateService() throws Exception {
-    Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-    unsafeField.setAccessible(true);
-    sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
-    MsalTokenService svc = (MsalTokenService) unsafe.allocateInstance(MsalTokenService.class);
-
-    Field stateField = MsalTokenService.class.getDeclaredField("pendingOauthState");
-    stateField.setAccessible(true);
-    stateField.set(svc, new AtomicReference<>());
-
-    Field clockField = MsalTokenService.class.getDeclaredField("clock");
-    clockField.setAccessible(true);
-    clockField.set(svc, Clock.fixed(Instant.parse("2026-09-22T19:00:00Z"), ZoneOffset.UTC));
-
-    return svc;
+  private String capturePendingState(boolean desktop, boolean includeWholeDriveRead) {
+    AtomicReference<String> captured = new AtomicReference<>();
+    when(msalClient.authorizationUrl(eq(PROPERTIES.redirectUri()), any(), anyString()))
+        .thenAnswer(inv -> {
+          captured.set(inv.getArgument(2));
+          Set<String> scopes = inv.getArgument(1);
+          return "https://login.example.test/authorize?scopes="
+              + String.join(",", scopes)
+              + "&state="
+              + captured.get();
+        });
+    service.getAuthorizationUrl(desktop, includeWholeDriveRead);
+    return captured.get();
   }
 
-  private static AtomicReference<String> pendingStateOf(MsalTokenService svc) throws Exception {
-    Field f = MsalTokenService.class.getDeclaredField("pendingOauthState");
-    f.setAccessible(true);
-    @SuppressWarnings("unchecked")
-    AtomicReference<String> ref = (AtomicReference<String>) f.get(svc);
-    return ref;
+  private static IAuthenticationResult authResult(
+      String accessToken, Instant expiresAt, String scopes) {
+    IAuthenticationResult result = mock(IAuthenticationResult.class);
+    org.mockito.Mockito.lenient().when(result.accessToken()).thenReturn(accessToken);
+    org.mockito.Mockito.lenient().when(result.expiresOnDate()).thenReturn(Date.from(expiresAt));
+    org.mockito.Mockito.lenient().when(result.scopes()).thenReturn(scopes);
+    return result;
   }
 
   @Nested
   class ValidateState {
 
     @Test
-    void returnsFalseWhenNoPendingState() throws Exception {
-      MsalTokenService svc = allocateService();
-      assertThat(svc.validateState("any-state")).isFalse();
+    void returnsFalseWhenNoPendingState() {
+      assertThat(service.validateState("any-state")).isFalse();
     }
 
     @Test
-    void returnsFalseWhenStateDoesNotMatch() throws Exception {
-      MsalTokenService svc = allocateService();
-      pendingStateOf(svc).set("expected-state");
-      assertThat(svc.validateState("wrong-state")).isFalse();
+    void returnsFalseWhenStateDoesNotMatchWithoutConsumingPendingState() {
+      String state = capturePendingState(false, false);
+      assertThat(service.validateState("wrong-state")).isFalse();
+      assertThat(service.validateState(state)).isTrue();
     }
 
     @Test
-    void returnsTrueWhenStateMatches() throws Exception {
-      MsalTokenService svc = allocateService();
-      pendingStateOf(svc).set("correct-state");
-      assertThat(svc.validateState("correct-state")).isTrue();
+    void returnsTrueWhenStateMatchesAndConsumesOnFirstCall() {
+      String state = capturePendingState(false, false);
+      assertThat(service.validateState(state)).isTrue();
+      assertThat(service.validateState(state)).isFalse();
     }
 
     @Test
-    void consumesStateOnFirstCall() throws Exception {
-      MsalTokenService svc = allocateService();
-      pendingStateOf(svc).set("one-time-state");
-      assertThat(svc.validateState("one-time-state")).isTrue();
-      assertThat(svc.validateState("one-time-state")).isFalse();
-    }
-
-    @Test
-    void returnsFalseForNullState() throws Exception {
-      MsalTokenService svc = allocateService();
-      pendingStateOf(svc).set("some-state");
-      assertThat(svc.validateState(null)).isFalse();
+    void returnsFalseForNullStateWithoutConsumingPendingState() {
+      String state = capturePendingState(false, false);
+      assertThat(service.validateState(null)).isFalse();
+      assertThat(service.validateState(state)).isTrue();
     }
   }
 
@@ -116,9 +119,10 @@ class MsalTokenServiceTest {
     }
 
     @Test
-    void isConnectedReturnsFalseWhenClientIdMissing() {
+    void isConnectedAndWholeDriveReadReturnFalseWhenClientIdMissing() {
       MsalTokenService svc = newServiceWithMissingClientId();
       assertThat(svc.isConnected()).isFalse();
+      assertThat(svc.hasWholeDriveRead()).isFalse();
     }
 
     @Test
@@ -136,56 +140,138 @@ class MsalTokenServiceTest {
   class AuthorizationScopes {
 
     @Test
-    void requestsPermissionRequiredForExchangeIdTranslation() {
-      MsalTokenService service =
+    void requestsAppFolderAndUserReadWithoutWholeDriveWriteByDefault() {
+      MsalTokenService publicCtorService =
           new MsalTokenService(
               mock(OutlookTokenRepository.class),
-              new OutlookProperties(
-                  "client-id", "", "", "http://localhost:48763/api/outlook/callback"),
+              PROPERTIES,
               mock(TokenCacheCrypto.class),
-              Clock.fixed(Instant.parse("2026-09-22T19:00:00Z"), ZoneOffset.UTC));
+              FIXED_CLOCK);
 
-      assertThat(service.getAuthorizationUrl()).contains("User.Read");
-      assertThat(service.consumeDesktopClientFlag()).isFalse();
+      String url = publicCtorService.getAuthorizationUrl();
+      assertThat(url)
+          .contains("response_mode=form_post")
+          .doesNotContain("response_mode=query")
+          .contains("User.Read")
+          .contains("Files.ReadWrite.AppFolder")
+          .doesNotContain("Files.ReadWrite+")
+          .doesNotContain("Files.ReadWrite%20");
+      assertThat(publicCtorService.consumeDesktopClientFlag()).isFalse();
     }
 
     @Test
-    void tracksAndConsumesDesktopClientFlagOnce() {
-      MsalTokenService service =
-          new MsalTokenService(
-              mock(OutlookTokenRepository.class),
-              new OutlookProperties(
-                  "client-id", "", "", "http://localhost:48763/api/outlook/callback"),
-              mock(TokenCacheCrypto.class),
-              Clock.fixed(Instant.parse("2026-09-22T19:00:00Z"), ZoneOffset.UTC));
+    void tracksDesktopClientAndIncrementalWholeDriveReadScopes() {
+      when(msalClient.authorizationUrl(
+              eq(PROPERTIES.redirectUri()), eq(MsalTokenService.WHOLE_DRIVE_READ_SCOPES), any()))
+          .thenReturn("https://login.example.test/incremental");
 
-      assertThat(service.getAuthorizationUrl(true)).contains("User.Read");
+      assertThat(service.getAuthorizationUrl(true, true))
+          .isEqualTo("https://login.example.test/incremental");
+      assertThat(service.isDesktopClient()).isTrue();
       assertThat(service.consumeDesktopClientFlag()).isTrue();
+      assertThat(service.isDesktopClient()).isFalse();
       assertThat(service.consumeDesktopClientFlag()).isFalse();
     }
   }
 
   @Nested
-  class TokenExpiry {
+  class CallbackAndSilentRefresh {
 
     @Test
-    void considersTokenValidOnlyWhenItExpiresAfterTheFiveMinuteBuffer() throws Exception {
-      MsalTokenService service = allocateService();
-      IAuthenticationResult result = mock(IAuthenticationResult.class);
-      when(result.expiresOnDate()).thenReturn(Date.from(Instant.parse("2026-09-22T19:05:01Z")));
+    void callbackExchangesIncrementalScopesUpdatesCachedTokenAndReportsReadGrant()
+        throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      capturePendingState(true, true);
+      IAuthenticationResult granted =
+          authResult(
+              "token-with-read",
+              NOW.plusSeconds(3600),
+              "Mail.ReadWrite Files.ReadWrite.AppFolder https://graph.microsoft.com/Files.Read User.Read");
+      when(msalClient.acquireByCode(
+              "auth-code", PROPERTIES.redirectUri(), MsalTokenService.WHOLE_DRIVE_READ_SCOPES))
+          .thenReturn(granted);
 
-      Boolean valid = ReflectionTestUtils.invokeMethod(service, "tokenExpiresAfter", result, 5);
-      assertThat(valid).isTrue();
+      service.handleCallback("auth-code");
+
+      assertThat(service.getValidAccessToken()).isEqualTo("token-with-read");
+      assertThat(service.hasWholeDriveRead()).isTrue();
+      verify(msalClient, never()).acquireSilently(any(), any());
     }
 
     @Test
-    void treatsExpiryAtTheFiveMinuteBufferBoundaryAsExpired() throws Exception {
-      MsalTokenService service = allocateService();
-      IAuthenticationResult result = mock(IAuthenticationResult.class);
-      when(result.expiresOnDate()).thenReturn(Date.from(Instant.parse("2026-09-22T19:05:00Z")));
+    void coldStartSilentRefreshFallsBackToAppFolderScopesWhenFilesReadNotConsented()
+        throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      MsalInteractionRequiredException interactionRequired =
+          mock(MsalInteractionRequiredException.class);
+      when(msalClient.acquireSilently(MsalTokenService.WHOLE_DRIVE_READ_SCOPES, account))
+          .thenThrow(interactionRequired);
+      IAuthenticationResult appFolderOnly =
+          authResult(
+              "appfolder-token",
+              NOW.plusSeconds(3600),
+              "Mail.ReadWrite Files.ReadWrite.AppFolder User.Read");
+      when(msalClient.acquireSilently(MsalTokenService.DEFAULT_SCOPES, account))
+          .thenReturn(appFolderOnly);
 
-      Boolean valid = ReflectionTestUtils.invokeMethod(service, "tokenExpiresAfter", result, 5);
-      assertThat(valid).isFalse();
+      assertThat(service.getValidAccessToken()).isEqualTo("appfolder-token");
+      assertThat(service.hasWholeDriveRead()).isFalse();
+    }
+
+    @Test
+    void refreshesExpiredCachedTokenAtFiveMinuteBufferBoundary() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      capturePendingState(false, false);
+      IAuthenticationResult expiring =
+          authResult(
+              "expiring-token",
+              NOW.plusSeconds(300),
+              "Mail.ReadWrite Files.ReadWrite.AppFolder User.Read");
+      when(msalClient.acquireByCode(
+              "code-1", PROPERTIES.redirectUri(), MsalTokenService.DEFAULT_SCOPES))
+          .thenReturn(expiring);
+      service.handleCallback("code-1");
+
+      IAuthenticationResult refreshed =
+          authResult(
+              "fresh-token", NOW.plusSeconds(3600), "Mail.ReadWrite Files.ReadWrite User.Read");
+      when(msalClient.acquireSilently(MsalTokenService.DEFAULT_SCOPES, account))
+          .thenReturn(refreshed);
+
+      assertThat(service.getValidAccessToken()).isEqualTo("fresh-token");
+      assertThat(service.hasWholeDriveRead()).isTrue();
+    }
+
+    @Test
+    void clearsCacheAndReturnsUnauthorizedWhenSilentRefreshRequiresInteraction() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      MsalInteractionRequiredException interaction = mock(MsalInteractionRequiredException.class);
+      when(msalClient.acquireSilently(any(), eq(account))).thenThrow(interaction);
+
+      assertThatThrownBy(() -> service.getValidAccessToken())
+          .isInstanceOfSatisfying(
+              ResponseStatusException.class,
+              ex -> {
+                assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+                assertThat(ex.getReason()).contains("reconnection required");
+              });
+    }
+
+    @Test
+    void mapsNonInteractionRefreshErrorsToUnauthorized() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      when(msalClient.acquireSilently(any(), eq(account)))
+          .thenThrow(new MsalServiceException("network down", "service_error"));
+
+      assertThatThrownBy(() -> service.getValidAccessToken())
+          .isInstanceOfSatisfying(
+              ResponseStatusException.class,
+              ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
     }
   }
 }

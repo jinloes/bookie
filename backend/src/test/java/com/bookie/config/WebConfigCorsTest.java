@@ -19,6 +19,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -114,6 +115,29 @@ class WebConfigCorsTest {
     }
   }
 
+  @Nested
+  class OutlookCallbackCors {
+
+    @Test
+    void registersOutlookCallbackMappingBeforeCatchAllApiMapping() throws Exception {
+      Map<String, CorsConfiguration> configs = corsConfigurations(productionDefaultOrigins());
+
+      assertThat(configs.keySet()).containsExactly("/api/outlook/callback", "/api/**");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://login.live.com", "https://login.microsoftonline.com", "null"})
+    void acceptsMicrosoftAndOpaqueNullOriginsOnlyForGetAndPost(String origin) throws Exception {
+      CorsConfiguration callbackConfig =
+          corsConfigurations(productionDefaultOrigins()).get("/api/outlook/callback");
+
+      assertThat(callbackConfig.checkOrigin(origin)).isEqualTo("*");
+      assertThat(callbackConfig.checkHttpMethod(HttpMethod.GET)).contains(HttpMethod.GET);
+      assertThat(callbackConfig.checkHttpMethod(HttpMethod.POST)).contains(HttpMethod.POST);
+      assertThat(callbackConfig.checkHttpMethod(HttpMethod.DELETE)).isNull();
+    }
+  }
+
   private static String productionDefaultOrigins() throws Exception {
     Properties properties = new Properties();
     try (Reader reader =
@@ -127,11 +151,15 @@ class WebConfigCorsTest {
   }
 
   private static CorsConfiguration apiCorsConfiguration(String allowedOrigins) {
+    return corsConfigurations(allowedOrigins).get("/api/**");
+  }
+
+  private static Map<String, CorsConfiguration> corsConfigurations(String allowedOrigins) {
     WebConfig webConfig = new WebConfig();
     ReflectionTestUtils.setField(webConfig, "allowedOrigins", allowedOrigins);
     ExposedCorsRegistry registry = new ExposedCorsRegistry();
     webConfig.addCorsMappings(registry);
-    return registry.configurations().get("/api/**");
+    return registry.configurations();
   }
 
   private static class ExposedCorsRegistry extends CorsRegistry {

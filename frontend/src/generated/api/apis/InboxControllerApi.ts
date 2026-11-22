@@ -29,6 +29,21 @@ import {
   BankImportResponseToJSON,
 } from '../models/BankImportResponse';
 import {
+  type BatchDismissInboxRequest,
+  BatchDismissInboxRequestFromJSON,
+  BatchDismissInboxRequestToJSON,
+} from '../models/BatchDismissInboxRequest';
+import {
+  type BatchInboxResponse,
+  BatchInboxResponseFromJSON,
+  BatchInboxResponseToJSON,
+} from '../models/BatchInboxResponse';
+import {
+  type BatchSaveInboxRequest,
+  BatchSaveInboxRequestFromJSON,
+  BatchSaveInboxRequestToJSON,
+} from '../models/BatchSaveInboxRequest';
+import {
   type InboxItemResponse,
   InboxItemResponseFromJSON,
   InboxItemResponseToJSON,
@@ -43,6 +58,14 @@ import {
   VenmoImportResponseFromJSON,
   VenmoImportResponseToJSON,
 } from '../models/VenmoImportResponse';
+
+export interface BatchDismissInboxItemsRequest {
+  batchDismissInboxRequest: BatchDismissInboxRequest;
+}
+
+export interface BatchSaveInboxItemsRequest {
+  batchSaveInboxRequest: BatchSaveInboxRequest;
+}
 
 export interface DismissInboxItemRequest {
   id: number;
@@ -59,6 +82,7 @@ export interface GetInboxItemJobsRequest {
 export interface ImportBankInboxItemsRequest {
   file: Blob;
   activityId?: number;
+  direction?: ImportBankInboxItemsDirectionEnum;
 }
 
 export interface ImportVenmoInboxItemsRequest {
@@ -66,6 +90,7 @@ export interface ImportVenmoInboxItemsRequest {
   counterpartyId?: number;
   activityId?: number;
   propertyId?: number;
+  direction?: ImportVenmoInboxItemsDirectionEnum;
 }
 
 export interface ReparseInboxItemRequest {
@@ -85,6 +110,114 @@ export interface SaveInboxItemOperationRequest {
  *
  */
 export class InboxControllerApi extends runtime.BaseAPI {
+  /**
+   * Creates request options for batchDismissInboxItems without sending the request
+   */
+  async batchDismissInboxItemsRequestOpts(
+    requestParameters: BatchDismissInboxItemsRequest
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['batchDismissInboxRequest'] == null) {
+      throw new runtime.RequiredError(
+        'batchDismissInboxRequest',
+        'Required parameter "batchDismissInboxRequest" was null or undefined when calling batchDismissInboxItems().'
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters['Content-Type'] = 'application/json';
+
+    let urlPath = `/api/v2/inbox/batch-dismiss`;
+
+    return {
+      path: urlPath,
+      method: 'POST',
+      headers: headerParameters,
+      query: queryParameters,
+      body: BatchDismissInboxRequestToJSON(requestParameters['batchDismissInboxRequest']),
+    };
+  }
+
+  /**
+   */
+  async batchDismissInboxItemsRaw(
+    requestParameters: BatchDismissInboxItemsRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<BatchInboxResponse>> {
+    const requestOptions = await this.batchDismissInboxItemsRequestOpts(requestParameters);
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      BatchInboxResponseFromJSON(jsonValue)
+    );
+  }
+
+  /**
+   */
+  async batchDismissInboxItems(
+    requestParameters: BatchDismissInboxItemsRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<BatchInboxResponse> {
+    const response = await this.batchDismissInboxItemsRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Creates request options for batchSaveInboxItems without sending the request
+   */
+  async batchSaveInboxItemsRequestOpts(
+    requestParameters: BatchSaveInboxItemsRequest
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['batchSaveInboxRequest'] == null) {
+      throw new runtime.RequiredError(
+        'batchSaveInboxRequest',
+        'Required parameter "batchSaveInboxRequest" was null or undefined when calling batchSaveInboxItems().'
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters['Content-Type'] = 'application/json';
+
+    let urlPath = `/api/v2/inbox/batch-save`;
+
+    return {
+      path: urlPath,
+      method: 'POST',
+      headers: headerParameters,
+      query: queryParameters,
+      body: BatchSaveInboxRequestToJSON(requestParameters['batchSaveInboxRequest']),
+    };
+  }
+
+  /**
+   */
+  async batchSaveInboxItemsRaw(
+    requestParameters: BatchSaveInboxItemsRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<BatchInboxResponse>> {
+    const requestOptions = await this.batchSaveInboxItemsRequestOpts(requestParameters);
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      BatchInboxResponseFromJSON(jsonValue)
+    );
+  }
+
+  /**
+   */
+  async batchSaveInboxItems(
+    requestParameters: BatchSaveInboxItemsRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<BatchInboxResponse> {
+    const response = await this.batchSaveInboxItemsRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
   /**
    * Creates request options for dismissInboxItem without sending the request
    */
@@ -297,6 +430,10 @@ export class InboxControllerApi extends runtime.BaseAPI {
       queryParameters['activityId'] = requestParameters['activityId'];
     }
 
+    if (requestParameters['direction'] != null) {
+      queryParameters['direction'] = requestParameters['direction'];
+    }
+
     const headerParameters: runtime.HTTPHeaders = {};
 
     const consumes: runtime.Consume[] = [{ contentType: 'multipart/form-data' }];
@@ -377,6 +514,10 @@ export class InboxControllerApi extends runtime.BaseAPI {
 
     if (requestParameters['propertyId'] != null) {
       queryParameters['propertyId'] = requestParameters['propertyId'];
+    }
+
+    if (requestParameters['direction'] != null) {
+      queryParameters['direction'] = requestParameters['direction'];
     }
 
     const headerParameters: runtime.HTTPHeaders = {};
@@ -642,3 +783,24 @@ export class InboxControllerApi extends runtime.BaseAPI {
     return await response.value();
   }
 }
+
+/**
+ * @export
+ */
+export const ImportBankInboxItemsDirectionEnum = {
+  Income: 'INCOME',
+  Expense: 'EXPENSE',
+  Both: 'BOTH',
+} as const;
+export type ImportBankInboxItemsDirectionEnum =
+  (typeof ImportBankInboxItemsDirectionEnum)[keyof typeof ImportBankInboxItemsDirectionEnum];
+/**
+ * @export
+ */
+export const ImportVenmoInboxItemsDirectionEnum = {
+  Income: 'INCOME',
+  Expense: 'EXPENSE',
+  Both: 'BOTH',
+} as const;
+export type ImportVenmoInboxItemsDirectionEnum =
+  (typeof ImportVenmoInboxItemsDirectionEnum)[keyof typeof ImportVenmoInboxItemsDirectionEnum];

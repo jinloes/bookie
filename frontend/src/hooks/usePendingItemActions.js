@@ -10,7 +10,12 @@ import { getErrorMessage } from '../utils/errors.js';
  * Owns Review Queue secondary mutations (dismiss, retry/re-parse, and inline counterparty
  * creation) and keeps affected React Query caches synchronized.
  */
-export function usePendingItemActions({ item, onDismissed, onRetried, onPayerCreated }) {
+export function usePendingItemActions({
+  item,
+  onDismissed = undefined,
+  onRetried = undefined,
+  onPayerCreated = undefined,
+}) {
   const queryClient = useQueryClient();
   const [retrying, setRetrying] = useState(false);
   const [creatingPayer, setCreatingPayer] = useState(false);

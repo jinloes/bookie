@@ -95,7 +95,10 @@ function renderItem(itemOverrides = {}) {
 describe('PendingItem', () => {
   describe('re-parsing a ready item', () => {
     it('requeues a ready email after confirmation', async () => {
-      mockReparseInboxItem.mockResolvedValueOnce({ id: 1, state: PENDING_STATUS.QUEUED });
+      mockReparseInboxItem.mockResolvedValueOnce({
+        id: 1,
+        state: /** @type {'QUEUED'} */ (PENDING_STATUS.QUEUED),
+      });
       const { user } = renderItem({ origin: EXPENSE_SOURCE.OUTLOOK_EMAIL });
 
       await user.click(screen.getByRole('button', { name: /re-parse pending item/i }));
@@ -250,7 +253,10 @@ describe('PendingItem', () => {
 
   it('requeues a failed item through the inbox reparse command', async () => {
     const onRetried = vi.fn();
-    mockReparseInboxItem.mockResolvedValueOnce({ id: 1, state: PENDING_STATUS.QUEUED });
+    mockReparseInboxItem.mockResolvedValueOnce({
+      id: 1,
+      state: /** @type {'QUEUED'} */ (PENDING_STATUS.QUEUED),
+    });
     const { user } = renderWithProviders(
       <PendingItem
         item={{
@@ -358,6 +364,62 @@ describe('PendingItem', () => {
     expect(mockSaveInboxItem).toHaveBeenCalledWith(
       1,
       expect.objectContaining({ direction: 'EXPENSE', neutralCategoryId: 120, amount: 20 })
+    );
+  });
+
+  it('preserves item.activity.id on initial draft even before activities catalog finishes loading', async () => {
+    const onDraftChange = vi.fn();
+    /** @type {import('../api/index.js').InboxItemResponse} */
+    const baseItem = {
+      id: 91,
+      sourceId: 'venmo-91',
+      origin: 'VENMO',
+      proposedDirection: 'EXPENSE',
+      state: 'READY',
+      amount: 40,
+      description: 'Hardware purchase',
+      date: '2026-04-01',
+      counterpartyName: 'Ace Hardware',
+      activity: { id: 10, name: 'Household' },
+      category: { id: 120, label: 'Supplies', neutralCategoryId: 120 },
+      version: 1,
+    };
+    function CatalogHarness() {
+      const [loaded, setLoaded] = React.useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setLoaded(true)}>
+            Load catalogs
+          </button>
+          <PendingItem
+            item={baseItem}
+            properties={[]}
+            payers={loaded ? [{ id: 77, name: 'Ace Hardware' }] : []}
+            activities={loaded ? [{ id: 10, name: 'Household', active: true }] : []}
+            onDraftChange={onDraftChange}
+            onSaved={vi.fn()}
+          />
+        </div>
+      );
+    }
+    const { user } = renderWithProviders(<CatalogHarness />);
+
+    await waitFor(() =>
+      expect(onDraftChange).toHaveBeenCalledWith(
+        91,
+        expect.objectContaining({ activityId: 10, payerId: null }),
+        false
+      )
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Load catalogs' }));
+
+    await waitFor(() =>
+      expect(onDraftChange).toHaveBeenLastCalledWith(
+        91,
+        expect.objectContaining({ activityId: 10, payerId: 77 }),
+        false
+      )
     );
   });
 });

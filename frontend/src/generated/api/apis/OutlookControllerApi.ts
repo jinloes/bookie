@@ -47,6 +47,7 @@ import {
 
 export interface ConnectOutlookRequest {
   client?: string;
+  includeWholeDriveRead?: boolean;
 }
 
 export interface GetOutlookEmailContentRequest {
@@ -92,6 +93,10 @@ export class OutlookControllerApi extends runtime.BaseAPI {
 
     if (requestParameters['client'] != null) {
       queryParameters['client'] = requestParameters['client'];
+    }
+
+    if (requestParameters['includeWholeDriveRead'] != null) {
+      queryParameters['includeWholeDriveRead'] = requestParameters['includeWholeDriveRead'];
     }
 
     const headerParameters: runtime.HTTPHeaders = {};

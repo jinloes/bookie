@@ -19,8 +19,12 @@
   API responses and financial `sourceId` values continue to use the REST ID; no financial record
   is rewritten. Inbox items store the immutable ID in `immutable_source_id`; the intake worker translates
   existing IDs in batches and leaves missing or ambiguous results as visible manual-review jobs.
-  OAuth requests include delegated `User.Read`, which Microsoft Graph requires for
-  `/me/translateExchangeIds`, in addition to mail and file access.
+  OAuth requests default to `Mail.ReadWrite`, `Files.ReadWrite.AppFolder`, `User.Read` (which
+  Microsoft Graph requires for `/me/translateExchangeIds`), and `offline_access`. Managed backups
+  and receipt folders live under Graph's `/drives/{drive-id}/special/approot` (`Apps/Bookie`).
+  Optional read-only `Files.Read` is requested incrementally (`includeWholeDriveRead=true`) only
+  when external `receiptsImportFolders` are configured; post-save filing copies external-folder
+  receipts into `Apps/Bookie` by tax year while leaving the external scanner file untouched.
 - Outlook moves first inspect the current parent folder. Being at the destination is success, and a
   missing source triggers only a bounded destination scan before the adapter returns a typed
   outcome. ID translation is batched and rejects partial, duplicate, erroneous, or ambiguous

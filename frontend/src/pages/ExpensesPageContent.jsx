@@ -5,8 +5,9 @@ import { fmtCurrency } from '../utils/formatters.js';
 import { ExpensesFilters } from './ExpensesFilters.jsx';
 import { ExpensesForm } from './ExpensesForm.jsx';
 import { ExpensesTable } from './ExpensesTable.jsx';
+import { IncomesImportDrawer } from './IncomesImportDrawer.jsx';
 
-export function ExpensesPageContent({ pageActions, expenseForm, filters, table }) {
+export function ExpensesPageContent({ pageActions, importForm, expenseForm, filters, table }) {
   const count = table.expenses.length;
   const totalCount = table.totalCount ?? count;
   const totalAmount = table.totalAmount ?? 0;
@@ -14,6 +15,7 @@ export function ExpensesPageContent({ pageActions, expenseForm, filters, table }
   return (
     <Stack gap="md">
       <ExpensesForm expenseForm={expenseForm} />
+      {importForm && <IncomesImportDrawer importForm={importForm} />}
 
       <Card withBorder p={0}>
         <Box p="md" style={{ borderBottom: `1px solid ${COLORS.BORDER}` }}>
@@ -31,9 +33,16 @@ export function ExpensesPageContent({ pageActions, expenseForm, filters, table }
                   </Text>
                 )}
               </Group>
-              <Button size="sm" onClick={pageActions.openCreateForm}>
-                + Add Expense
-              </Button>
+              <Group gap="xs">
+                {pageActions.openImportForm && (
+                  <Button size="sm" variant="default" onClick={pageActions.openImportForm}>
+                    Import statement
+                  </Button>
+                )}
+                <Button size="sm" onClick={pageActions.openCreateForm}>
+                  + Add Expense
+                </Button>
+              </Group>
             </Group>
             <ExpensesFilters filters={filters} />
           </Stack>

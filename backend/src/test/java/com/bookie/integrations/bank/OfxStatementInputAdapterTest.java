@@ -152,13 +152,13 @@ class OfxStatementInputAdapterTest {
     }
 
     @Test
-    void ignoresCreditCardTransactionsAndTransferTargetAccountsInAMixedFile() {
+    void readsCreditCardAndBankStatementsWhileIgnoringTransferTargetAccountsInAMixedFile() {
       String ofx =
           """
           <OFX>
           <CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS>
           <CCACCTFROM><ACCTID>4111111111111111</CCACCTFROM>
-          <BANKTRANLIST><STMTTRN><DTPOSTED>20260801<TRNAMT>5.00<FITID>CC1</STMTTRN>
+          <BANKTRANLIST><STMTTRN><DTPOSTED>20260801<TRNAMT>-5.00<FITID>CC1<NAME>Hardware Store</STMTTRN>
           </BANKTRANLIST></CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1>
           <BANKMSGSRSV1><STMTTRNRS><STMTRS>
           <BANKACCTFROM><BANKID>121000248<ACCTID>123456789</BANKACCTFROM>
@@ -173,10 +173,14 @@ class OfxStatementInputAdapterTest {
 
       BankStatement result = adapter.parse(ofx.getBytes(StandardCharsets.UTF_8));
 
-      assertThat(result.totalRows()).isEqualTo(2);
+      assertThat(result.totalRows()).isEqualTo(3);
       assertThat(result.transactions())
           .extracting(BankTransaction::sourceId)
-          .containsExactly(sourceId(BANK, ACCOUNT, "T1"), sourceId("1", "2", "T2"));
+          .containsExactly(
+              sourceId("", "4111111111111111", "CC1"),
+              sourceId(BANK, ACCOUNT, "T1"),
+              sourceId("1", "2", "T2"));
+      assertThat(result.transactions().getFirst().toString()).doesNotContain("4111111111111111");
     }
 
     @Test
@@ -216,12 +220,12 @@ class OfxStatementInputAdapterTest {
     }
 
     @Test
-    void rejectsACreditCardOnlyStatementWithoutLeakingItsContent() {
+    void rejectsAnOfxFileWithoutAnyBankOrCreditCardStatementWithoutLeakingItsContent() {
       String ofx =
           """
-          <OFX><CREDITCARDMSGSRSV1><CCSTMTTRNRS><CCSTMTRS>
-          <CCACCTFROM><ACCTID>4111111111111111</CCACCTFROM>
-          </CCSTMTRS></CCSTMTTRNRS></CREDITCARDMSGSRSV1></OFX>
+          <OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS>
+          <INVACCTFROM><ACCTID>4111111111111111</INVACCTFROM>
+          </INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>
           """;
 
       assertThatThrownBy(() -> adapter.parse(ofx.getBytes(StandardCharsets.UTF_8)))

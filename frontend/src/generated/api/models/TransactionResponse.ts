@@ -50,36 +50,6 @@ import {
 export interface TransactionResponse {
   /**
    *
-   * @type {number}
-   * @memberof TransactionResponse
-   */
-  id?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof TransactionResponse
-   */
-  amount?: number;
-  /**
-   *
-   * @type {TransactionResponseDirectionEnum}
-   * @memberof TransactionResponse
-   */
-  direction?: TransactionResponseDirectionEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof TransactionResponse
-   */
-  date?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof TransactionResponse
-   */
-  description?: string;
-  /**
-   *
    * @type {FinancialActivityResponse}
    * @memberof TransactionResponse
    */
@@ -89,7 +59,13 @@ export interface TransactionResponse {
    * @type {number}
    * @memberof TransactionResponse
    */
-  propertyId?: number;
+  amount?: number;
+  /**
+   *
+   * @type {Array<TransactionAttachmentResponse>}
+   * @memberof TransactionResponse
+   */
+  attachments?: Array<TransactionAttachmentResponse>;
   /**
    *
    * @type {NeutralCategoryResponse}
@@ -104,10 +80,34 @@ export interface TransactionResponse {
   counterpartyId?: number;
   /**
    *
-   * @type {Array<TransactionAttachmentResponse>}
+   * @type {string}
    * @memberof TransactionResponse
    */
-  attachments?: Array<TransactionAttachmentResponse>;
+  createdAt?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof TransactionResponse
+   */
+  date?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof TransactionResponse
+   */
+  description?: string;
+  /**
+   *
+   * @type {TransactionResponseDirectionEnum}
+   * @memberof TransactionResponse
+   */
+  direction?: TransactionResponseDirectionEnum;
+  /**
+   *
+   * @type {number}
+   * @memberof TransactionResponse
+   */
+  id?: number;
   /**
    *
    * @type {Array<TransactionImportReferenceResponse>}
@@ -116,10 +116,10 @@ export interface TransactionResponse {
   importReferences?: Array<TransactionImportReferenceResponse>;
   /**
    *
-   * @type {string}
+   * @type {number}
    * @memberof TransactionResponse
    */
-  createdAt?: string;
+  propertyId?: number;
   /**
    *
    * @type {string}
@@ -163,26 +163,26 @@ export function TransactionResponseFromJSONTyped(
     return json;
   }
   return {
-    id: json['id'] == null ? undefined : json['id'],
-    amount: json['amount'] == null ? undefined : json['amount'],
-    direction: json['direction'] == null ? undefined : json['direction'],
-    date: json['date'] == null ? undefined : json['date'],
-    description: json['description'] == null ? undefined : json['description'],
     activity:
       json['activity'] == null ? undefined : FinancialActivityResponseFromJSON(json['activity']),
-    propertyId: json['propertyId'] == null ? undefined : json['propertyId'],
-    category:
-      json['category'] == null ? undefined : NeutralCategoryResponseFromJSON(json['category']),
-    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
+    amount: json['amount'] == null ? undefined : json['amount'],
     attachments:
       json['attachments'] == null
         ? undefined
         : (json['attachments'] as Array<any>).map(TransactionAttachmentResponseFromJSON),
+    category:
+      json['category'] == null ? undefined : NeutralCategoryResponseFromJSON(json['category']),
+    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
+    createdAt: json['createdAt'] == null ? undefined : json['createdAt'],
+    date: json['date'] == null ? undefined : json['date'],
+    description: json['description'] == null ? undefined : json['description'],
+    direction: json['direction'] == null ? undefined : json['direction'],
+    id: json['id'] == null ? undefined : json['id'],
     importReferences:
       json['importReferences'] == null
         ? undefined
         : (json['importReferences'] as Array<any>).map(TransactionImportReferenceResponseFromJSON),
-    createdAt: json['createdAt'] == null ? undefined : json['createdAt'],
+    propertyId: json['propertyId'] == null ? undefined : json['propertyId'],
     updatedAt: json['updatedAt'] == null ? undefined : json['updatedAt'],
     version: json['version'] == null ? undefined : json['version'],
   };
@@ -201,24 +201,24 @@ export function TransactionResponseToJSONTyped(
   }
 
   return {
-    id: value['id'],
-    amount: value['amount'],
-    direction: value['direction'],
-    date: value['date'],
-    description: value['description'],
     activity: FinancialActivityResponseToJSON(value['activity']),
-    propertyId: value['propertyId'],
-    category: NeutralCategoryResponseToJSON(value['category']),
-    counterpartyId: value['counterpartyId'],
+    amount: value['amount'],
     attachments:
       value['attachments'] == null
         ? undefined
         : (value['attachments'] as Array<any>).map(TransactionAttachmentResponseToJSON),
+    category: NeutralCategoryResponseToJSON(value['category']),
+    counterpartyId: value['counterpartyId'],
+    createdAt: value['createdAt'],
+    date: value['date'],
+    description: value['description'],
+    direction: value['direction'],
+    id: value['id'],
     importReferences:
       value['importReferences'] == null
         ? undefined
         : (value['importReferences'] as Array<any>).map(TransactionImportReferenceResponseToJSON),
-    createdAt: value['createdAt'],
+    propertyId: value['propertyId'],
     updatedAt: value['updatedAt'],
     version: value['version'],
   };

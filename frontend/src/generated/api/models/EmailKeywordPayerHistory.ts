@@ -41,16 +41,16 @@ export interface EmailKeywordPayerHistory {
   keyword?: string;
   /**
    *
-   * @type {CounterpartyKeywordRefResponse}
-   * @memberof EmailKeywordPayerHistory
-   */
-  payer?: CounterpartyKeywordRefResponse;
-  /**
-   *
    * @type {number}
    * @memberof EmailKeywordPayerHistory
    */
   occurrences?: number;
+  /**
+   *
+   * @type {CounterpartyKeywordRefResponse}
+   * @memberof EmailKeywordPayerHistory
+   */
+  payer?: CounterpartyKeywordRefResponse;
   /**
    *
    * @type {number}
@@ -82,9 +82,9 @@ export function EmailKeywordPayerHistoryFromJSONTyped(
   return {
     id: json['id'] == null ? undefined : json['id'],
     keyword: json['keyword'] == null ? undefined : json['keyword'],
+    occurrences: json['occurrences'] == null ? undefined : json['occurrences'],
     payer:
       json['payer'] == null ? undefined : CounterpartyKeywordRefResponseFromJSON(json['payer']),
-    occurrences: json['occurrences'] == null ? undefined : json['occurrences'],
     version: json['version'] == null ? undefined : json['version'],
   };
 }
@@ -104,8 +104,8 @@ export function EmailKeywordPayerHistoryToJSONTyped(
   return {
     id: value['id'],
     keyword: value['keyword'],
-    payer: CounterpartyKeywordRefResponseToJSON(value['payer']),
     occurrences: value['occurrences'],
+    payer: CounterpartyKeywordRefResponseToJSON(value['payer']),
     version: value['version'],
   };
 }

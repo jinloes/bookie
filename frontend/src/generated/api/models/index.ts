@@ -1,6 +1,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export * from './ActivityCashflowResponse';
+export * from './ActivityKeywordRefResponse';
 export * from './AgentResponse';
 export * from './ApiErrorResponse';
 export * from './AutoImportRunResponse';
@@ -9,12 +10,19 @@ export * from './BackupFile';
 export * from './BackupKey';
 export * from './BackupStatus';
 export * from './BankImportResponse';
+export * from './BatchDismissInboxRequest';
+export * from './BatchInboxResponse';
+export * from './BatchItemFailureResponse';
+export * from './BatchSaveInboxRequest';
+export * from './BatchSaveItemRequest';
 export * from './CashflowSummaryResponse';
+export * from './CategoryKeywordRefResponse';
 export * from './CategoryTotalResponse';
 export * from './CounterpartyKeywordRefResponse';
 export * from './CounterpartyResponse';
 export * from './CreatePropertyRequest';
 export * from './CreateTransactionRequest';
+export * from './EmailKeywordClassificationHistory';
 export * from './EmailKeywordPayerHistory';
 export * from './EmailKeywordPropertyHistory';
 export * from './EnumOptionResponse';
@@ -42,6 +50,8 @@ export * from './RestoreResult';
 export * from './SaveInboxItemRequest';
 export * from './ScheduleEActivityResponse';
 export * from './ScheduleEReportResponse';
+export * from './TaxSummaryActivityResponse';
+export * from './TaxSummaryReportResponse';
 export * from './TransactionAttachmentResponse';
 export * from './TransactionImportReferenceResponse';
 export * from './TransactionResponse';

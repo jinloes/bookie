@@ -12,11 +12,13 @@ import { modals } from '@mantine/modals';
 const mockOpenConfirmModal = vi.mocked(modals.openConfirmModal);
 
 vi.mock('../api/index.js', async (importOriginal) => {
+  /** @type {typeof import('../api/index.js')} */
   const actual = await importOriginal();
   return {
     toLedgerRow: actual.toLedgerRow,
     preservedTransactionSource: actual.preservedTransactionSource,
     getTransactions: vi.fn(),
+    getTransactionYears: vi.fn(),
     createTransaction: vi.fn(),
     updateTransaction: vi.fn(),
     deleteTransaction: vi.fn(),
@@ -55,6 +57,7 @@ const activities = [
     property: { id: 1, name: 'Oak Street' },
   },
 ];
+/** @type {import('../generated/api/models/FinancialCategoryResponse').FinancialCategoryResponse[]} */
 const financialCategories = [
   {
     id: 20,
@@ -64,6 +67,7 @@ const financialCategories = [
     neutralCategoryId: 130,
   },
 ];
+/** @type {import('../api/index.js').TransactionResponse[]} */
 const transactions = [
   {
     id: 21,
@@ -99,6 +103,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockGetPersisted.mockResolvedValue(undefined);
   mockGetTransactions.mockResolvedValue(transactions);
+  vi.mocked(api.getTransactionYears).mockResolvedValue([2026, 2025]);
   mockGetProperties.mockResolvedValue(properties);
   mockGetCounterparties.mockResolvedValue(payers);
   mockGetFinancialActivities.mockResolvedValue(activities);
@@ -158,6 +163,17 @@ describe('Incomes', () => {
     expect(screen.getByText('Venmo')).toBeInTheDocument();
     expect(screen.getAllByText('Oak Street').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Jane Tenant').length).toBeGreaterThan(0);
+  });
+
+  it('keeps an active persisted filterYear visible in income year options when that year is empty', async () => {
+    sessionStorage.setItem('incomes.filterYear', JSON.stringify('2023'));
+    mockGetTransactions.mockResolvedValue([]);
+    vi.mocked(api.getTransactionYears).mockResolvedValue([]);
+
+    renderIncomes();
+
+    const yearSelect = await screen.findByPlaceholderText('All years');
+    expect(yearSelect).toHaveValue('2023');
   });
 
   it('creates an income transaction with its neutral category, counterparty and source', async () => {
@@ -224,9 +240,9 @@ describe('Incomes', () => {
         counterpartyId: 2,
         activityId: 10,
         neutralCategoryId: 130,
-        origin: 'MANUAL',
       })
     );
+    expect(mockUpdateTransaction.mock.calls[0][1].origin).toBeUndefined();
     expect(notifications.show).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Income updated', color: 'green' })
     );
@@ -277,7 +293,7 @@ describe('Incomes', () => {
   it('forwards the selected activity context with a Venmo import', async () => {
     const { user } = renderIncomes();
     await screen.findByText('July rent');
-    const dialog = await openDrawer(user, /import statement/i, /import income statement/i);
+    const dialog = await openDrawer(user, /import statement/i, /import statement/i);
 
     await user.click(within(dialog).getByLabelText(/activity context/i));
     await user.keyboard('{ArrowDown}{Enter}');
@@ -288,6 +304,6 @@ describe('Incomes', () => {
     await user.click(within(dialog).getByRole('button', { name: /^import$/i }));
 
     await waitFor(() => expect(mockImportVenmoToInbox).toHaveBeenCalledTimes(1));
-    expect(mockImportVenmoToInbox).toHaveBeenCalledWith(file, null, null, '10');
+    expect(mockImportVenmoToInbox).toHaveBeenCalledWith(file, null, null, '10', 'INCOME');
   });
 });

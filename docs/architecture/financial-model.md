@@ -26,6 +26,9 @@
 - `GET /api/reports/schedule-e?year=...` is the authoritative Schedule E aggregation by rental
   activity and financial category. It supports the same optional owner/activity filters, and
   negative net values are intentionally preserved.
+- `GET /api/reports/tax-summary?profile={SCHEDULE_E|SCHEDULE_C|W2}&year=...` generalizes annual
+  tax-prep summaries across Schedule E, Schedule C, and W-2 employment profiles, returning mapped
+  income and expense category totals with `reportLine` labels per activity.
 - Reporting application code consumes `LedgerReportQuery` and `ReportPolicyResolver`; it never
   imports ledger repositories. The ledger's only `LedgerReportQuery`, `UnifiedLedgerReportQuery`,
   reads active `FinancialTransaction` rows and resolves each effective neutral category mapping
@@ -74,6 +77,10 @@
   sourceLabel?`). One database transaction creates the ledger row, marks the item SAVED and
   schedules any external-sync job (`MOVE_OUTLOOK`, `MOVE_RECEIPT`); a failure rolls all back. A
   terminal item returns 409.
+- `POST /batch-save` and `POST /batch-dismiss` process up to 100 selected items in isolated
+  per-item transactions (`PROPAGATION_REQUIRES_NEW`) so valid items commit their ledger rows and
+  sync jobs while any invalid/conflicting item rolls back independently and is returned in
+  `failures`.
 - `POST /{id}/reparse` requeues a READY or FAILED Outlook email or receipt item (409 while
   processing); `DELETE /{id}` dismisses an item.
 - `GET /events` streams `inbox-updated` events (`{id, state, origin, proposedDirection}`); the UI

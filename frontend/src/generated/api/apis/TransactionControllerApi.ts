@@ -47,6 +47,10 @@ export interface GetTransactionByIdRequest {
   id: number;
 }
 
+export interface GetTransactionYearsRequest {
+  direction?: GetTransactionYearsDirectionEnum;
+}
+
 export interface GetTransactionsRequest {
   direction?: GetTransactionsDirectionEnum;
   year?: number;
@@ -230,6 +234,52 @@ export class TransactionControllerApi extends runtime.BaseAPI {
   }
 
   /**
+   * Creates request options for getTransactionYears without sending the request
+   */
+  async getTransactionYearsRequestOpts(
+    requestParameters: GetTransactionYearsRequest
+  ): Promise<runtime.RequestOpts> {
+    const queryParameters: any = {};
+
+    if (requestParameters['direction'] != null) {
+      queryParameters['direction'] = requestParameters['direction'];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/v2/transactions/years`;
+
+    return {
+      path: urlPath,
+      method: 'GET',
+      headers: headerParameters,
+      query: queryParameters,
+    };
+  }
+
+  /**
+   */
+  async getTransactionYearsRaw(
+    requestParameters: GetTransactionYearsRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<Array<number>>> {
+    const requestOptions = await this.getTransactionYearsRequestOpts(requestParameters);
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.JSONApiResponse<any>(response);
+  }
+
+  /**
+   */
+  async getTransactionYears(
+    requestParameters: GetTransactionYearsRequest = {},
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<Array<number>> {
+    const response = await this.getTransactionYearsRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
    * Creates request options for getTransactions without sending the request
    */
   async getTransactionsRequestOpts(
@@ -352,6 +402,15 @@ export class TransactionControllerApi extends runtime.BaseAPI {
   }
 }
 
+/**
+ * @export
+ */
+export const GetTransactionYearsDirectionEnum = {
+  Income: 'INCOME',
+  Expense: 'EXPENSE',
+} as const;
+export type GetTransactionYearsDirectionEnum =
+  (typeof GetTransactionYearsDirectionEnum)[keyof typeof GetTransactionYearsDirectionEnum];
 /**
  * @export
  */

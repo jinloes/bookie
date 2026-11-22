@@ -26,18 +26,21 @@ describe('usePendingQueue', () => {
     queryClient = createTestQueryClient();
   });
 
-  it.each(['RECEIVED', 'QUEUED', 'PROCESSING'])('polls while any item is %s', async (state) => {
-    mockGetInboxItems.mockResolvedValue([
-      { id: 1, origin: 'RECEIPT', state: 'READY' },
-      { id: 2, origin: 'OUTLOOK_EMAIL', state },
-    ]);
-    const { result } = renderWithClient(() => useInboxQuery(), queryClient);
+  it.each(/** @type {const} */ (['RECEIVED', 'QUEUED', 'PROCESSING']))(
+    'polls while any item is %s',
+    async (state) => {
+      mockGetInboxItems.mockResolvedValue([
+        { id: 1, origin: 'RECEIPT', state: 'READY' },
+        { id: 2, origin: 'OUTLOOK_EMAIL', state },
+      ]);
+      const { result } = renderWithClient(() => useInboxQuery(), queryClient);
 
-    await waitFor(() => expect(result.current.data).toBeDefined());
+      await waitFor(() => expect(result.current.data).toBeDefined());
 
-    const query = inboxQuery(queryClient);
-    expect(query.options.refetchInterval(query)).toBe(5000);
-  });
+      const query = inboxQuery(queryClient);
+      expect(query.options.refetchInterval(query)).toBe(5000);
+    }
+  );
 
   it('stops polling once no item is transient', async () => {
     mockGetInboxItems.mockResolvedValue([

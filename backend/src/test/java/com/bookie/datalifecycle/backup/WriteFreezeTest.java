@@ -119,6 +119,7 @@ class WriteFreezeTest {
       "GET, /api/transactions",
       "HEAD, /api/transactions",
       "OPTIONS, /api/transactions",
+      "POST, /api/outlook/callback",
       "POST, /api/backup",
       "POST, /api/backup/restore",
       "POST, /api/backups",
@@ -135,13 +136,18 @@ class WriteFreezeTest {
       verify(chain).doFilter(any(), any());
     }
 
-    @Test
-    void doesNotTreatLookalikePathsAsBackupCalls() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+      "POST, /api/backupsettings",
+      "PUT, /api/outlook/callback",
+      "POST, /api/outlook/callback/extra"
+    })
+    void doesNotTreatLookalikeOrNonPostCallbackPathsAsExempt(String method, String path)
+        throws Exception {
       WriteFreeze freeze = new WriteFreeze(dataDirectory);
       freeze.freeze();
 
-      MockHttpServletResponse response =
-          filter(freeze, "POST", "/api/backupsettings", mock(FilterChain.class));
+      MockHttpServletResponse response = filter(freeze, method, path, mock(FilterChain.class));
 
       assertThat(response.getStatus()).isEqualTo(423);
     }

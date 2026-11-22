@@ -38,13 +38,13 @@ export interface ActivityCashflowResponse {
    * @type {number}
    * @memberof ActivityCashflowResponse
    */
-  income?: number;
+  expenses?: number;
   /**
    *
    * @type {number}
    * @memberof ActivityCashflowResponse
    */
-  expenses?: number;
+  income?: number;
   /**
    *
    * @type {number}
@@ -76,8 +76,8 @@ export function ActivityCashflowResponseFromJSONTyped(
   return {
     activity:
       json['activity'] == null ? undefined : FinancialActivityResponseFromJSON(json['activity']),
-    income: json['income'] == null ? undefined : json['income'],
     expenses: json['expenses'] == null ? undefined : json['expenses'],
+    income: json['income'] == null ? undefined : json['income'],
     netCashflow: json['netCashflow'] == null ? undefined : json['netCashflow'],
   };
 }
@@ -96,8 +96,8 @@ export function ActivityCashflowResponseToJSONTyped(
 
   return {
     activity: FinancialActivityResponseToJSON(value['activity']),
-    income: value['income'],
     expenses: value['expenses'],
+    income: value['income'],
     netCashflow: value['netCashflow'],
   };
 }

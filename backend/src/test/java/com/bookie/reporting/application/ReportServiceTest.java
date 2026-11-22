@@ -269,6 +269,135 @@ class ReportServiceTest {
     }
   }
 
+  @Nested
+  class TaxSummary {
+
+    @Test
+    void aggregatesScheduleCIncomeAndExpensesIgnoringUnrelatedMidYearTransitions() {
+      NeutralCategory serviceIncome =
+          NeutralCategory.builder()
+              .id(40L)
+              .key("SERVICE_INCOME")
+              .label("Service Income")
+              .direction(TransactionDirection.INCOME)
+              .active(true)
+              .system(true)
+              .build();
+      NeutralCategory supplies = category(41L);
+      ReportingProfile scheduleC = profile(ReportingProfileKey.SCHEDULE_C);
+      when(ledgerReportQuery.taxSummary(FROM, TO))
+          .thenReturn(
+              new LedgerReportData.TaxSummaryTotals(
+                  List.of(categoryTotal(11L, 40L, "5000.00")),
+                  List.of(categoryTotal(11L, 41L, "800.00"))));
+      when(activityCatalog.findAll()).thenReturn(List.of(tutoring, rental));
+      // Unrelated rental activity had a mid-year NONE -> SCHEDULE_E change, which must not fail
+      // Schedule C even if its current taxTreatment were mutated later.
+      LocalDate mid = FROM.plusDays((TO.toEpochDay() - FROM.toEpochDay()) / 2);
+      when(reportPolicyResolver.resolveProfileForPeriod(12L, FROM, TO))
+          .thenReturn(new ReportingProfilePeriodResolution.SpansMultipleProfiles(12L, FROM, TO));
+      when(reportPolicyResolver.resolveProfileForPeriod(12L, FROM, mid))
+          .thenReturn(
+              new ReportingProfilePeriodResolution.Resolved(profile(ReportingProfileKey.NONE)));
+      when(reportPolicyResolver.resolveProfileForPeriod(12L, mid.plusDays(1), TO))
+          .thenReturn(
+              new ReportingProfilePeriodResolution.Resolved(
+                  profile(ReportingProfileKey.SCHEDULE_E)));
+      when(reportPolicyResolver.resolveProfileForPeriod(11L, FROM, TO))
+          .thenReturn(new ReportingProfilePeriodResolution.Resolved(scheduleC));
+      when(categoryCatalog.findById(40L)).thenReturn(Optional.of(serviceIncome));
+      when(categoryCatalog.findById(41L)).thenReturn(Optional.of(supplies));
+      when(reportPolicyResolver.resolveNeutral(11L, serviceIncome, FROM))
+          .thenReturn(resolved(serviceIncome, scheduleC, "Part I, Line 1"));
+      when(reportPolicyResolver.resolveNeutral(11L, serviceIncome, TO))
+          .thenReturn(resolved(serviceIncome, scheduleC, "Part I, Line 1"));
+      when(reportPolicyResolver.resolveNeutral(11L, supplies, FROM))
+          .thenReturn(resolved(supplies, scheduleC, "Line 22"));
+      when(reportPolicyResolver.resolveNeutral(11L, supplies, TO))
+          .thenReturn(resolved(supplies, scheduleC, "Line 22"));
+
+      ReportResults.TaxSummary summary =
+          reportService.taxSummary(ReportingProfileKey.SCHEDULE_C, 2026, null, null);
+
+      assertThat(summary.profile()).isEqualTo(ReportingProfileKey.SCHEDULE_C);
+      assertThat(summary.totalIncome()).isEqualByComparingTo("5000.00");
+      assertThat(summary.totalExpenses()).isEqualByComparingTo("800.00");
+      assertThat(summary.netIncome()).isEqualByComparingTo("4200.00");
+      assertThat(summary.activities())
+          .singleElement()
+          .satisfies(row -> {
+            assertThat(row.incomeCategories())
+                .singleElement()
+                .extracting(ReportResults.CategoryTotal::reportLine)
+                .isEqualTo("Part I, Line 1");
+            assertThat(row.expenseCategories())
+                .singleElement()
+                .extracting(ReportResults.CategoryTotal::reportLine)
+                .isEqualTo("Line 22");
+          });
+    }
+
+    @Test
+    void failsClosedWhenAnActivityTransitionsAwayFromRequestedProfileMidYear() {
+      FinancialActivity formerScheduleC =
+          FinancialActivity.builder()
+              .id(33L)
+              .name("Design Studio")
+              .taxTreatment(com.bookie.catalog.activity.domain.TaxTreatment.NONE)
+              .build();
+      LocalDate mid = FROM.plusDays((TO.toEpochDay() - FROM.toEpochDay()) / 2);
+      when(ledgerReportQuery.taxSummary(FROM, TO))
+          .thenReturn(new LedgerReportData.TaxSummaryTotals(List.of(), List.of()));
+      when(activityCatalog.findAll()).thenReturn(List.of(formerScheduleC));
+      when(reportPolicyResolver.resolveProfileForPeriod(33L, FROM, TO))
+          .thenReturn(new ReportingProfilePeriodResolution.SpansMultipleProfiles(33L, FROM, TO));
+      when(reportPolicyResolver.resolveProfileForPeriod(33L, FROM, mid))
+          .thenReturn(
+              new ReportingProfilePeriodResolution.Resolved(
+                  profile(ReportingProfileKey.SCHEDULE_C)));
+      when(reportPolicyResolver.resolveProfileForPeriod(33L, mid.plusDays(1), TO))
+          .thenReturn(
+              new ReportingProfilePeriodResolution.Resolved(profile(ReportingProfileKey.NONE)));
+
+      assertThatThrownBy(
+              () -> reportService.taxSummary(ReportingProfileKey.SCHEDULE_C, 2026, null, null))
+          .isInstanceOf(ReportPolicyParityException.class);
+    }
+
+    @Test
+    void ignoresPriorYearNonMatchingTransitionsEvenWhenCurrentTaxTreatmentMatches() {
+      LocalDate from2025 = LocalDate.of(2025, 1, 1);
+      LocalDate to2025 = LocalDate.of(2025, 12, 31);
+      LocalDate mid2025 = from2025.plusDays((to2025.toEpochDay() - from2025.toEpochDay()) / 2);
+      when(ledgerReportQuery.taxSummary(from2025, to2025))
+          .thenReturn(new LedgerReportData.TaxSummaryTotals(List.of(), List.of()));
+      // tutoring currently has SCHEDULE_C, but in 2025 it transitioned strictly between NONE and W2
+      when(activityCatalog.findAll()).thenReturn(List.of(tutoring));
+      when(reportPolicyResolver.resolveProfileForPeriod(11L, from2025, to2025))
+          .thenReturn(
+              new ReportingProfilePeriodResolution.SpansMultipleProfiles(11L, from2025, to2025));
+      when(reportPolicyResolver.resolveProfileForPeriod(11L, from2025, mid2025))
+          .thenReturn(
+              new ReportingProfilePeriodResolution.Resolved(profile(ReportingProfileKey.NONE)));
+      when(reportPolicyResolver.resolveProfileForPeriod(11L, mid2025.plusDays(1), to2025))
+          .thenReturn(
+              new ReportingProfilePeriodResolution.Resolved(profile(ReportingProfileKey.W2)));
+
+      ReportResults.TaxSummary summary =
+          reportService.taxSummary(ReportingProfileKey.SCHEDULE_C, 2025, null, null);
+
+      assertThat(summary.activities()).isEmpty();
+    }
+
+    @Test
+    void rejectsNoneProfileAndInvalidYears() {
+      assertThatThrownBy(() -> reportService.taxSummary(ReportingProfileKey.NONE, 2026, null, null))
+          .isInstanceOf(ResponseStatusException.class);
+      assertThatThrownBy(() -> reportService.taxSummary(ReportingProfileKey.W2, 1800, null, null))
+          .isInstanceOf(ResponseStatusException.class);
+    }
+  }
+
   private void stubScheduleTotals() {
     when(ledgerReportQuery.scheduleE(FROM, TO))
         .thenReturn(

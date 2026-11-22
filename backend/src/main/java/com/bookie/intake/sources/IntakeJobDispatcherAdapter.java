@@ -89,7 +89,7 @@ class IntakeJobDispatcherAdapter implements IntakeJobDispatcher {
 
   private JobExecutionResult parseReceipt(BackgroundJob job) {
     String itemId = requiredLegacySourceId(job);
-    parseQueueSupport.run(
+    parseQueueSupport.runWithMetadata(
         job.getInboxItem().getId(),
         ExpenseSource.RECEIPT,
         () -> {
@@ -99,10 +99,11 @@ class IntakeJobDispatcherAdapter implements IntakeJobDispatcher {
           try (InputStream stream = receiptService.getReceiptContent(itemId)) {
             content = stream == null ? new byte[0] : stream.readAllBytes();
           }
+          String sha256 = content.length > 0 ? ReceiptService.sha256Hex(content) : null;
           String text = documentTextExtractor.extractText(content, receiptName);
           var suggestion = emailParserService.suggestFromReceipt(subject, text, null);
           classificationHistory.storeKeywords(itemId, suggestion.keywords());
-          return suggestion;
+          return new ParseQueueSupport.ParseOutcome(suggestion, sha256);
         });
     return JobExecutionResult.completed();
   }

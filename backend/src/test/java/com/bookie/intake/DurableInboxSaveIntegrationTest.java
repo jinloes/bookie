@@ -91,6 +91,40 @@ class DurableInboxSaveIntegrationTest {
   }
 
   @Test
+  void batchSaveCommitsValidItemsAndOutboxJobsWhileRollingBackInvalidSiblings() {
+    Long firstReady = readyReceipt("receipt-batch-001");
+    Long secondInvalid = readyReceipt("receipt-batch-002");
+    Long thirdReady = readyReceipt("receipt-batch-003");
+    SaveInboxItemCommand validCommand = request();
+    SaveInboxItemCommand badCategoryCommand =
+        SaveInboxItemCommand.builder()
+            .direction(validCommand.direction())
+            .amount(validCommand.amount())
+            .date(validCommand.date())
+            .description("Invalid category")
+            .activityId(validCommand.activityId())
+            .neutralCategoryId(999_999L)
+            .build();
+
+    BatchInboxResult result =
+        inboxCommands.batchSave(
+            List.of(
+                new BatchInboxResult.SaveEntry(firstReady, validCommand),
+                new BatchInboxResult.SaveEntry(secondInvalid, badCategoryCommand),
+                new BatchInboxResult.SaveEntry(thirdReady, validCommand)));
+
+    assertThat(result.succeededIds()).containsExactly(firstReady, thirdReady);
+    assertThat(result.failures())
+        .singleElement()
+        .extracting(BatchInboxResult.ItemFailure::id)
+        .isEqualTo(secondInvalid);
+    assertThat(count("financial_transactions")).isEqualTo(2);
+    assertThat(moveCount()).isEqualTo(2);
+    assertThat(inboxQueryService.findById(secondInvalid).getState()).isEqualTo(InboxState.READY);
+    verifyNoInteractions(oneDrive);
+  }
+
+  @Test
   void reviewCommitsProposalButNoFinancialRowsAndRollbackRemovesSaveAndIntent() {
     Long pending = readyReceipt("receipt-" + UUID.randomUUID());
     assertThat(count("financial_transactions")).isZero();

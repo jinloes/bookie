@@ -16,6 +16,7 @@ import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -253,7 +254,7 @@ The first character must be { and the last must be }:
       for (Property p : knownProperties) {
         String streetKey = streetKey(p.getAddress());
         if (streetKey != null) {
-          boolean matched = StringUtils.containsIgnoreCase(emailBody, streetKey);
+          boolean matched = Strings.CI.contains(emailBody, streetKey);
           log.debug("  '{}' streetKey='{}' matched={}", p.getName(), streetKey, matched);
           if (matched) {
             return p.getName();

@@ -11,6 +11,7 @@ import com.bookie.catalog.property.domain.Property;
 import com.bookie.intake.application.BankImportCommand;
 import com.bookie.intake.application.BankImportResult;
 import com.bookie.intake.application.InboxItemStore;
+import com.bookie.intake.application.StatementDirectionFilter;
 import com.bookie.intake.domain.ExternalSyncState;
 import com.bookie.intake.domain.InboxItem;
 import com.bookie.intake.domain.InboxState;
@@ -54,6 +55,8 @@ public class BankImportService {
 
   @Transactional
   public BankImportResult importStatement(BankImportCommand command) {
+    StatementDirectionFilter directionFilter =
+        command.direction() == null ? StatementDirectionFilter.INCOME : command.direction();
     FinancialActivity selectedActivity =
         command.activityId() == null
             ? null
@@ -66,6 +69,7 @@ public class BankImportService {
     }
     int importedRows = 0;
     int skippedDebitRows = 0;
+    int skippedCreditRows = 0;
     int skippedDuplicateRows = 0;
     int skippedInvalidRows = statement.invalidRows();
 
@@ -73,10 +77,25 @@ public class BankImportService {
     for (BankTransaction transaction : statement.transactions()) {
       int rowIndex = nextRowIndex++;
       try {
-        if (transaction.amount().signum() <= 0) {
+        int signum = transaction.amount().signum();
+        if (signum == 0) {
+          if (!directionFilter.includesExpense()) {
+            skippedDebitRows++;
+          } else {
+            skippedInvalidRows++;
+          }
+          continue;
+        }
+        if (signum < 0 && !directionFilter.includesExpense()) {
           skippedDebitRows++;
           continue;
         }
+        if (signum > 0 && !directionFilter.includesIncome()) {
+          skippedCreditRows++;
+          continue;
+        }
+        TransactionDirection rowDirection =
+            signum > 0 ? TransactionDirection.INCOME : TransactionDirection.EXPENSE;
         Optional<InboxItem> existing =
             inboxItemStore.findBySourceIdentity(ExpenseSource.BANK, transaction.sourceId());
         if (ledgerImportReferenceQuery.existsActive(
@@ -85,7 +104,7 @@ public class BankImportService {
           skippedDuplicateRows++;
           continue;
         }
-        propose(existing, transaction, selectedActivity);
+        propose(existing, transaction, rowDirection, selectedActivity);
         importedRows++;
       } catch (RuntimeException ex) {
         skippedInvalidRows++;
@@ -98,16 +117,19 @@ public class BankImportService {
     }
 
     log.info(
-        "Bank statement import: {} rows, {} imported, {} debits, {} duplicates, {} invalid",
+        "Bank statement import: {} rows, {} imported, {} debits skipped, {} credits skipped, {}"
+            + " duplicates, {} invalid",
         statement.totalRows(),
         importedRows,
         skippedDebitRows,
+        skippedCreditRows,
         skippedDuplicateRows,
         skippedInvalidRows);
     return BankImportResult.builder()
         .totalRows(statement.totalRows())
         .importedRows(importedRows)
         .skippedDebitRows(skippedDebitRows)
+        .skippedCreditRows(skippedCreditRows)
         .skippedDuplicateRows(skippedDuplicateRows)
         .skippedInvalidRows(skippedInvalidRows)
         .activityName(selectedActivity != null ? selectedActivity.getName() : null)
@@ -117,6 +139,7 @@ public class BankImportService {
   private void propose(
       Optional<InboxItem> existing,
       BankTransaction transaction,
+      TransactionDirection direction,
       FinancialActivity selectedActivity) {
     Counterparty payer = resolvePayer(transaction.name());
     Property property =
@@ -138,22 +161,23 @@ public class BankImportService {
     if (item.getState() == InboxState.DISMISSED) {
       InboxStateMachine.transition(item, InboxState.RECEIVED);
     }
+    String counterpartyLabel =
+        payer != null
+            ? payer.getName()
+            : StringUtils.defaultIfBlank(transaction.name(), DEFAULT_SOURCE_LABEL);
     item.setLegacySourceType(ExpenseSource.BANK.name());
     item.setSourceId(transaction.sourceId());
     item.setRawStatus(InboxState.READY.name());
-    item.setProposedDirection(TransactionDirection.INCOME);
-    item.setProposedAmount(transaction.amount());
+    item.setProposedDirection(direction);
+    item.setProposedAmount(transaction.amount().abs());
     item.setProposedDescription(describe(transaction));
     item.setProposedDate(transaction.date());
+    item.setProposedCounterpartyName(StringUtils.trimToNull(transaction.name()));
     item.setProposedSourceLabel(
-        payer != null
-            ? payer.getName()
-            : StringUtils.defaultIfBlank(transaction.name(), DEFAULT_SOURCE_LABEL));
+        direction == TransactionDirection.INCOME ? counterpartyLabel : null);
     item.setActivityId(activity.getId());
     item.setNeutralCategoryId(
-        financialCategoryService
-            .defaultFor(activity, TransactionDirection.INCOME, transaction.date())
-            .getId());
+        financialCategoryService.defaultFor(activity, direction, transaction.date()).getId());
     item.setPropertyId(property == null ? null : property.getId());
     item.setCounterpartyId(payer == null ? null : payer.getId());
     item.setClassificationAmbiguous(

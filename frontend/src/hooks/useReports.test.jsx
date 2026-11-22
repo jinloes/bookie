@@ -7,9 +7,10 @@ vi.mock('../api/index.js');
 
 const mockGetCashflowReport = vi.mocked(api.getCashflowReport);
 const mockGetScheduleEReport = vi.mocked(api.getScheduleEReport);
+const mockGetTaxSummaryReport = vi.mocked(api.getTaxSummaryReport);
 
 import { queryKeys } from '../queryKeys.js';
-import { useCashflowReport, useScheduleEReport } from './useReports.js';
+import { useCashflowReport, useScheduleEReport, useTaxSummaryReport } from './useReports.js';
 
 const wrapper = createQueryWrapper;
 
@@ -49,5 +50,30 @@ describe('report hooks', () => {
     await waitFor(() => expect(result.current.data?.netIncome).toBe(-200));
 
     expect(mockGetScheduleEReport).toHaveBeenCalledWith('2026', '4', '10');
+  });
+
+  it('loads the profile-specific tax summary report and caches by profile key', async () => {
+    const queryClient = createTestQueryClient();
+    mockGetTaxSummaryReport.mockResolvedValue({
+      profile: 'SCHEDULE_C',
+      year: 2026,
+      totalIncome: 5000,
+      totalExpenses: 800,
+      netIncome: 4200,
+      activities: [],
+    });
+    const { result } = renderHook(
+      () => useTaxSummaryReport('SCHEDULE_C', '2026', { ownerId: '1', activityId: '11' }),
+      {
+        wrapper: wrapper(queryClient),
+      }
+    );
+
+    await waitFor(() => expect(result.current.data?.netIncome).toBe(4200));
+
+    expect(mockGetTaxSummaryReport).toHaveBeenCalledWith('SCHEDULE_C', '2026', '1', '11');
+    expect(
+      queryClient.getQueryData(queryKeys.taxSummaryReport('SCHEDULE_C', '2026', '1', '11'))
+    ).toMatchObject({ profile: 'SCHEDULE_C', netIncome: 4200 });
   });
 });

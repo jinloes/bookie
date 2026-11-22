@@ -52,10 +52,10 @@ const EVENT_SOURCE_CLOSED = 2;
  */
 export function usePendingSSE({
   filter = undefined,
-  notification,
-  activeTab,
-  onUpdate,
-  queryClient,
+  notification = undefined,
+  activeTab = undefined,
+  onUpdate = undefined,
+  queryClient = undefined,
   reconnectTrigger = null,
 }) {
   const filterRef = useRef(filter);

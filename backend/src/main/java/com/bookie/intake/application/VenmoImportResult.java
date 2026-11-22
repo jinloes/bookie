@@ -8,6 +8,7 @@ public record VenmoImportResult(
     int importedRows,
     int skippedSenderRows,
     int skippedOutgoingRows,
+    int skippedIncomingRows,
     int skippedDuplicateRows,
     int skippedInvalidRows,
     String senderFilter,

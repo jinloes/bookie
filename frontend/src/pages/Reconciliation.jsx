@@ -14,12 +14,12 @@ import {
 } from '@mantine/core';
 import { IconCheck, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { getOutlookStatus, listReceipts } from '../api/index.js';
+import { getOutlookStatus, getTransactions, listReceipts } from '../api/index.js';
 import { queryKeys } from '../queryKeys.js';
 import { buildReconciliationState } from '../utils/reconciliation.js';
-import { fmtDate } from '../utils/formatters.js';
+import { fmtCurrency, fmtDate } from '../utils/formatters.js';
 import { getErrorMessage } from '../utils/errors.js';
-import { EMAIL_TYPE, isImportedIncomeOrigin } from '../constants.js';
+import { EMAIL_TYPE } from '../constants.js';
 import { useInboxQuery } from '../hooks/usePendingQueue.js';
 import { SummaryPageSkeleton } from '../components/PageLoadingSkeleton.jsx';
 
@@ -42,31 +42,46 @@ export default function Reconciliation() {
     queryFn: listReceipts,
   });
   const inboxQuery = useInboxQuery();
+  const transactionsQuery = useQuery({
+    queryKey: queryKeys.transactions,
+    queryFn: () => getTransactions(),
+  });
   const outlookStatusQuery = useQuery({
     queryKey: queryKeys.outlookStatus,
     queryFn: getOutlookStatus,
   });
 
-  const loading = receiptsQuery.isLoading || inboxQuery.isLoading || outlookStatusQuery.isLoading;
+  const loading =
+    receiptsQuery.isLoading ||
+    inboxQuery.isLoading ||
+    transactionsQuery.isLoading ||
+    outlookStatusQuery.isLoading;
   const inboxItems = inboxQuery.data ?? [];
-  const state = buildReconciliationState(receiptsQuery.data ?? [], inboxItems);
+  const state = buildReconciliationState(
+    receiptsQuery.data ?? [],
+    inboxItems,
+    transactionsQuery.data ?? []
+  );
   const pendingIncomeCount = inboxItems.filter(
-    (item) => item.proposedDirection === EMAIL_TYPE.INCOME || isImportedIncomeOrigin(item.origin)
+    (item) => item.proposedDirection === EMAIL_TYPE.INCOME
   ).length;
 
   const handleRefresh = async () => {
     await Promise.all([
       receiptsQuery.refetch(),
       inboxQuery.refetch(),
+      transactionsQuery.refetch(),
       outlookStatusQuery.refetch(),
     ]);
   };
 
   if (loading) {
-    return <SummaryPageSkeleton metricCount={4} cardCount={2} rowCount={4} />;
+    return <SummaryPageSkeleton metricCount={4} cardCount={3} rowCount={4} />;
   }
 
-  const failedQueries = [receiptsQuery, inboxQuery].filter((query) => query.isError);
+  const failedQueries = [receiptsQuery, inboxQuery, transactionsQuery].filter(
+    (query) => query.isError
+  );
   if (failedQueries.length > 0) {
     return (
       <Stack gap="lg">
@@ -103,7 +118,9 @@ export default function Reconciliation() {
           variant="default"
           leftSection={<IconRefresh size={14} />}
           onClick={handleRefresh}
-          loading={receiptsQuery.isFetching || inboxQuery.isFetching}
+          loading={
+            receiptsQuery.isFetching || inboxQuery.isFetching || transactionsQuery.isFetching
+          }
         >
           Refresh
         </Button>
@@ -152,6 +169,64 @@ export default function Reconciliation() {
               </Group>
             ))}
           </Stack>
+        )}
+      </Card>
+
+      <Card withBorder p={0}>
+        <Group justify="space-between" p="md" pb={0}>
+          <Text fw={600}>Transactions needing classification</Text>
+          <Group gap="xs">
+            <Button size="xs" variant="subtle" component={Link} to="/transactions/expenses">
+              Open Expenses
+            </Button>
+            <Button size="xs" variant="subtle" component={Link} to="/transactions/income">
+              Open Income
+            </Button>
+          </Group>
+        </Group>
+        {state.needsClassificationTransactions.length === 0 ? (
+          <Text size="sm" c="dimmed" p="md">
+            All saved transactions are assigned to a concrete activity.
+          </Text>
+        ) : (
+          <Table>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Description</Table.Th>
+                <Table.Th>Date</Table.Th>
+                <Table.Th>Direction</Table.Th>
+                <Table.Th>Amount</Table.Th>
+                <Table.Th>Action</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {state.needsClassificationTransactions.map((tx) => {
+                const isIncome = tx.direction === EMAIL_TYPE.INCOME;
+                return (
+                  <Table.Tr key={tx.id}>
+                    <Table.Td>{tx.description || '—'}</Table.Td>
+                    <Table.Td c="dimmed">{tx.date ? fmtDate(tx.date) : '—'}</Table.Td>
+                    <Table.Td>
+                      <Badge color={isIncome ? 'teal' : 'gray'} variant="light">
+                        {isIncome ? 'Income' : 'Expense'}
+                      </Badge>
+                    </Table.Td>
+                    <Table.Td>{fmtCurrency(tx.amount)}</Table.Td>
+                    <Table.Td>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        component={Link}
+                        to={isIncome ? '/transactions/income' : '/transactions/expenses'}
+                      >
+                        {isIncome ? 'Classify in Income' : 'Classify in Expenses'}
+                      </Button>
+                    </Table.Td>
+                  </Table.Tr>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
         )}
       </Card>
 

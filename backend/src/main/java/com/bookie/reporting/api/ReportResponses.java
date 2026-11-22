@@ -57,20 +57,28 @@ public final class ReportResponses {
   public record CategoryTotalResponse(FinancialCategoryResponse category, BigDecimal total) {
 
     private static CategoryTotalResponse from(ReportResults.CategoryTotal result) {
-      NeutralCategoryRef category = NeutralCategoryRef.from(result.category(), result.reportLine());
+      return from(result, "SCHEDULE_E");
+    }
+
+    private static CategoryTotalResponse from(
+        ReportResults.CategoryTotal result, String taxTreatment) {
+      NeutralCategoryRef category =
+          NeutralCategoryRef.from(result.category(), taxTreatment, result.reportLine());
       return new CategoryTotalResponse(category.response(), result.total());
     }
 
     private record NeutralCategoryRef(FinancialCategoryResponse response) {
       private static NeutralCategoryRef from(
-          com.bookie.catalog.category.domain.NeutralCategory category, String reportLine) {
+          com.bookie.catalog.category.domain.NeutralCategory category,
+          String taxTreatment,
+          String reportLine) {
         return new NeutralCategoryRef(
             new FinancialCategoryResponse(
                 category.getId(),
                 category.getKey(),
                 category.getLabel(),
                 category.getDirection(),
-                "SCHEDULE_E",
+                taxTreatment,
                 reportLine,
                 category.isActive(),
                 category.isSystem()));
@@ -120,6 +128,68 @@ public final class ReportResponses {
           .expenses(result.expenses())
           .netIncome(result.netIncome())
           .activities(result.activities().stream().map(ScheduleEActivityResponse::from).toList())
+          .build();
+    }
+  }
+
+  @Builder
+  public record TaxSummaryActivityResponse(
+      FinancialActivityResponse activity,
+      BigDecimal totalIncome,
+      BigDecimal totalExpenses,
+      BigDecimal netIncome,
+      List<CategoryTotalResponse> incomeCategories,
+      List<CategoryTotalResponse> expenseCategories) {
+
+    public TaxSummaryActivityResponse {
+      incomeCategories = List.copyOf(incomeCategories);
+      expenseCategories = List.copyOf(expenseCategories);
+    }
+
+    private static TaxSummaryActivityResponse from(
+        ReportResults.TaxSummaryActivity result, String taxTreatment) {
+      return TaxSummaryActivityResponse.builder()
+          .activity(FinancialActivityResponse.from(result.activity()))
+          .totalIncome(result.totalIncome())
+          .totalExpenses(result.totalExpenses())
+          .netIncome(result.netIncome())
+          .incomeCategories(
+              result.incomeCategories().stream()
+                  .map(cat -> CategoryTotalResponse.from(cat, taxTreatment))
+                  .toList())
+          .expenseCategories(
+              result.expenseCategories().stream()
+                  .map(cat -> CategoryTotalResponse.from(cat, taxTreatment))
+                  .toList())
+          .build();
+    }
+  }
+
+  @Builder
+  public record TaxSummaryReportResponse(
+      String profile,
+      int year,
+      BigDecimal totalIncome,
+      BigDecimal totalExpenses,
+      BigDecimal netIncome,
+      List<TaxSummaryActivityResponse> activities) {
+
+    public TaxSummaryReportResponse {
+      activities = List.copyOf(activities);
+    }
+
+    public static TaxSummaryReportResponse from(ReportResults.TaxSummary result) {
+      String profileName = result.profile().name();
+      return TaxSummaryReportResponse.builder()
+          .profile(profileName)
+          .year(result.year())
+          .totalIncome(result.totalIncome())
+          .totalExpenses(result.totalExpenses())
+          .netIncome(result.netIncome())
+          .activities(
+              result.activities().stream()
+                  .map(act -> TaxSummaryActivityResponse.from(act, profileName))
+                  .toList())
           .build();
     }
   }

@@ -242,6 +242,48 @@ class InboxControllerTest {
 
       verify(inboxCommands).dismiss(1L);
     }
+
+    @Test
+    void batchSaveAndDismissAcceptPartialPayloadsWithoutWholeRequestRejection() throws Exception {
+      when(inboxCommands.batchSave(any()))
+          .thenReturn(
+              com.bookie.intake.application.BatchInboxResult.builder()
+                  .succeededIds(List.of(1L))
+                  .failures(
+                      List.of(
+                          new com.bookie.intake.application.BatchInboxResult.ItemFailure(
+                              2L, "Amount must be positive")))
+                  .build());
+      when(inboxCommands.batchDismiss(List.of(4L, 5L)))
+          .thenReturn(
+              com.bookie.intake.application.BatchInboxResult.builder()
+                  .succeededIds(List.of(4L, 5L))
+                  .failures(List.of())
+                  .build());
+
+      mockMvc
+          .perform(
+              post("/api/v2/inbox/batch-save")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      """
+                      {"items":[
+                        {"id":1,"request":{"direction":"INCOME","amount":5,"date":"2026-08-20","description":"Valid","activityId":10,"neutralCategoryId":41}},
+                        {"id":2,"request":{"direction":"INCOME","amount":0,"date":"2026-08-20","description":"","activityId":10,"neutralCategoryId":41}}
+                      ]}
+                      """))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.succeededIds[0]").value(1))
+          .andExpect(jsonPath("$.failures[0].id").value(2));
+
+      mockMvc
+          .perform(
+              post("/api/v2/inbox/batch-dismiss")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"ids\":[4,5]}"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.succeededIds.length()").value(2));
+    }
   }
 
   @Nested
@@ -267,7 +309,8 @@ class InboxControllerTest {
               multipart("/api/v2/inbox/imports/venmo")
                   .file(file)
                   .param("counterpartyId", "50")
-                  .param("activityId", "10"))
+                  .param("activityId", "10")
+                  .param("direction", "BOTH"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.totalRows").value(3))
           .andExpect(jsonPath("$.importedRows").value(1))
@@ -282,6 +325,8 @@ class InboxControllerTest {
       assertThat(command.getValue().counterpartyId()).isEqualTo(50L);
       assertThat(command.getValue().activityId()).isEqualTo(10L);
       assertThat(command.getValue().propertyId()).isNull();
+      assertThat(command.getValue().direction())
+          .isEqualTo(com.bookie.intake.application.StatementDirectionFilter.BOTH);
     }
   }
 

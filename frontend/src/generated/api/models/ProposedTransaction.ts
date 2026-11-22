@@ -21,30 +21,6 @@ import { mapValues } from '../runtime';
 export interface ProposedTransaction {
   /**
    *
-   * @type {ProposedTransactionDirectionEnum}
-   * @memberof ProposedTransaction
-   */
-  direction?: ProposedTransactionDirectionEnum;
-  /**
-   *
-   * @type {number}
-   * @memberof ProposedTransaction
-   */
-  amount?: number;
-  /**
-   *
-   * @type {string}
-   * @memberof ProposedTransaction
-   */
-  description?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof ProposedTransaction
-   */
-  date?: string;
-  /**
-   *
    * @type {number}
    * @memberof ProposedTransaction
    */
@@ -57,22 +33,16 @@ export interface ProposedTransaction {
   activityName?: string;
   /**
    *
-   * @type {string}
+   * @type {number}
    * @memberof ProposedTransaction
    */
-  ownerName?: string;
+  amount?: number;
   /**
    *
    * @type {number}
    * @memberof ProposedTransaction
    */
   categoryId?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof ProposedTransaction
-   */
-  neutralCategoryId?: number;
   /**
    *
    * @type {string}
@@ -87,16 +57,10 @@ export interface ProposedTransaction {
   categoryLabel?: string;
   /**
    *
-   * @type {number}
+   * @type {boolean}
    * @memberof ProposedTransaction
    */
-  propertyId?: number;
-  /**
-   *
-   * @type {string}
-   * @memberof ProposedTransaction
-   */
-  propertyName?: string;
+  classificationAmbiguous?: boolean;
   /**
    *
    * @type {number}
@@ -111,10 +75,46 @@ export interface ProposedTransaction {
   counterpartyName?: string;
   /**
    *
-   * @type {boolean}
+   * @type {string}
    * @memberof ProposedTransaction
    */
-  classificationAmbiguous?: boolean;
+  date?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof ProposedTransaction
+   */
+  description?: string;
+  /**
+   *
+   * @type {ProposedTransactionDirectionEnum}
+   * @memberof ProposedTransaction
+   */
+  direction?: ProposedTransactionDirectionEnum;
+  /**
+   *
+   * @type {number}
+   * @memberof ProposedTransaction
+   */
+  neutralCategoryId?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof ProposedTransaction
+   */
+  ownerName?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof ProposedTransaction
+   */
+  propertyId?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof ProposedTransaction
+   */
+  propertyName?: string;
 }
 
 /**
@@ -146,23 +146,23 @@ export function ProposedTransactionFromJSONTyped(
     return json;
   }
   return {
-    direction: json['direction'] == null ? undefined : json['direction'],
-    amount: json['amount'] == null ? undefined : json['amount'],
-    description: json['description'] == null ? undefined : json['description'],
-    date: json['date'] == null ? undefined : json['date'],
     activityId: json['activityId'] == null ? undefined : json['activityId'],
     activityName: json['activityName'] == null ? undefined : json['activityName'],
-    ownerName: json['ownerName'] == null ? undefined : json['ownerName'],
+    amount: json['amount'] == null ? undefined : json['amount'],
     categoryId: json['categoryId'] == null ? undefined : json['categoryId'],
-    neutralCategoryId: json['neutralCategoryId'] == null ? undefined : json['neutralCategoryId'],
     categoryKey: json['categoryKey'] == null ? undefined : json['categoryKey'],
     categoryLabel: json['categoryLabel'] == null ? undefined : json['categoryLabel'],
-    propertyId: json['propertyId'] == null ? undefined : json['propertyId'],
-    propertyName: json['propertyName'] == null ? undefined : json['propertyName'],
-    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
-    counterpartyName: json['counterpartyName'] == null ? undefined : json['counterpartyName'],
     classificationAmbiguous:
       json['classificationAmbiguous'] == null ? undefined : json['classificationAmbiguous'],
+    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
+    counterpartyName: json['counterpartyName'] == null ? undefined : json['counterpartyName'],
+    date: json['date'] == null ? undefined : json['date'],
+    description: json['description'] == null ? undefined : json['description'],
+    direction: json['direction'] == null ? undefined : json['direction'],
+    neutralCategoryId: json['neutralCategoryId'] == null ? undefined : json['neutralCategoryId'],
+    ownerName: json['ownerName'] == null ? undefined : json['ownerName'],
+    propertyId: json['propertyId'] == null ? undefined : json['propertyId'],
+    propertyName: json['propertyName'] == null ? undefined : json['propertyName'],
   };
 }
 
@@ -179,21 +179,21 @@ export function ProposedTransactionToJSONTyped(
   }
 
   return {
-    direction: value['direction'],
-    amount: value['amount'],
-    description: value['description'],
-    date: value['date'],
     activityId: value['activityId'],
     activityName: value['activityName'],
-    ownerName: value['ownerName'],
+    amount: value['amount'],
     categoryId: value['categoryId'],
-    neutralCategoryId: value['neutralCategoryId'],
     categoryKey: value['categoryKey'],
     categoryLabel: value['categoryLabel'],
-    propertyId: value['propertyId'],
-    propertyName: value['propertyName'],
+    classificationAmbiguous: value['classificationAmbiguous'],
     counterpartyId: value['counterpartyId'],
     counterpartyName: value['counterpartyName'],
-    classificationAmbiguous: value['classificationAmbiguous'],
+    date: value['date'],
+    description: value['description'],
+    direction: value['direction'],
+    neutralCategoryId: value['neutralCategoryId'],
+    ownerName: value['ownerName'],
+    propertyId: value['propertyId'],
+    propertyName: value['propertyName'],
   };
 }

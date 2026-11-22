@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { modals } from '@mantine/modals';
 import * as api from '../api/index.js';
 import { renderWithProviders } from '../test/render.jsx';
@@ -104,14 +104,14 @@ describe('Backup', () => {
         name: 'pre-migration.bookiebak',
         category: 'PRE_MIGRATION',
         size: 10,
-        createdDateTime: '2026-01-01T00:00:00Z',
+        lastModified: '2026-01-01T00:00:00Z',
       },
       {
         id: 'f2',
         name: 'rollback.sql.bookiebak',
         category: 'ROLLBACK',
         size: 10,
-        createdDateTime: '2026-01-02T00:00:00Z',
+        lastModified: '2026-01-02T00:00:00Z',
       },
     ]);
     renderWithProviders(<Backup />);
@@ -119,5 +119,85 @@ describe('Backup', () => {
     expect(await screen.findByText('Pre-migration')).toBeInTheDocument();
     expect(screen.getByText('Rollback')).toBeInTheDocument();
     expect(screen.queryByText('Save your backup encryption key')).not.toBeInTheDocument();
+  });
+
+  it('requires explicit unsigned-backup confirmation when restoring a legacy .sql backup', async () => {
+    vi.mocked(api.getBackupStatus).mockResolvedValue({
+      vendor: 'h2',
+      frozen: false,
+      keyConfirmed: true,
+    });
+    vi.mocked(api.listBackups).mockResolvedValue([
+      {
+        id: 'legacy-1',
+        name: 'bookie-old.sql',
+        category: 'LEGACY',
+        size: 1024,
+        lastModified: '2025-12-01T00:00:00Z',
+      },
+    ]);
+    vi.mocked(api.restoreBackup).mockResolvedValue({
+      restoreId: 'restore-legacy',
+      state: 'VALIDATED',
+      restored: false,
+      validated: true,
+      restartRequired: true,
+    });
+    const { user } = renderWithProviders(<Backup />);
+
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(modals.openConfirmModal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Restore unsigned legacy backup',
+        labels: { confirm: 'Trust and restore', cancel: 'Cancel' },
+      })
+    );
+
+    const modalArgs = vi.mocked(modals.openConfirmModal).mock.calls[0][0];
+    await act(async () => {
+      await modalArgs.onConfirm();
+    });
+
+    expect(api.restoreBackup).toHaveBeenCalledWith('legacy-1', { allowUnsignedLegacySql: true });
+  });
+
+  it('requires unsigned-backup confirmation for .sql files in pre-migration or rollback folders', async () => {
+    vi.mocked(api.getBackupStatus).mockResolvedValue({
+      vendor: 'h2',
+      frozen: false,
+      keyConfirmed: true,
+    });
+    vi.mocked(api.listBackups).mockResolvedValue([
+      {
+        id: 'pre-sql-1',
+        name: 'bookie-pre.sql',
+        category: 'PRE_MIGRATION',
+        size: 512,
+        lastModified: '2026-01-03T00:00:00Z',
+      },
+    ]);
+    vi.mocked(api.restoreBackup).mockResolvedValue({
+      restoreId: 'restore-pre-sql',
+      state: 'VALIDATED',
+      restored: false,
+      validated: true,
+      restartRequired: true,
+    });
+    const { user } = renderWithProviders(<Backup />);
+
+    await user.click(await screen.findByRole('button', { name: 'Restore' }));
+    expect(modals.openConfirmModal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Restore unsigned legacy backup',
+        labels: { confirm: 'Trust and restore', cancel: 'Cancel' },
+      })
+    );
+
+    const modalArgs = vi.mocked(modals.openConfirmModal).mock.calls[0][0];
+    await act(async () => {
+      await modalArgs.onConfirm();
+    });
+
+    expect(api.restoreBackup).toHaveBeenCalledWith('pre-sql-1', { allowUnsignedLegacySql: true });
   });
 });

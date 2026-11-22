@@ -44,4 +44,13 @@ public final class LedgerReportData {
       expenseTotals = List.copyOf(expenseTotals);
     }
   }
+
+  public record TaxSummaryTotals(
+      List<ActivityCategoryTotal> incomeTotals, List<ActivityCategoryTotal> expenseTotals) {
+
+    public TaxSummaryTotals {
+      incomeTotals = List.copyOf(incomeTotals);
+      expenseTotals = List.copyOf(expenseTotals);
+    }
+  }
 }

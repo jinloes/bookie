@@ -21,6 +21,12 @@ import { mapValues } from '../runtime';
 export interface HouseholdMemberResponse {
   /**
    *
+   * @type {boolean}
+   * @memberof HouseholdMemberResponse
+   */
+  active?: boolean;
+  /**
+   *
    * @type {number}
    * @memberof HouseholdMemberResponse
    */
@@ -31,12 +37,6 @@ export interface HouseholdMemberResponse {
    * @memberof HouseholdMemberResponse
    */
   name?: string;
-  /**
-   *
-   * @type {boolean}
-   * @memberof HouseholdMemberResponse
-   */
-  active?: boolean;
   /**
    *
    * @type {boolean}
@@ -64,9 +64,9 @@ export function HouseholdMemberResponseFromJSONTyped(
     return json;
   }
   return {
+    active: json['active'] == null ? undefined : json['active'],
     id: json['id'] == null ? undefined : json['id'],
     name: json['name'] == null ? undefined : json['name'],
-    active: json['active'] == null ? undefined : json['active'],
     system: json['system'] == null ? undefined : json['system'],
   };
 }
@@ -84,9 +84,9 @@ export function HouseholdMemberResponseToJSONTyped(
   }
 
   return {
+    active: value['active'],
     id: value['id'],
     name: value['name'],
-    active: value['active'],
     system: value['system'],
   };
 }

@@ -21,6 +21,7 @@ import com.bookie.catalog.property.domain.Property;
 import com.bookie.intake.application.BackgroundJobService;
 import com.bookie.intake.application.BankImportCommand;
 import com.bookie.intake.application.BankImportResult;
+import com.bookie.intake.application.BatchInboxResult;
 import com.bookie.intake.application.InboxItemQueued;
 import com.bookie.intake.application.InboxItemSaved;
 import com.bookie.intake.application.InboxItemStore;
@@ -39,6 +40,7 @@ import com.bookie.ledger.domain.ExpenseSource;
 import com.bookie.ledger.domain.FinancialTransaction;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -234,13 +236,81 @@ class InboxCommandServiceTest {
     @EnumSource(
         value = ExpenseSource.class,
         names = {"VENMO", "BANK"})
-    void importedIncomeCannotBeSavedAsAnExpense(ExpenseSource origin) {
-      when(inboxItemStore.findById(5L)).thenReturn(Optional.of(item(origin, "imported-1")));
+    void importedStatementsCanBeSavedAsExpensesHonoringExplicitNullCounterparty(
+        ExpenseSource origin) {
+      InboxItem item = item(origin, "imported-exp-1");
+      item.setCounterpartyId(12L);
+      item.setProposedCounterpartyName("Contractor");
+      when(inboxItemStore.findById(5L)).thenReturn(Optional.of(item));
+      when(ledgerTransactionService.createFromInbox(any())).thenReturn(transaction(null));
 
-      assertStatus(
-          () -> service.save(5L, command(TransactionDirection.EXPENSE, null, null)),
-          HttpStatus.BAD_REQUEST);
-      verifyNoInteractions(ledgerTransactionService);
+      InboxItem saved = service.save(5L, command(TransactionDirection.EXPENSE, null, null));
+
+      assertThat(capturedInput().getDirection()).isEqualTo(TransactionDirection.EXPENSE);
+      assertThat(capturedInput().getCounterpartyId()).isNull();
+      assertThat(capturedInput().getSourceLabel()).isNull();
+      assertThat(saved.getCounterpartyId()).isNull();
+      assertThat(saved.getState()).isEqualTo(InboxState.SAVED);
+    }
+
+    @Test
+    void batchSaveIsolatesInvalidAndFailingItemsAndSanitizesUnexpectedErrors() {
+      InboxItem valid = receiptItem();
+      valid.setId(1L);
+      InboxItem dbFail = receiptItem();
+      dbFail.setId(2L);
+      when(inboxItemStore.findById(1L)).thenReturn(Optional.of(valid));
+      when(inboxItemStore.findById(2L)).thenReturn(Optional.of(dbFail));
+      when(ledgerTransactionService.createFromInbox(any()))
+          .thenReturn(transaction(null))
+          .thenThrow(new org.springframework.dao.DataIntegrityViolationException("raw sql leak"));
+
+      var result =
+          service.batchSave(
+              java.util.List.of(
+                  new com.bookie.intake.application.BatchInboxResult.SaveEntry(
+                      1L, command(TransactionDirection.EXPENSE, null, null)),
+                  new com.bookie.intake.application.BatchInboxResult.SaveEntry(
+                      3L,
+                      SaveInboxItemCommand.builder()
+                          .direction(TransactionDirection.EXPENSE)
+                          .amount(BigDecimal.ZERO)
+                          .date(DATE)
+                          .description("Bad amount")
+                          .activityId(10L)
+                          .neutralCategoryId(20L)
+                          .build()),
+                  new com.bookie.intake.application.BatchInboxResult.SaveEntry(
+                      2L, command(TransactionDirection.EXPENSE, null, null))));
+
+      assertThat(result.succeededIds()).containsExactly(1L);
+      assertThat(result.failures())
+          .containsExactly(
+              new com.bookie.intake.application.BatchInboxResult.ItemFailure(
+                  3L, "Amount must be positive"),
+              new com.bookie.intake.application.BatchInboxResult.ItemFailure(
+                  2L, "Data integrity violation: constraint or unique key violation"));
+    }
+
+    @Test
+    void batchDismissRecordsSucceededAndFailedIds() {
+      InboxItem valid = receiptItem();
+      valid.setId(10L);
+      InboxItem terminal = receiptItem();
+      terminal.setId(11L);
+      terminal.setState(InboxState.SAVED);
+      when(inboxItemStore.findById(10L)).thenReturn(Optional.of(valid));
+      when(inboxItemStore.findById(11L)).thenReturn(Optional.of(terminal));
+
+      var result = service.batchDismiss(java.util.List.of(10L, 11L));
+
+      assertThat(result.succeededIds()).containsExactly(10L);
+      assertThat(result.failures())
+          .singleElement()
+          .satisfies(failure -> {
+            assertThat(failure.id()).isEqualTo(11L);
+            assertThat(failure.message()).contains("cannot be dismissed");
+          });
     }
 
     @Test
@@ -414,6 +484,172 @@ class InboxCommandServiceTest {
     when(bankImportService.importStatement(command)).thenReturn(result);
 
     assertThat(service.importBank(command)).isSameAs(result);
+  }
+
+  @org.junit.jupiter.api.Nested
+  class BatchOperations {
+
+    @Test
+    void batchSaveValidatesFieldsAndIsolatesPerItemRuntimeFailures() {
+      InboxItem okItem = item(ExpenseSource.VENMO, "venmo-1");
+      okItem.setId(1L);
+      InboxItem conflictItem = item(ExpenseSource.VENMO, "venmo-2");
+      conflictItem.setId(2L);
+      conflictItem.setState(InboxState.SAVED);
+      InboxItem illegalItem = item(ExpenseSource.VENMO, "venmo-3");
+      illegalItem.setId(3L);
+      InboxItem constraintItem = item(ExpenseSource.VENMO, "venmo-4");
+      constraintItem.setId(4L);
+      InboxItem unexpectedItem = item(ExpenseSource.VENMO, "venmo-5");
+      unexpectedItem.setId(5L);
+
+      when(inboxItemStore.findById(1L)).thenReturn(Optional.of(okItem));
+      when(inboxItemStore.findById(2L)).thenReturn(Optional.of(conflictItem));
+      when(inboxItemStore.findById(3L)).thenReturn(Optional.of(illegalItem));
+      when(inboxItemStore.findById(4L)).thenReturn(Optional.of(constraintItem));
+      when(inboxItemStore.findById(5L)).thenReturn(Optional.of(unexpectedItem));
+
+      SaveInboxItemCommand trailingZeroAmount =
+          SaveInboxItemCommand.builder()
+              .direction(TransactionDirection.EXPENSE)
+              .amount(new BigDecimal("10.500"))
+              .date(DATE)
+              .description("Supply purchase")
+              .activityId(42L)
+              .neutralCategoryId(8L)
+              .build();
+      when(ledgerTransactionService.createFromInbox(any()))
+          .thenReturn(transaction(null))
+          .thenThrow(new IllegalArgumentException("Activity does not match category"))
+          .thenThrow(
+              new org.springframework.dao.DataIntegrityViolationException("unique_violation"))
+          .thenThrow(new IllegalStateException("internal jdbc detail"));
+
+      List<BatchInboxResult.SaveEntry> entries =
+          java.util.Arrays.asList(
+              null,
+              new BatchInboxResult.SaveEntry(null, trailingZeroAmount),
+              new BatchInboxResult.SaveEntry(10L, null),
+              new BatchInboxResult.SaveEntry(
+                  11L,
+                  SaveInboxItemCommand.builder()
+                      .amount(new BigDecimal("5.00"))
+                      .date(DATE)
+                      .description("Missing direction")
+                      .activityId(42L)
+                      .neutralCategoryId(8L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(
+                  12L,
+                  SaveInboxItemCommand.builder()
+                      .direction(TransactionDirection.EXPENSE)
+                      .amount(BigDecimal.ZERO)
+                      .date(DATE)
+                      .description("Zero amount")
+                      .activityId(42L)
+                      .neutralCategoryId(8L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(
+                  13L,
+                  SaveInboxItemCommand.builder()
+                      .direction(TransactionDirection.EXPENSE)
+                      .amount(new BigDecimal("10.555"))
+                      .date(DATE)
+                      .description("Three decimals")
+                      .activityId(42L)
+                      .neutralCategoryId(8L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(
+                  14L,
+                  SaveInboxItemCommand.builder()
+                      .direction(TransactionDirection.EXPENSE)
+                      .amount(new BigDecimal("10.00"))
+                      .description("Missing date")
+                      .activityId(42L)
+                      .neutralCategoryId(8L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(
+                  15L,
+                  SaveInboxItemCommand.builder()
+                      .direction(TransactionDirection.EXPENSE)
+                      .amount(new BigDecimal("10.00"))
+                      .date(DATE)
+                      .description("   ")
+                      .activityId(42L)
+                      .neutralCategoryId(8L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(
+                  16L,
+                  SaveInboxItemCommand.builder()
+                      .direction(TransactionDirection.EXPENSE)
+                      .amount(new BigDecimal("10.00"))
+                      .date(DATE)
+                      .description("Missing activity")
+                      .neutralCategoryId(8L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(
+                  17L,
+                  SaveInboxItemCommand.builder()
+                      .direction(TransactionDirection.EXPENSE)
+                      .amount(new BigDecimal("10.00"))
+                      .date(DATE)
+                      .description("Missing category")
+                      .activityId(42L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(
+                  18L,
+                  SaveInboxItemCommand.builder()
+                      .direction(TransactionDirection.EXPENSE)
+                      .amount(new BigDecimal("1" + "0".repeat(36)))
+                      .date(DATE)
+                      .description("Too many digits")
+                      .activityId(42L)
+                      .neutralCategoryId(8L)
+                      .build()),
+              new BatchInboxResult.SaveEntry(1L, trailingZeroAmount),
+              new BatchInboxResult.SaveEntry(2L, trailingZeroAmount),
+              new BatchInboxResult.SaveEntry(3L, trailingZeroAmount),
+              new BatchInboxResult.SaveEntry(4L, trailingZeroAmount),
+              new BatchInboxResult.SaveEntry(5L, trailingZeroAmount));
+
+      BatchInboxResult result = service.batchSave(entries);
+
+      assertThat(result.succeededIds()).containsExactly(1L);
+      assertThat(result.failures())
+          .containsExactly(
+              new BatchInboxResult.ItemFailure(null, "Inbox item ID is required"),
+              new BatchInboxResult.ItemFailure(null, "Inbox item ID is required"),
+              new BatchInboxResult.ItemFailure(10L, "Save request payload is required"),
+              new BatchInboxResult.ItemFailure(11L, "Direction is required"),
+              new BatchInboxResult.ItemFailure(12L, "Amount must be positive"),
+              new BatchInboxResult.ItemFailure(13L, "Amount supports at most two decimal places"),
+              new BatchInboxResult.ItemFailure(14L, "Date is required"),
+              new BatchInboxResult.ItemFailure(15L, "Description is required"),
+              new BatchInboxResult.ItemFailure(16L, "Activity is required"),
+              new BatchInboxResult.ItemFailure(17L, "Category is required"),
+              new BatchInboxResult.ItemFailure(18L, "Amount exceeds maximum supported digits"),
+              new BatchInboxResult.ItemFailure(2L, "Inbox item cannot be saved while SAVED"),
+              new BatchInboxResult.ItemFailure(3L, "Activity does not match category"),
+              new BatchInboxResult.ItemFailure(
+                  4L, "Data integrity violation: constraint or unique key violation"),
+              new BatchInboxResult.ItemFailure(5L, "Unexpected error processing item"));
+    }
+
+    @Test
+    void batchDismissHandlesNullsSuccessesAndMissingItems() {
+      InboxItem readyItem = item(ExpenseSource.VENMO, "venmo-9");
+      readyItem.setId(9L);
+      when(inboxItemStore.findById(9L)).thenReturn(Optional.of(readyItem));
+      when(inboxItemStore.findById(99L)).thenReturn(Optional.empty());
+
+      BatchInboxResult result = service.batchDismiss(java.util.Arrays.asList(null, 9L, 99L));
+
+      assertThat(result.succeededIds()).containsExactly(9L);
+      assertThat(result.failures())
+          .containsExactly(
+              new BatchInboxResult.ItemFailure(null, "Inbox item ID is required"),
+              new BatchInboxResult.ItemFailure(99L, "Inbox item not found: 99"));
+    }
   }
 
   private LedgerTransactionInput capturedInput() {

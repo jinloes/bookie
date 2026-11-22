@@ -21,6 +21,18 @@ import { mapValues } from '../runtime';
 export interface UpsertCounterpartyRequest {
   /**
    *
+   * @type {Set<string>}
+   * @memberof UpsertCounterpartyRequest
+   */
+  accounts?: Set<string>;
+  /**
+   *
+   * @type {Array<string>}
+   * @memberof UpsertCounterpartyRequest
+   */
+  aliases?: Array<string>;
+  /**
+   *
    * @type {string}
    * @memberof UpsertCounterpartyRequest
    */
@@ -31,18 +43,6 @@ export interface UpsertCounterpartyRequest {
    * @memberof UpsertCounterpartyRequest
    */
   type?: UpsertCounterpartyRequestTypeEnum;
-  /**
-   *
-   * @type {Array<string>}
-   * @memberof UpsertCounterpartyRequest
-   */
-  aliases?: Array<string>;
-  /**
-   *
-   * @type {Set<string>}
-   * @memberof UpsertCounterpartyRequest
-   */
-  accounts?: Set<string>;
 }
 
 /**
@@ -76,10 +76,10 @@ export function UpsertCounterpartyRequestFromJSONTyped(
     return json;
   }
   return {
+    accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
+    aliases: json['aliases'] == null ? undefined : json['aliases'],
     name: json['name'] == null ? undefined : json['name'],
     type: json['type'] == null ? undefined : json['type'],
-    aliases: json['aliases'] == null ? undefined : json['aliases'],
-    accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
   };
 }
 
@@ -96,9 +96,9 @@ export function UpsertCounterpartyRequestToJSONTyped(
   }
 
   return {
+    accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
+    aliases: value['aliases'],
     name: value['name'],
     type: value['type'],
-    aliases: value['aliases'],
-    accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
   };
 }

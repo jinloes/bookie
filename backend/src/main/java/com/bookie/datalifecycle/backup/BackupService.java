@@ -33,6 +33,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +62,16 @@ public class BackupService {
 
   private static final DateTimeFormatter FORMATTER =
       DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
+  private static final Pattern LEGACY_ROOTLESS_BACKUP_PATH =
+      Pattern.compile("^/drives/[^/]+/items/bookie/backups(?:/(?:pre-migration|rollback))?$");
+  private static final Set<String> ALLOWED_APP_BACKUP_FOLDERS =
+      Set.of(
+          "backups",
+          "backups/" + PRE_MIGRATION_FOLDER,
+          "backups/" + ROLLBACK_FOLDER,
+          BACKUP_FOLDER,
+          BACKUP_FOLDER + "/" + PRE_MIGRATION_FOLDER,
+          BACKUP_FOLDER + "/" + ROLLBACK_FOLDER);
 
   private final Clock clock;
   private final DataSource dataSource;
@@ -137,22 +150,58 @@ public class BackupService {
     return file;
   }
 
-  /** Lists root backups plus the pre-migration and rollback folders. */
+  /** Lists app-folder backups plus legacy root backups, pre-migration, and rollback folders. */
   public List<BackupFile> listBackups() {
-    List<BackupFile> files = new ArrayList<>();
-    oneDrive.listChildren(BACKUP_FOLDER).stream()
-        .filter(item -> !item.folder())
-        .map(BackupFile::from)
-        .forEach(files::add);
-    oneDrive.listChildren(BACKUP_FOLDER + "/" + PRE_MIGRATION_FOLDER).stream()
-        .filter(item -> !item.folder())
-        .map(item -> BackupFile.from(item, BackupCategory.PRE_MIGRATION))
-        .forEach(files::add);
-    oneDrive.listChildren(BACKUP_FOLDER + "/" + ROLLBACK_FOLDER).stream()
-        .filter(item -> !item.folder())
-        .map(item -> BackupFile.from(item, BackupCategory.ROLLBACK))
-        .forEach(files::add);
-    return files;
+    java.util.Map<String, BackupFile> filesById = new java.util.LinkedHashMap<>();
+    appendBackups(filesById, oneDrive.listChildren(BACKUP_FOLDER), null);
+    appendBackups(
+        filesById,
+        oneDrive.listChildren(BACKUP_FOLDER + "/" + PRE_MIGRATION_FOLDER),
+        BackupCategory.PRE_MIGRATION);
+    appendBackups(
+        filesById,
+        oneDrive.listChildren(BACKUP_FOLDER + "/" + ROLLBACK_FOLDER),
+        BackupCategory.ROLLBACK);
+    appendBackups(filesById, listLegacyRootBackups(BACKUP_FOLDER), null);
+    appendBackups(
+        filesById,
+        listLegacyRootBackups(BACKUP_FOLDER + "/" + PRE_MIGRATION_FOLDER),
+        BackupCategory.PRE_MIGRATION);
+    appendBackups(
+        filesById,
+        listLegacyRootBackups(BACKUP_FOLDER + "/" + ROLLBACK_FOLDER),
+        BackupCategory.ROLLBACK);
+    return new ArrayList<>(filesById.values());
+  }
+
+  private void appendBackups(
+      java.util.Map<String, BackupFile> destination,
+      List<OneDriveItem> items,
+      BackupCategory explicitCategory) {
+    for (OneDriveItem item : items) {
+      if (item.folder()) {
+        continue;
+      }
+      BackupFile file =
+          explicitCategory == null
+              ? BackupFile.from(item)
+              : BackupFile.from(item, explicitCategory);
+      String key = file.id().isEmpty() ? file.name() : file.id();
+      destination.putIfAbsent(key, file);
+    }
+  }
+
+  private List<OneDriveItem> listLegacyRootBackups(String folder) {
+    try {
+      return oneDrive.listRootChildren(folder);
+    } catch (com.bookie.integrations.IntegrationException e) {
+      if (e.getKind() == com.bookie.integrations.IntegrationFailureKind.NOT_FOUND
+          || (e.getKind() == com.bookie.integrations.IntegrationFailureKind.RECONNECT_REQUIRED
+              && Integer.valueOf(403).equals(e.getStatusCode()))) {
+        return List.of();
+      }
+      throw e;
+    }
   }
 
   public void delete(String fileId) {
@@ -238,6 +287,10 @@ public class BackupService {
    * safety backup; legacy {@code .sql} scripts are staged in a shadow H2 database (H2 mode only).
    */
   public RestoreResult restore(String fileId) throws IOException {
+    return restore(fileId, false);
+  }
+
+  public RestoreResult restore(String fileId, boolean allowUnsignedLegacySql) throws IOException {
     OneDriveItem item = oneDrive.getItem(fileId).orElse(null);
     if (item == null) {
       throw new IOException("Backup not found: " + fileId);
@@ -262,6 +315,12 @@ public class BackupService {
       throw new IllegalArgumentException(
           "Legacy .sql backups can only be restored into the local H2 database. Restore a"
               + " portable (.bookiebak) backup instead.");
+    }
+    if (!allowUnsignedLegacySql) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT,
+          "Legacy .sql backups are unencrypted and unsigned. Confirm trusting this legacy SQL"
+              + " backup to continue.");
     }
     InputStream downloaded = oneDrive.download(fileId);
     if (downloaded == null) {
@@ -509,22 +568,35 @@ public class BackupService {
   }
 
   /**
-   * Confirms a drive item's parent path is the backups folder or its pre-migration or rollback
-   * folder. OneDrive parent paths look like {@code /drive/root:/bookie/backups} or {@code
-   * /me/drive/root:/bookie/backups} depending on the call. The match must be exact.
+   * Confirms a drive item's parent path is the app-folder backups directory (or its pre-migration
+   * or rollback subfolder) or the legacy {@code root:/bookie/backups} tree. Arbitrary {@code
+   * /backups} folders elsewhere on the user's OneDrive are rejected.
    */
-  private static boolean isInBackupFolder(OneDriveItem item) {
+  private boolean isInBackupFolder(OneDriveItem item) {
     if (item.parentPath() == null) {
       return false;
     }
-    String parentPath = item.parentPath();
-    return List.of(
-            BACKUP_FOLDER,
-            BACKUP_FOLDER + "/" + PRE_MIGRATION_FOLDER,
-            BACKUP_FOLDER + "/" + ROLLBACK_FOLDER)
-        .stream()
-        .anyMatch(
-            folder -> parentPath.endsWith(":/" + folder) || parentPath.endsWith("/" + folder));
+    String parentPath = item.parentPath().replace('\\', '/');
+    while (parentPath.endsWith("/")) {
+      parentPath = parentPath.substring(0, parentPath.length() - 1);
+    }
+    String lowerParent = parentPath.toLowerCase(Locale.ROOT);
+    boolean legacyMatch =
+        LEGACY_ROOTLESS_BACKUP_PATH.matcher(lowerParent).matches()
+            || List.of(
+                    BACKUP_FOLDER,
+                    BACKUP_FOLDER + "/" + PRE_MIGRATION_FOLDER,
+                    BACKUP_FOLDER + "/" + ROLLBACK_FOLDER)
+                .stream()
+                .anyMatch(folder -> lowerParent.endsWith(":/" + folder));
+    if (legacyMatch) {
+      return true;
+    }
+    return oneDrive
+        .appFolderRelativeParentPath(item)
+        .map(rel -> rel.toLowerCase(Locale.ROOT))
+        .filter(ALLOWED_APP_BACKUP_FOLDERS::contains)
+        .isPresent();
   }
 
   /** Where a backup came from, so the Backup page can label it. */

@@ -104,6 +104,9 @@ class BankImportServiceTest {
         .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.INCOME), any()))
         .thenReturn(NeutralCategory.builder().id(30L).build());
     lenient()
+        .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.EXPENSE), any()))
+        .thenReturn(NeutralCategory.builder().id(31L).build());
+    lenient()
         .when(inboxItemStore.findBySourceIdentity(eq(ExpenseSource.BANK), anyString()))
         .thenReturn(Optional.empty());
     lenient().when(inboxItemStore.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -309,6 +312,43 @@ class BankImportServiceTest {
           .contains("IllegalStateException")
           .doesNotContain("ACME")
           .doesNotContain("db down");
+    }
+
+    @Test
+    void importsDebitsAsReadyExpensesWhenDirectionIncludesExpenses() {
+      Counterparty plumber = Counterparty.builder().id(88L).name("ACME PLUMBING").build();
+      when(counterpartyCatalog.findByName("ACME PLUMBING")).thenReturn(Optional.of(plumber));
+      when(classificationHistory.findMostLikelyPropertyForCounterparty(88L))
+          .thenReturn(Optional.of(mainSt));
+      parse(
+          statement(
+              0,
+              new BankTransaction(
+                  "ofx:" + "1".repeat(64),
+                  new BigDecimal("-85.50"),
+                  DATE,
+                  "ACME PLUMBING",
+                  "Pipe fix"),
+              new BankTransaction(
+                  "ofx:" + "2".repeat(64), new BigDecimal("1200.00"), DATE, "Jane Doe", "Rent")));
+
+      BankImportResult result =
+          service.importStatement(
+              BankImportCommand.builder()
+                  .content(OFX)
+                  .direction(com.bookie.intake.application.StatementDirectionFilter.EXPENSE)
+                  .build());
+
+      assertThat(result.importedRows()).isOne();
+      assertThat(result.skippedCreditRows()).isOne();
+      InboxItem item = savedItem();
+      assertThat(item.getProposedDirection()).isEqualTo(TransactionDirection.EXPENSE);
+      assertThat(item.getProposedAmount()).isEqualByComparingTo("85.50");
+      assertThat(item.getProposedCounterpartyName()).isEqualTo("ACME PLUMBING");
+      assertThat(item.getProposedSourceLabel()).isNull();
+      assertThat(item.getCounterpartyId()).isEqualTo(88L);
+      assertThat(item.getActivityId()).isEqualTo(42L);
+      assertThat(item.getNeutralCategoryId()).isEqualTo(31L);
     }
 
     @Test

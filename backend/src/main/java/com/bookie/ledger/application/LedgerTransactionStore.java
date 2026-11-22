@@ -30,4 +30,6 @@ public interface LedgerTransactionStore {
   long countActiveByActivityId(Long activityId);
 
   long countActiveByCounterpartyId(Long counterpartyId);
+
+  List<Integer> findDistinctActiveYears(TransactionDirection direction);
 }

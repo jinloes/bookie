@@ -39,6 +39,12 @@ public class TransactionController {
     return rows.stream().map(TransactionResponse::from).toList();
   }
 
+  @Operation(operationId = "getTransactionYears")
+  @GetMapping("/years")
+  public List<Integer> getYears(@RequestParam(required = false) TransactionDirection direction) {
+    return transactionService.findDistinctYears(direction);
+  }
+
   @Operation(operationId = "getTransactionById")
   @GetMapping("/{id}")
   public TransactionResponse getById(@PathVariable Long id) {

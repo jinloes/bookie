@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { modals } from '@mantine/modals';
 import { Stack, Group, Text, Button, Loader, SegmentedControl, Select } from '@mantine/core';
-import { IconRefresh } from '@tabler/icons-react';
+import { IconCheck, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { getCounterparties, getFinancialActivities, getProperties } from '../api/index.js';
-import { EXPENSE_SOURCE, PENDING_STATUS } from '../constants.js';
+import { EMAIL_TYPE, EXPENSE_SOURCE, PENDING_STATUS, isTransientInboxState } from '../constants.js';
 import { queryKeys } from '../queryKeys.js';
+import { useBatchInboxActions } from '../hooks/useBatchInboxActions.js';
 import { useInboxQuery } from '../hooks/usePendingQueue.js';
 import PendingItem from './PendingItem.jsx';
 
@@ -15,10 +17,80 @@ const ORIGIN_OPTIONS = [
   { value: 'BANK', label: 'Bank statement' },
 ];
 
+function buildSaveRequestFromItemAndDraft(item, draftEntry, payers) {
+  const form = draftEntry?.form;
+  const direction =
+    form?.direction ??
+    (item.proposedDirection === EMAIL_TYPE.INCOME ? EMAIL_TYPE.INCOME : EMAIL_TYPE.EXPENSE);
+  const income = direction === EMAIL_TYPE.INCOME;
+  const amount = Number(form ? form.amount : item.amount);
+  const date = form ? form.date : item.date;
+  const description = form ? form.description : item.description;
+  const activityId = form ? form.activityId : item.activity?.id;
+  const categoryId = form ? form.categoryId : item.category?.neutralCategoryId;
+  let counterpartyId;
+  if (form) {
+    counterpartyId = income ? form.counterpartyId : form.payerId;
+  } else {
+    counterpartyId =
+      item.counterpartyId ??
+      (item.counterpartyName
+        ? payers.find(
+            (p) =>
+              p.name.toLowerCase() === item.counterpartyName.toLowerCase() ||
+              (p.aliases ?? []).some((a) => a.toLowerCase() === item.counterpartyName.toLowerCase())
+          )?.id
+        : undefined);
+  }
+  const sourceLabel = income
+    ? (form?.source ?? item.sourceLabel ?? item.counterpartyName ?? item.subject ?? undefined)
+    : undefined;
+  return {
+    direction: /** @type {'INCOME' | 'EXPENSE'} */ (direction),
+    amount,
+    date: date ?? '',
+    description: description ?? '',
+    activityId: activityId ? Number(activityId) : 0,
+    neutralCategoryId: categoryId ? Number(categoryId) : 0,
+    counterpartyId: counterpartyId ? Number(counterpartyId) : undefined,
+    sourceLabel: sourceLabel || undefined,
+  };
+}
+
+function isEligibleForAutoSelectReady(item, draftEntry, activities) {
+  if (item.state !== PENDING_STATUS.READY) {
+    return false;
+  }
+  const form = draftEntry?.form;
+  const edited = Boolean(draftEntry?.edited);
+  const amount = Number(form ? form.amount : item.amount);
+  const date = String((form ? form.date : item.date) ?? '').trim();
+  const description = String((form ? form.description : item.description) ?? '').trim();
+  const activityId = form ? form.activityId : item.activity?.id;
+  const categoryId = form ? form.categoryId : item.category?.neutralCategoryId;
+  if (!(amount > 0) || !date || !description || !activityId || !categoryId) {
+    return false;
+  }
+  const activity =
+    activities.find((candidate) => String(candidate.id) === String(activityId)) ?? item.activity;
+  if (activity?.needsClassification) {
+    return false;
+  }
+  if (item.classificationAmbiguous && !edited) {
+    return false;
+  }
+  return true;
+}
+
 export default function InboxQueue({ onSaved, toolbarActions = null }) {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [originFilter, setOriginFilter] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [drafts, setDrafts] = useState({});
+  const { batchSave, batchDismiss, batchSaving, batchDismissing } = useBatchInboxActions({
+    onSaved,
+  });
   const { data: items = [], isLoading } = useInboxQuery();
   const { data: properties = [] } = useQuery({
     queryKey: queryKeys.properties,
@@ -32,6 +104,22 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
     queryKey: queryKeys.financialActivities,
     queryFn: getFinancialActivities,
   });
+
+  const handleDraftChange = useCallback((itemId, form, edited) => {
+    setDrafts((prev) => ({ ...prev, [itemId]: { form, edited } }));
+  }, []);
+
+  const toggleSelected = useCallback((itemId) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(itemId)) {
+        next.delete(itemId);
+      } else {
+        next.add(itemId);
+      }
+      return next;
+    });
+  }, []);
 
   const counts = useMemo(() => {
     let ready = 0;
@@ -59,7 +147,89 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
     [visibleItems]
   );
 
+  const eligibleReadyIds = useMemo(
+    () =>
+      visibleItems
+        .filter((item) => isEligibleForAutoSelectReady(item, drafts[item.id], activities))
+        .map((item) => item.id),
+    [activities, drafts, visibleItems]
+  );
+
+  const visibleSelectedItems = useMemo(
+    () =>
+      visibleItems.filter((item) => !isTransientInboxState(item.state) && selectedIds.has(item.id)),
+    [selectedIds, visibleItems]
+  );
+  const selectedReadyItems = useMemo(
+    () => visibleSelectedItems.filter((item) => item.state === PENDING_STATUS.READY),
+    [visibleSelectedItems]
+  );
+  const allEligibleSelected =
+    eligibleReadyIds.length > 0 && eligibleReadyIds.every((id) => selectedIds.has(id));
+
+  const handleToggleSelectReady = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allEligibleSelected) {
+        eligibleReadyIds.forEach((id) => next.delete(id));
+      } else {
+        eligibleReadyIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const handleBatchSave = async () => {
+    if (!selectedReadyItems.length) {
+      return;
+    }
+    const payload = selectedReadyItems.map((item) => ({
+      id: item.id,
+      request: buildSaveRequestFromItemAndDraft(item, drafts[item.id], payers),
+    }));
+    const { succeededIds } = await batchSave(payload);
+    if (succeededIds.length > 0) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        succeededIds.forEach((id) => next.delete(id));
+        return next;
+      });
+    }
+  };
+
+  const handleBatchDismiss = () => {
+    const ids = visibleSelectedItems.map((item) => item.id);
+    if (!ids.length) {
+      return;
+    }
+    modals.openConfirmModal({
+      title: `Dismiss ${ids.length} selected item${ids.length === 1 ? '' : 's'}?`,
+      children: (
+        <Text size="sm">
+          Selected items will be removed from your Review Queue. This action cannot be undone.
+        </Text>
+      ),
+      labels: { confirm: 'Dismiss selected', cancel: 'Cancel' },
+      confirmProps: { color: 'red' },
+      onConfirm: async () => {
+        const { succeededIds } = await batchDismiss(ids);
+        if (succeededIds.length > 0) {
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            succeededIds.forEach((id) => next.delete(id));
+            return next;
+          });
+        }
+      },
+    });
+  };
+
   const handleSaved = (inboxItemId, savedItem) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(inboxItemId);
+      return next;
+    });
     queryClient.setQueryData(queryKeys.inbox, (/** @type {any[] | undefined} */ prev) =>
       (prev ?? []).filter((i) => i.id !== inboxItemId)
     );
@@ -83,7 +253,7 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
             size="xs"
             aria-label="Filter queue by status"
             value={statusFilter}
-            onChange={setStatusFilter}
+            onChange={(val) => setStatusFilter(String(val))}
             data={[
               { value: 'ALL', label: `All (${counts.all})` },
               { value: 'READY', label: `Ready (${counts.ready})` },
@@ -100,8 +270,40 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
             onChange={setOriginFilter}
             style={{ width: 165 }}
           />
+          {eligibleReadyIds.length > 0 && (
+            <Button variant="subtle" size="xs" onClick={handleToggleSelectReady}>
+              {allEligibleSelected
+                ? 'Clear ready selection'
+                : `Select ready (${eligibleReadyIds.length})`}
+            </Button>
+          )}
         </Group>
         <Group gap="xs" wrap="wrap">
+          {selectedReadyItems.length > 0 && (
+            <Button
+              size="xs"
+              color="green"
+              leftSection={<IconCheck size={14} />}
+              loading={batchSaving}
+              disabled={batchDismissing}
+              onClick={handleBatchSave}
+            >
+              Save selected ({selectedReadyItems.length})
+            </Button>
+          )}
+          {visibleSelectedItems.length > 0 && (
+            <Button
+              size="xs"
+              variant="light"
+              color="red"
+              leftSection={<IconTrash size={14} />}
+              loading={batchDismissing}
+              disabled={batchSaving}
+              onClick={handleBatchDismiss}
+            >
+              Dismiss selected ({visibleSelectedItems.length})
+            </Button>
+          )}
           {toolbarActions}
           <Button
             variant="subtle"
@@ -128,6 +330,19 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
             payers={payers}
             activities={activities}
             defaultExpanded={item.id === firstReadyId}
+            selected={selectedIds.has(item.id)}
+            onToggleSelect={toggleSelected}
+            onDraftChange={handleDraftChange}
+            onRetried={(id) =>
+              setSelectedIds((prev) => {
+                if (!prev.has(id)) {
+                  return prev;
+                }
+                const next = new Set(prev);
+                next.delete(id);
+                return next;
+              })
+            }
             onSaved={handleSaved}
           />
         ))

@@ -55,7 +55,7 @@ class SqlServerApplicationContextTest {
                 WHERE success = 1 ORDER BY installed_rank DESC
                 """,
                 String.class))
-        .isEqualTo("25");
+        .isEqualTo("26");
     assertThat(
             jdbc.queryForObject(
                 "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME LIKE 'jobrunr_%'",

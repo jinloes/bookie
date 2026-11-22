@@ -6,6 +6,7 @@ public record BankImportResponse(
     int totalRows,
     int importedRows,
     int skippedDebitRows,
+    int skippedCreditRows,
     int skippedDuplicateRows,
     int skippedInvalidRows,
     String activityName) {
@@ -15,6 +16,7 @@ public record BankImportResponse(
         result.totalRows(),
         result.importedRows(),
         result.skippedDebitRows(),
+        result.skippedCreditRows(),
         result.skippedDuplicateRows(),
         result.skippedInvalidRows(),
         result.activityName());

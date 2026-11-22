@@ -92,10 +92,10 @@ export function useRestoreBackup() {
   );
 
   const runRestore = useCallback(
-    async (fileId) => {
+    async (fileId, options = {}) => {
       setRestoringId(fileId);
       try {
-        const staged = await restoreBackup(fileId);
+        const staged = await restoreBackup(fileId, options);
         // Portable archives are imported in place, so there is nothing to restart.
         if (
           staged?.state === COMPLETED_STATE &&

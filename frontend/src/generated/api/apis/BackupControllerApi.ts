@@ -42,6 +42,7 @@ export interface DeleteBackupRequest {
 
 export interface RestoreBackupRequest {
   fileId: string;
+  allowUnsignedLegacySql?: boolean;
 }
 
 /**
@@ -413,6 +414,10 @@ export class BackupControllerApi extends runtime.BaseAPI {
     }
 
     const queryParameters: any = {};
+
+    if (requestParameters['allowUnsignedLegacySql'] != null) {
+      queryParameters['allowUnsignedLegacySql'] = requestParameters['allowUnsignedLegacySql'];
+    }
 
     const headerParameters: runtime.HTTPHeaders = {};
 

@@ -24,12 +24,6 @@ export interface MessageContent {
    * @type {string}
    * @memberof MessageContent
    */
-  subject?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof MessageContent
-   */
   body?: string;
   /**
    *
@@ -37,6 +31,12 @@ export interface MessageContent {
    * @memberof MessageContent
    */
   receivedDate?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof MessageContent
+   */
+  subject?: string;
 }
 
 /**
@@ -58,9 +58,9 @@ export function MessageContentFromJSONTyped(
     return json;
   }
   return {
-    subject: json['subject'] == null ? undefined : json['subject'],
     body: json['body'] == null ? undefined : json['body'],
     receivedDate: json['receivedDate'] == null ? undefined : json['receivedDate'],
+    subject: json['subject'] == null ? undefined : json['subject'],
   };
 }
 
@@ -77,8 +77,8 @@ export function MessageContentToJSONTyped(
   }
 
   return {
-    subject: value['subject'],
     body: value['body'],
     receivedDate: value['receivedDate'],
+    subject: value['subject'],
   };
 }

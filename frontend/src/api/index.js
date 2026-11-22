@@ -57,6 +57,14 @@ export const getTransactions = (filters) => {
     ? transactionApi.getTransactions({ direction, year, from, to })
     : transactionApi.getTransactions();
 };
+/**
+ * @param {GetTransactionsRequest['direction']} [direction]
+ * @returns {Promise<number[]>}
+ */
+export const getTransactionYears = (direction) =>
+  direction != null
+    ? transactionApi.getTransactionYears({ direction })
+    : transactionApi.getTransactionYears();
 /** @param {number|string} id @returns {Promise<TransactionResponse>} */
 export const getTransactionById = (id) => transactionApi.getTransactionById({ id: Number(id) });
 /** @param {CreateTransactionRequest} data @returns {Promise<TransactionResponse>} */
@@ -152,6 +160,13 @@ export const getScheduleEReport = (year, ownerId, activityId) =>
     ownerId: ownerId ? Number(ownerId) : undefined,
     activityId: activityId ? Number(activityId) : undefined,
   });
+export const getTaxSummaryReport = (profile, year, ownerId, activityId) =>
+  reportApi.getTaxSummaryReport({
+    profile,
+    year: Number(year),
+    ownerId: ownerId ? Number(ownerId) : undefined,
+    activityId: activityId ? Number(activityId) : undefined,
+  });
 
 /** @returns {Promise<HouseholdMemberResponse[]>} */
 export const getHouseholdMembers = () => householdMemberApi.getHouseholdMembers();
@@ -212,6 +227,11 @@ export const updateProperty = async (id, data) =>
 export const deleteProperty = (id) => propertyApi.deleteProperty({ id: Number(id) });
 export const getPropertyTypes = () => propertyApi.getPropertyTypes();
 export const getPropertyKeywords = () => classificationHistoryApi.getPropertyKeywords();
+export const deletePropertyKeyword = (id) =>
+  classificationHistoryApi.deletePropertyKeyword({ id: Number(id) });
+export const getActivityKeywords = () => classificationHistoryApi.getActivityKeywords();
+export const deleteActivityKeyword = (id) =>
+  classificationHistoryApi.deleteActivityKeyword({ id: Number(id) });
 
 // Counterparties
 /** @returns {Promise<NormalizedCounterpartyResponse[]>} */
@@ -241,6 +261,8 @@ export const updateCounterparty = async (id, data) =>
 export const deleteCounterparty = (id) => counterpartyApi.deleteCounterparty({ id: Number(id) });
 export const getCounterpartyTypes = () => counterpartyApi.getCounterpartyTypes();
 export const getCounterpartyKeywords = () => classificationHistoryApi.getCounterpartyKeywords();
+export const deleteCounterpartyKeyword = (id) =>
+  classificationHistoryApi.deleteCounterpartyKeyword({ id: Number(id) });
 
 // Outlook
 export const getOutlookStatus = () => outlookApi.getOutlookStatus();
@@ -268,10 +290,26 @@ export const getInboxItems = () => inboxApi.getInboxItems();
 export const saveInboxItem = (id, data) =>
   inboxApi.saveInboxItem({ id: Number(id), saveInboxItemRequest: data });
 export const dismissInboxItem = (id) => inboxApi.dismissInboxItem({ id: Number(id) });
+/**
+ * @param {Array<{ id: number|string, request: SaveInboxItemRequest }>} items
+ */
+export const batchSaveInboxItems = (items) =>
+  inboxApi.batchSaveInboxItems({
+    batchSaveInboxRequest: {
+      items: items.map((entry) => ({ id: Number(entry.id), request: entry.request })),
+    },
+  });
+/**
+ * @param {Array<number|string>} ids
+ */
+export const batchDismissInboxItems = (ids) =>
+  inboxApi.batchDismissInboxItems({
+    batchDismissInboxRequest: { ids: ids.map((id) => Number(id)) },
+  });
 /** @param {number|string} id @returns {Promise<InboxItemResponse>} */
 export const reparseInboxItem = (id) => inboxApi.reparseInboxItem({ id: Number(id) });
 /** @returns {Promise<VenmoImportResponse>} */
-export const importVenmoToInbox = (file, counterpartyId, propertyId, activityId) => {
+export const importVenmoToInbox = (file, counterpartyId, propertyId, activityId, direction) => {
   const fd = new FormData();
   fd.append('file', file);
   if (counterpartyId) {
@@ -283,14 +321,20 @@ export const importVenmoToInbox = (file, counterpartyId, propertyId, activityId)
   if (activityId) {
     fd.append('activityId', activityId);
   }
+  if (direction) {
+    fd.append('direction', direction);
+  }
   return rawMultipartRequest('/api/v2/inbox/imports/venmo', fd);
 };
 /** @returns {Promise<BankImportResponse>} */
-export const importBankToInbox = (file, activityId) => {
+export const importBankToInbox = (file, activityId, direction) => {
   const fd = new FormData();
   fd.append('file', file);
   if (activityId) {
     fd.append('activityId', activityId);
+  }
+  if (direction) {
+    fd.append('direction', direction);
   }
   return rawMultipartRequest('/api/v2/inbox/imports/bank', fd);
 };
@@ -302,7 +346,15 @@ export const submitTransactionToAgent = (message) =>
 // Backup
 export const triggerBackup = () => backupApi.createBackup();
 export const listBackups = () => backupApi.getBackups();
-export const restoreBackup = (fileId) => backupApi.restoreBackup({ fileId });
+/**
+ * @param {string} fileId
+ * @param {{ allowUnsignedLegacySql?: boolean }} [options]
+ */
+export const restoreBackup = (fileId, options = {}) =>
+  backupApi.restoreBackup({
+    fileId,
+    ...(options.allowUnsignedLegacySql ? { allowUnsignedLegacySql: true } : {}),
+  });
 export const getRestoreStatus = () => backupApi.getRestoreStatus();
 export const deleteBackup = (fileId) => backupApi.deleteBackup({ fileId });
 export const getBackupStatus = () => backupApi.getBackupStatus();

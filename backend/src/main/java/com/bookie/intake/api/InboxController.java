@@ -76,6 +76,18 @@ public class InboxController {
     return responseAssembler.toResponse(inboxCommands.save(id, request.toCommand()));
   }
 
+  @Operation(operationId = "batchSaveInboxItems")
+  @PostMapping("/batch-save")
+  public BatchInboxResponse batchSave(@Valid @RequestBody BatchSaveInboxRequest request) {
+    return BatchInboxResponse.from(inboxCommands.batchSave(request.toEntries()));
+  }
+
+  @Operation(operationId = "batchDismissInboxItems")
+  @PostMapping("/batch-dismiss")
+  public BatchInboxResponse batchDismiss(@Valid @RequestBody BatchDismissInboxRequest request) {
+    return BatchInboxResponse.from(inboxCommands.batchDismiss(request.ids()));
+  }
+
   @Operation(operationId = "reparseInboxItem")
   @PostMapping("/{id}/reparse")
   public InboxItemResponse reparse(@PathVariable Long id) {
@@ -95,7 +107,9 @@ public class InboxController {
       @RequestParam("file") MultipartFile file,
       @RequestParam(value = "counterpartyId", required = false) Long counterpartyId,
       @RequestParam(value = "activityId", required = false) Long activityId,
-      @RequestParam(value = "propertyId", required = false) Long propertyId)
+      @RequestParam(value = "propertyId", required = false) Long propertyId,
+      @RequestParam(value = "direction", required = false)
+          com.bookie.intake.application.StatementDirectionFilter direction)
       throws IOException {
     return VenmoImportResponse.from(
         inboxCommands.importVenmo(
@@ -105,6 +119,7 @@ public class InboxController {
                 .counterpartyId(counterpartyId)
                 .activityId(activityId)
                 .propertyId(propertyId)
+                .direction(direction)
                 .build()));
   }
 
@@ -112,11 +127,17 @@ public class InboxController {
   @PostMapping(value = "/imports/bank", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public BankImportResponse importBank(
       @RequestParam("file") MultipartFile file,
-      @RequestParam(value = "activityId", required = false) Long activityId)
+      @RequestParam(value = "activityId", required = false) Long activityId,
+      @RequestParam(value = "direction", required = false)
+          com.bookie.intake.application.StatementDirectionFilter direction)
       throws IOException {
     return BankImportResponse.from(
         inboxCommands.importBank(
-            BankImportCommand.builder().content(file.getBytes()).activityId(activityId).build()));
+            BankImportCommand.builder()
+                .content(file.getBytes())
+                .activityId(activityId)
+                .direction(direction)
+                .build()));
   }
 
   @Operation(operationId = "retryInboxJob")

@@ -32,7 +32,7 @@ class MockEventSource {
 
 beforeEach(() => {
   MockEventSource.instances = [];
-  global.EventSource = MockEventSource;
+  global.EventSource = /** @type {any} */ (MockEventSource);
   vi.clearAllMocks();
 });
 
@@ -178,7 +178,7 @@ describe('usePendingSSE', () => {
     const onUpdate = vi.fn();
     const { rerender } = renderHook(
       ({ f }) => usePendingSSE({ filter: f, notification: {}, activeTab: 'expenses', onUpdate }),
-      { initialProps: { f: () => false } }
+      { initialProps: { f: /** @type {() => boolean} */ (() => false) } }
     );
 
     act(() => MockEventSource.instances[0].emit('inbox-updated', { state: 'READY' }));

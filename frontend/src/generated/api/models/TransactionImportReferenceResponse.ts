@@ -21,6 +21,12 @@ import { mapValues } from '../runtime';
 export interface TransactionImportReferenceResponse {
   /**
    *
+   * @type {string}
+   * @memberof TransactionImportReferenceResponse
+   */
+  externalId?: string;
+  /**
+   *
    * @type {number}
    * @memberof TransactionImportReferenceResponse
    */
@@ -36,19 +42,13 @@ export interface TransactionImportReferenceResponse {
    * @type {string}
    * @memberof TransactionImportReferenceResponse
    */
-  externalId?: string;
+  parentExternalId?: string;
   /**
    *
    * @type {string}
    * @memberof TransactionImportReferenceResponse
    */
   sourceLabel?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof TransactionImportReferenceResponse
-   */
-  parentExternalId?: string;
 }
 
 /**
@@ -74,11 +74,11 @@ export function TransactionImportReferenceResponseFromJSONTyped(
     return json;
   }
   return {
+    externalId: json['externalId'] == null ? undefined : json['externalId'],
     id: json['id'] == null ? undefined : json['id'],
     origin: json['origin'] == null ? undefined : json['origin'],
-    externalId: json['externalId'] == null ? undefined : json['externalId'],
-    sourceLabel: json['sourceLabel'] == null ? undefined : json['sourceLabel'],
     parentExternalId: json['parentExternalId'] == null ? undefined : json['parentExternalId'],
+    sourceLabel: json['sourceLabel'] == null ? undefined : json['sourceLabel'],
   };
 }
 
@@ -97,10 +97,10 @@ export function TransactionImportReferenceResponseToJSONTyped(
   }
 
   return {
+    externalId: value['externalId'],
     id: value['id'],
     origin: value['origin'],
-    externalId: value['externalId'],
-    sourceLabel: value['sourceLabel'],
     parentExternalId: value['parentExternalId'],
+    sourceLabel: value['sourceLabel'],
   };
 }

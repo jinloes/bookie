@@ -24,61 +24,13 @@ export interface CreateTransactionRequest {
    * @type {number}
    * @memberof CreateTransactionRequest
    */
-  amount: number;
-  /**
-   *
-   * @type {CreateTransactionRequestDirectionEnum}
-   * @memberof CreateTransactionRequest
-   */
-  direction: CreateTransactionRequestDirectionEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof CreateTransactionRequest
-   */
-  date: string;
-  /**
-   *
-   * @type {string}
-   * @memberof CreateTransactionRequest
-   */
-  description: string;
-  /**
-   *
-   * @type {number}
-   * @memberof CreateTransactionRequest
-   */
   activityId: number;
   /**
    *
    * @type {number}
    * @memberof CreateTransactionRequest
    */
-  neutralCategoryId: number;
-  /**
-   *
-   * @type {number}
-   * @memberof CreateTransactionRequest
-   */
-  counterpartyId?: number;
-  /**
-   *
-   * @type {CreateTransactionRequestOriginEnum}
-   * @memberof CreateTransactionRequest
-   */
-  origin?: CreateTransactionRequestOriginEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof CreateTransactionRequest
-   */
-  externalId?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof CreateTransactionRequest
-   */
-  sourceLabel?: string;
+  amount: number;
   /**
    *
    * @type {string}
@@ -97,6 +49,54 @@ export interface CreateTransactionRequest {
    * @memberof CreateTransactionRequest
    */
   attachmentSha256?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof CreateTransactionRequest
+   */
+  counterpartyId?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof CreateTransactionRequest
+   */
+  date: string;
+  /**
+   *
+   * @type {string}
+   * @memberof CreateTransactionRequest
+   */
+  description: string;
+  /**
+   *
+   * @type {CreateTransactionRequestDirectionEnum}
+   * @memberof CreateTransactionRequest
+   */
+  direction: CreateTransactionRequestDirectionEnum;
+  /**
+   *
+   * @type {string}
+   * @memberof CreateTransactionRequest
+   */
+  externalId?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof CreateTransactionRequest
+   */
+  neutralCategoryId: number;
+  /**
+   *
+   * @type {CreateTransactionRequestOriginEnum}
+   * @memberof CreateTransactionRequest
+   */
+  origin?: CreateTransactionRequestOriginEnum;
+  /**
+   *
+   * @type {string}
+   * @memberof CreateTransactionRequest
+   */
+  sourceLabel?: string;
 }
 
 /**
@@ -128,11 +128,11 @@ export type CreateTransactionRequestOriginEnum =
 export function instanceOfCreateTransactionRequest(
   value: object
 ): value is CreateTransactionRequest {
+  if (!('activityId' in value) || value['activityId'] === undefined) return false;
   if (!('amount' in value) || value['amount'] === undefined) return false;
-  if (!('direction' in value) || value['direction'] === undefined) return false;
   if (!('date' in value) || value['date'] === undefined) return false;
   if (!('description' in value) || value['description'] === undefined) return false;
-  if (!('activityId' in value) || value['activityId'] === undefined) return false;
+  if (!('direction' in value) || value['direction'] === undefined) return false;
   if (!('neutralCategoryId' in value) || value['neutralCategoryId'] === undefined) return false;
   return true;
 }
@@ -149,20 +149,20 @@ export function CreateTransactionRequestFromJSONTyped(
     return json;
   }
   return {
-    amount: json['amount'],
-    direction: json['direction'],
-    date: json['date'],
-    description: json['description'],
     activityId: json['activityId'],
-    neutralCategoryId: json['neutralCategoryId'],
-    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
-    origin: json['origin'] == null ? undefined : json['origin'],
-    externalId: json['externalId'] == null ? undefined : json['externalId'],
-    sourceLabel: json['sourceLabel'] == null ? undefined : json['sourceLabel'],
+    amount: json['amount'],
     attachmentExternalId:
       json['attachmentExternalId'] == null ? undefined : json['attachmentExternalId'],
     attachmentFileName: json['attachmentFileName'] == null ? undefined : json['attachmentFileName'],
     attachmentSha256: json['attachmentSha256'] == null ? undefined : json['attachmentSha256'],
+    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
+    date: json['date'],
+    description: json['description'],
+    direction: json['direction'],
+    externalId: json['externalId'] == null ? undefined : json['externalId'],
+    neutralCategoryId: json['neutralCategoryId'],
+    origin: json['origin'] == null ? undefined : json['origin'],
+    sourceLabel: json['sourceLabel'] == null ? undefined : json['sourceLabel'],
   };
 }
 
@@ -179,18 +179,18 @@ export function CreateTransactionRequestToJSONTyped(
   }
 
   return {
-    amount: value['amount'],
-    direction: value['direction'],
-    date: value['date'],
-    description: value['description'],
     activityId: value['activityId'],
-    neutralCategoryId: value['neutralCategoryId'],
-    counterpartyId: value['counterpartyId'],
-    origin: value['origin'],
-    externalId: value['externalId'],
-    sourceLabel: value['sourceLabel'],
+    amount: value['amount'],
     attachmentExternalId: value['attachmentExternalId'],
     attachmentFileName: value['attachmentFileName'],
     attachmentSha256: value['attachmentSha256'],
+    counterpartyId: value['counterpartyId'],
+    date: value['date'],
+    description: value['description'],
+    direction: value['direction'],
+    externalId: value['externalId'],
+    neutralCategoryId: value['neutralCategoryId'],
+    origin: value['origin'],
+    sourceLabel: value['sourceLabel'],
   };
 }

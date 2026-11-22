@@ -51,7 +51,7 @@ class ReleasedMigrationUpgradeMatrixTest {
                 FETCH FIRST 1 ROW ONLY
                 """)) {
       assertThat(result.next()).isTrue();
-      assertThat(result.getString(1)).isEqualTo("25");
+      assertThat(result.getString(1)).isEqualTo("26");
     }
   }
 

@@ -478,6 +478,48 @@ class VenmoImportServiceTest {
     verify(inboxItemStore, never()).save(any());
   }
 
+  @Test
+  void importsOutgoingVenmoPaymentsAgainstRecipientWhenDirectionIncludesExpenses()
+      throws IOException {
+    Counterparty contractor = Counterparty.builder().id(55L).name("Handy Co").build();
+    when(counterpartyCatalog.findByName("Handy Co")).thenReturn(Optional.of(contractor));
+    when(classificationHistory.findMostLikelyPropertyForCounterparty(55L))
+        .thenReturn(Optional.of(mainSt));
+    when(financialCategoryService.defaultFor(rental, TransactionDirection.EXPENSE, DATE))
+        .thenReturn(NeutralCategory.builder().id(99L).build());
+    parse(
+        new VenmoStatement(
+            2,
+            0,
+            List.of(
+                new VenmoTransaction(
+                    "venmo-exp-1",
+                    "Demo User",
+                    "Handy Co",
+                    new BigDecimal("-140.00"),
+                    DATE,
+                    "Venmo - Drywall"),
+                row("venmo-inc-1", "Jane Doe", "1200.00", DATE, "Venmo - Rent"))));
+
+    VenmoImportResult result =
+        service.importStatement(
+            VenmoImportCommand.builder()
+                .content(CSV)
+                .fileName("statement.csv")
+                .direction(com.bookie.intake.application.StatementDirectionFilter.EXPENSE)
+                .build());
+
+    assertThat(result.importedRows()).isOne();
+    assertThat(result.skippedIncomingRows()).isOne();
+    InboxItem saved = savedItems().getFirst();
+    assertThat(saved.getProposedDirection()).isEqualTo(TransactionDirection.EXPENSE);
+    assertThat(saved.getProposedAmount()).isEqualByComparingTo("140.00");
+    assertThat(saved.getProposedCounterpartyName()).isEqualTo("Handy Co");
+    assertThat(saved.getCounterpartyId()).isEqualTo(55L);
+    assertThat(saved.getProposedSourceLabel()).isNull();
+    assertThat(saved.getNeutralCategoryId()).isEqualTo(99L);
+  }
+
   private void parse(VenmoStatement statement) throws IOException {
     when(venmoInput.parse(CSV)).thenReturn(statement);
   }
@@ -500,6 +542,7 @@ class VenmoImportServiceTest {
 
   private static VenmoTransaction row(
       String sourceId, String sender, String amount, LocalDate date, String description) {
-    return new VenmoTransaction(sourceId, sender, new BigDecimal(amount), date, description);
+    return new VenmoTransaction(
+        sourceId, sender, "Recipient", new BigDecimal(amount), date, description);
   }
 }

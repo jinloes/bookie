@@ -20,7 +20,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * The cutover write freeze. A flag file in the data directory keeps it on across restarts until a
  * portable restore commits or the user lifts it. While frozen, every state-changing API call except
- * backup and restore is answered with 423 Locked.
+ * backup, restore, and Outlook OAuth callback is answered with 423 Locked.
  */
 @Slf4j
 @Component
@@ -87,6 +87,7 @@ public class WriteFreeze extends OncePerRequestFilter implements WriteFreezeStat
   private static boolean isAllowedWhileFrozen(HttpServletRequest request) {
     String path = request.getRequestURI();
     return READ_METHODS.contains(request.getMethod())
+        || ("POST".equals(request.getMethod()) && path.equals("/api/outlook/callback"))
         || path.equals("/api/backup")
         || path.startsWith("/api/backup/")
         || path.equals("/api/backups")

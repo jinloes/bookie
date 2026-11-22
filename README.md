@@ -25,7 +25,7 @@ docs/architecture/    Topic docs indexed from ARCHITECTURE.md
 
 ## Tech Stack
 
-- **Backend:** Spring Boot 4.1, Java 21, H2, JPA/Hibernate, Flyway
+- **Backend:** Spring Boot 4.2, Java 21, H2, JPA/Hibernate, Flyway
 - **Frontend:** React 19, React Router, Vite
 - **Desktop delivery:** Tauri 2
 - **AI integrations:** GitHub Copilot SDK for assistant, email parsing, and OCR flows
@@ -67,8 +67,10 @@ database (e.g. Azure SQL) must hold the same key, or the stored Outlook token fa
 `Failed to decrypt Outlook token cache`.
 
 Reconnect Outlook after an upgrade adds Microsoft Graph permissions so the refreshed consent
-includes them. Durable Outlook ID translation requires delegated `User.Read` in addition to the
-mail and file scopes.
+includes them. By default Bookie requests `Mail.ReadWrite`, `Files.ReadWrite.AppFolder` (storing
+backups and managed receipts inside OneDrive's `Apps/Bookie` app folder), and delegated
+`User.Read`; read-only `Files.Read` is requested incrementally from **Settings** only when external
+OneDrive receipt import folders are configured.
 
 The unified ledger (`financial_transactions`) and durable inbox (`inbox_items`) are the only
 financial read and write model; Flyway V20 retired the legacy expense, income and pending tables.
@@ -146,7 +148,8 @@ Where to set the variables:
   variable, and stores the SQL password, backup key and Outlook token-cache key in Credential
   Manager.
 
-Backups go to OneDrive under `bookie/backups`. Across both `h2` and `sqlserver`, Bookie writes an
+Backups go to OneDrive inside Bookie's app folder (`Apps/Bookie/backups`, with legacy
+`bookie/backups` files still listed read-only when accessible). Across both `h2` and `sqlserver`, Bookie writes an
 AES-256-GCM encrypted portable archive (`.bookiebak`, restorable into either vendor) at startup,
 once a day while running, and on demand from **Backups**, keeping the newest 30 (older H2 `.sql`
 backups remain restorable through shadow restore). The backup key lives in the macOS Keychain or
@@ -211,7 +214,7 @@ Bookie first takes a safety backup, then replaces all data and validates it. See
 
 ```bash
 cd backend
-./gradlew test       # fast suite
+./gradlew test       # fast suite (also writes build/reports/jacoco/test/jacocoTestReport.xml)
 ./gradlew slowTest   # timer/poll-driven integration tests (@Tag("slow"))
 ./gradlew check      # both, plus formatting checks
 ./gradlew llmTest    # on-demand real-LLM smoke tests (@Tag("llm"))
@@ -245,6 +248,11 @@ python3 -m unittest scripts/test_verify_released_migrations.py
 - OpenAPI JSON: `http://localhost:48763/v3/api-docs`
 - Swagger UI: `http://localhost:48763/swagger-ui/index.html`
 - Error envelope: `{ "code": "...", "message": "...", "details": { ... } }`
+- Regenerate `frontend/src/generated/api` offline without a running server:
+  ```bash
+  cd backend && ./gradlew test --tests com.bookie.architecture.OpenApiSpecExportTest
+  cd ../frontend && npm run generate:api:spec
+  ```
 
 ## Diagrams
 

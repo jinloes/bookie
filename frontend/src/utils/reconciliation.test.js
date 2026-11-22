@@ -10,6 +10,7 @@ describe('buildReconciliationState', () => {
       readyPending: [],
       failedPending: [],
       processingPending: [],
+      needsClassificationTransactions: [],
       unresolvedCount: 0,
       resolvedCount: 0,
     });
@@ -42,6 +43,21 @@ describe('buildReconciliationState', () => {
     expect(state.readyPending.map((item) => item.id)).toEqual([1]);
     expect(state.failedPending.map((item) => item.id)).toEqual([2]);
     expect(state.processingPending.map((item) => item.id)).toEqual([3, 4, 5]);
+    expect(state.unresolvedCount).toBe(2);
+  });
+
+  it('includes NEEDS_CLASSIFICATION ledger transactions in unresolvedCount', () => {
+    const transactions = [
+      { id: 101, activity: { id: 99, needsClassification: true } },
+      { id: 102, activity: { id: 10, needsClassification: false } },
+    ];
+
+    const state = buildReconciliationState(
+      [],
+      [{ id: 1, state: PENDING_STATUS.READY }],
+      transactions
+    );
+    expect(state.needsClassificationTransactions.map((tx) => tx.id)).toEqual([101]);
     expect(state.unresolvedCount).toBe(2);
   });
 });

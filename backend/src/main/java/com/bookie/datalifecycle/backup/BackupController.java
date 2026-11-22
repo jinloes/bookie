@@ -39,8 +39,14 @@ public class BackupController {
 
   @Operation(operationId = "restoreBackup")
   @PostMapping("/api/backup/restore/{fileId}")
-  public BackupService.RestoreResult restore(@PathVariable String fileId) throws IOException {
-    return backupService.restore(fileId);
+  public BackupService.RestoreResult restore(
+      @PathVariable String fileId,
+      @org.springframework.web.bind.annotation.RequestParam(
+              name = "allowUnsignedLegacySql",
+              defaultValue = "false")
+          boolean allowUnsignedLegacySql)
+      throws IOException {
+    return backupService.restore(fileId, allowUnsignedLegacySql);
   }
 
   @Operation(operationId = "getRestoreStatus")

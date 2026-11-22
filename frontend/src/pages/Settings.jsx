@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -307,6 +308,7 @@ function OutlookSection() {
 
 function ReceiptsSection() {
   const queryClient = useQueryClient();
+  const statusQuery = useOutlookStatus();
   const { data: receiptSettings, isLoading } = useQuery({
     queryKey: queryKeys.receiptSettings,
     queryFn: getReceiptSettings,
@@ -314,28 +316,65 @@ function ReceiptsSection() {
   const [folderBase, setFolderBase] = useState('');
   const [importFolders, setImportFolders] = useState([]);
   const [saving, setSaving] = useState(false);
+  const prevWholeDriveReadRef = React.useRef(Boolean(statusQuery.hasWholeDriveRead));
 
   useEffect(() => {
     if (receiptSettings?.folderBase) setFolderBase(receiptSettings.folderBase);
     if (receiptSettings?.importFolders) setImportFolders(receiptSettings.importFolders);
   }, [receiptSettings]);
 
-  const handleSave = async () => {
+  useEffect(() => {
+    const current = Boolean(statusQuery.hasWholeDriveRead);
+    if (current && !prevWholeDriveReadRef.current) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.receipts });
+    }
+    prevWholeDriveReadRef.current = current;
+  }, [queryClient, statusQuery.hasWholeDriveRead]);
+
+  const needsWholeDriveRead =
+    statusQuery.connected && importFolders.length > 0 && !statusQuery.hasWholeDriveRead;
+  const isDirty =
+    Boolean(receiptSettings) &&
+    (folderBase !== (receiptSettings.folderBase ?? '') ||
+      JSON.stringify(importFolders) !== JSON.stringify(receiptSettings.importFolders ?? []));
+
+  const persistReceiptSettings = async (showToast = true) => {
     setSaving(true);
     try {
       await updateReceiptSettings(folderBase, importFolders);
-      queryClient.invalidateQueries({ queryKey: queryKeys.receiptSettings });
-      queryClient.invalidateQueries({ queryKey: queryKeys.receipts });
-      notifications.show({ title: 'Receipt settings saved', message: '', color: 'green' });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.receiptSettings });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.receipts });
+      if (showToast) {
+        notifications.show({ title: 'Receipt settings saved', message: '', color: 'green' });
+      }
+      return true;
     } catch (err) {
       notifications.show({
         title: 'Failed to save settings',
         message: getErrorMessage(err, 'Could not save receipt settings.'),
         color: 'red',
       });
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async () => {
+    await persistReceiptSettings(true);
+  };
+
+  const handleGrantWholeDriveRead = async () => {
+    if (!folderBase.trim() || saving) {
+      return;
+    }
+    if (isDirty) {
+      const ok = await persistReceiptSettings(false);
+      if (!ok) {
+        return;
+      }
+    }
+    await openOutlookConnect(resolveApiUrl, { includeWholeDriveRead: true });
   };
 
   return (
@@ -352,8 +391,8 @@ function ReceiptsSection() {
           <div>
             <TextInput
               label="OneDrive folder path"
-              description="Root OneDrive folder where receipts are stored. Files copied directly into this folder, or into its pending/ subfolder, show up in the Receipts tab ready to parse; saved entries move into a year subfolder."
-              placeholder="e.g. Receipts/Rentals"
+              description="Subfolder inside Bookie's OneDrive app folder (Apps/Bookie) where managed receipts are stored and filed by year."
+              placeholder="e.g. receipts"
               value={folderBase}
               onChange={(e) => setFolderBase(e.target.value)}
             />
@@ -361,12 +400,31 @@ function ReceiptsSection() {
           <div>
             <TagsInput
               label="Additional import folders"
-              description="OneDrive folders to also scan for receipts already placed there by something other than Bookie — e.g. a phone scanning app. Files found here show up in the Receipts tab ready to parse, the same as uploads. Press Enter after each folder path."
+              description="External OneDrive folders to scan read-only (e.g. a phone scanning app). Saved receipts are copied into Apps/Bookie by tax year while leaving the external file untouched. Press Enter after each folder path."
               placeholder="e.g. Scans/Receipts"
               value={importFolders}
               onChange={setImportFolders}
             />
           </div>
+          {needsWholeDriveRead && (
+            <Alert color="yellow" variant="light" title="Read access required for external folders">
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Text size="xs">
+                  Bookie uses its isolated OneDrive app folder by default. Grant read-only OneDrive
+                  access so Bookie can scan your additional import folders.
+                </Text>
+                <Button
+                  size="xs"
+                  variant="light"
+                  loading={saving}
+                  disabled={!folderBase.trim() || saving}
+                  onClick={handleGrantWholeDriveRead}
+                >
+                  Grant OneDrive Read Access
+                </Button>
+              </Group>
+            </Alert>
+          )}
           <Group justify="flex-end">
             <Button loading={saving} disabled={!folderBase.trim()} onClick={handleSave}>
               Save Receipt Storage
@@ -410,10 +468,14 @@ function AppSection() {
       setLoading(false);
       return;
     }
-    autostartIsEnabled().then((v) => {
-      setLaunchAtLogin(v);
-      setLoading(false);
-    });
+    autostartIsEnabled()
+      .then((v) => {
+        setLaunchAtLogin(v);
+        setLoading(false);
+      })
+      .catch(() => {
+        setLoading(false);
+      });
   }, []);
 
   if (!autostartIsEnabled) return null;

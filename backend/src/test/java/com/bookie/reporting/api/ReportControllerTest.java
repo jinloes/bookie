@@ -114,4 +114,86 @@ class ReportControllerTest {
           .andExpect(jsonPath("$.netIncome").value(75.0));
     }
   }
+
+  @Nested
+  class TaxSummary {
+
+    @Test
+    void stampsRequestedTaxProfileOnIncomeAndExpenseCategoryResponses() throws Exception {
+      HouseholdMember owner = HouseholdMember.builder().id(1L).name("Alex").active(true).build();
+      FinancialActivity activity =
+          FinancialActivity.builder()
+              .id(11L)
+              .name("Consulting")
+              .activityType(ActivityType.SELF_EMPLOYMENT)
+              .taxTreatment(TaxTreatment.SCHEDULE_C)
+              .owner(owner)
+              .active(true)
+              .build();
+      NeutralCategory incomeCat =
+          NeutralCategory.builder()
+              .id(30L)
+              .key("SERVICE_INCOME")
+              .label("Service Income")
+              .direction(TransactionDirection.INCOME)
+              .active(true)
+              .system(true)
+              .build();
+      NeutralCategory expenseCat =
+          NeutralCategory.builder()
+              .id(31L)
+              .key("SUPPLIES")
+              .label("Supplies")
+              .direction(TransactionDirection.EXPENSE)
+              .active(true)
+              .system(true)
+              .build();
+      when(reportService.taxSummary(
+              com.bookie.catalog.reportpolicy.domain.ReportingProfileKey.SCHEDULE_C, 2026, 1L, 11L))
+          .thenReturn(
+              ReportResults.TaxSummary.builder()
+                  .profile(com.bookie.catalog.reportpolicy.domain.ReportingProfileKey.SCHEDULE_C)
+                  .year(2026)
+                  .totalIncome(new BigDecimal("1000.00"))
+                  .totalExpenses(new BigDecimal("150.00"))
+                  .netIncome(new BigDecimal("850.00"))
+                  .activities(
+                      List.of(
+                          ReportResults.TaxSummaryActivity.builder()
+                              .activity(activity)
+                              .totalIncome(new BigDecimal("1000.00"))
+                              .totalExpenses(new BigDecimal("150.00"))
+                              .netIncome(new BigDecimal("850.00"))
+                              .incomeCategories(
+                                  List.of(
+                                      ReportResults.CategoryTotal.builder()
+                                          .category(incomeCat)
+                                          .reportLine("Part I, Line 1")
+                                          .total(new BigDecimal("1000.00"))
+                                          .build()))
+                              .expenseCategories(
+                                  List.of(
+                                      ReportResults.CategoryTotal.builder()
+                                          .category(expenseCat)
+                                          .reportLine("Line 22")
+                                          .total(new BigDecimal("150.00"))
+                                          .build()))
+                              .build()))
+                  .build());
+
+      mockMvc
+          .perform(
+              get("/api/reports/tax-summary?profile=SCHEDULE_C&year=2026&ownerId=1&activityId=11"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.profile").value("SCHEDULE_C"))
+          .andExpect(
+              jsonPath("$.activities[0].incomeCategories[0].category.taxTreatment")
+                  .value("SCHEDULE_C"))
+          .andExpect(
+              jsonPath("$.activities[0].incomeCategories[0].category.taxLine")
+                  .value("Part I, Line 1"))
+          .andExpect(
+              jsonPath("$.activities[0].expenseCategories[0].category.taxLine").value("Line 22"));
+    }
+  }
 }

@@ -21,6 +21,18 @@ import { mapValues } from '../runtime';
 export interface FinancialCategoryResponse {
   /**
    *
+   * @type {boolean}
+   * @memberof FinancialCategoryResponse
+   */
+  active?: boolean;
+  /**
+   *
+   * @type {FinancialCategoryResponseDirectionEnum}
+   * @memberof FinancialCategoryResponse
+   */
+  direction?: FinancialCategoryResponseDirectionEnum;
+  /**
+   *
    * @type {number}
    * @memberof FinancialCategoryResponse
    */
@@ -39,28 +51,10 @@ export interface FinancialCategoryResponse {
   label?: string;
   /**
    *
-   * @type {FinancialCategoryResponseDirectionEnum}
+   * @type {number}
    * @memberof FinancialCategoryResponse
    */
-  direction?: FinancialCategoryResponseDirectionEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof FinancialCategoryResponse
-   */
-  taxTreatment?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof FinancialCategoryResponse
-   */
-  taxLine?: string;
-  /**
-   *
-   * @type {boolean}
-   * @memberof FinancialCategoryResponse
-   */
-  active?: boolean;
+  neutralCategoryId?: number;
   /**
    *
    * @type {boolean}
@@ -69,10 +63,16 @@ export interface FinancialCategoryResponse {
   system?: boolean;
   /**
    *
-   * @type {number}
+   * @type {string}
    * @memberof FinancialCategoryResponse
    */
-  neutralCategoryId?: number;
+  taxLine?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof FinancialCategoryResponse
+   */
+  taxTreatment?: string;
 }
 
 /**
@@ -106,15 +106,15 @@ export function FinancialCategoryResponseFromJSONTyped(
     return json;
   }
   return {
+    active: json['active'] == null ? undefined : json['active'],
+    direction: json['direction'] == null ? undefined : json['direction'],
     id: json['id'] == null ? undefined : json['id'],
     key: json['key'] == null ? undefined : json['key'],
     label: json['label'] == null ? undefined : json['label'],
-    direction: json['direction'] == null ? undefined : json['direction'],
-    taxTreatment: json['taxTreatment'] == null ? undefined : json['taxTreatment'],
-    taxLine: json['taxLine'] == null ? undefined : json['taxLine'],
-    active: json['active'] == null ? undefined : json['active'],
-    system: json['system'] == null ? undefined : json['system'],
     neutralCategoryId: json['neutralCategoryId'] == null ? undefined : json['neutralCategoryId'],
+    system: json['system'] == null ? undefined : json['system'],
+    taxLine: json['taxLine'] == null ? undefined : json['taxLine'],
+    taxTreatment: json['taxTreatment'] == null ? undefined : json['taxTreatment'],
   };
 }
 
@@ -131,14 +131,14 @@ export function FinancialCategoryResponseToJSONTyped(
   }
 
   return {
+    active: value['active'],
+    direction: value['direction'],
     id: value['id'],
     key: value['key'],
     label: value['label'],
-    direction: value['direction'],
-    taxTreatment: value['taxTreatment'],
-    taxLine: value['taxLine'],
-    active: value['active'],
-    system: value['system'],
     neutralCategoryId: value['neutralCategoryId'],
+    system: value['system'],
+    taxLine: value['taxLine'],
+    taxTreatment: value['taxTreatment'],
   };
 }

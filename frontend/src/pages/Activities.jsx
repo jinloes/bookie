@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActionIcon,
   Badge,
@@ -14,10 +14,13 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { IconPencil } from '@tabler/icons-react';
+import { IconInfoCircle, IconPencil } from '@tabler/icons-react';
+import CollapsibleBadges from '../components/CollapsibleBadges.jsx';
 import { useActivitiesPage } from '../hooks/useActivitiesPage.js';
+import { useDeleteKeywordRule } from '../hooks/useDeleteKeywordRule.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { TablePageSkeleton } from '../components/PageLoadingSkeleton.jsx';
 
@@ -33,11 +36,26 @@ const EMPTY_MEMBER = { name: '', active: true };
 
 export default function Activities() {
   const page = useActivitiesPage();
+  const { deleteKeywordRule } = useDeleteKeywordRule('activity');
   const [activityDrawerOpen, setActivityDrawerOpen] = useState(false);
   const [memberDrawerOpen, setMemberDrawerOpen] = useState(false);
   const [editingActivityId, setEditingActivityId] = useState(null);
   const [editingMemberId, setEditingMemberId] = useState(null);
   const [error, setError] = useState(null);
+  const keywordsByActivityId = useMemo(() => {
+    const map = {};
+    (page.activityKeywords ?? []).forEach((rule) => {
+      const id = rule.activity?.id;
+      if (id == null) {
+        return;
+      }
+      if (!map[id]) {
+        map[id] = [];
+      }
+      map[id].push(rule);
+    });
+    return map;
+  }, [page.activityKeywords]);
   const activityForm = useForm({
     initialValues: EMPTY_ACTIVITY,
     validate: {
@@ -135,6 +153,25 @@ export default function Activities() {
                 <Table.Th>Owner</Table.Th>
                 <Table.Th>Type</Table.Th>
                 <Table.Th>Tax treatment</Table.Th>
+                <Table.Th>
+                  <Group gap={4} wrap="nowrap">
+                    Auto-matched
+                    <Tooltip
+                      label="Terms automatically learned from confirmed transactions for this activity and category."
+                      multiline
+                      w={260}
+                    >
+                      <IconInfoCircle
+                        size={13}
+                        style={{
+                          color: 'var(--mantine-color-gray-4)',
+                          cursor: 'help',
+                          flexShrink: 0,
+                        }}
+                      />
+                    </Tooltip>
+                  </Group>
+                </Table.Th>
                 <Table.Th>Status</Table.Th>
                 <Table.Th>Actions</Table.Th>
               </Table.Tr>
@@ -152,6 +189,22 @@ export default function Activities() {
                     {page.taxTreatments.find(
                       (treatment) => treatment.value === activity.taxTreatment
                     )?.label ?? activity.taxTreatment}
+                  </Table.Td>
+                  <Table.Td>
+                    <CollapsibleBadges
+                      items={keywordsByActivityId[activity.id]}
+                      color="gray"
+                      variant="dot"
+                      getKey={(k) => k.id ?? `${k.keyword}-${k.category?.id ?? ''}`}
+                      getLabel={(k) =>
+                        k.category?.label ? `${k.keyword} → ${k.category.label}` : k.keyword
+                      }
+                      getTitle={(k) =>
+                        `${k.occurrences} occurrence${k.occurrences !== 1 ? 's' : ''}`
+                      }
+                      onRemove={(k) => deleteKeywordRule(k)}
+                      getRemoveLabel={(k) => `Remove keyword ${k.keyword}`}
+                    />
                   </Table.Td>
                   <Table.Td>
                     <Badge color={activity.active ? 'green' : 'gray'} variant="light">

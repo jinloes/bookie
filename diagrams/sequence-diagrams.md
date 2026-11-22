@@ -152,8 +152,8 @@ sequenceDiagram
   participant Graph as Graph / OneDrive
 
   User->>UI: Correct direction, activity, category, and details
-  User->>UI: Click Save
-  UI->>Controller: POST /api/v2/inbox/{id}/save
+  User->>UI: Click Save (or Save selected in Review Queue)
+  UI->>Controller: POST /api/v2/inbox/{id}/save (or /batch-save per-item REQUIRES_NEW)
   Controller->>Save: save(id, command)
   rect rgb(235, 248, 235)
     Note over Save,Inbox: One database transaction
@@ -165,7 +165,7 @@ sequenceDiagram
   UI->>UI: Refresh inbox, transactions, and reports
 
   Worker->>Inbox: claimDue(MOVE_OUTLOOK / MOVE_RECEIPT)
-  Worker->>Graph: Move Outlook message or receipt
+  Worker->>Graph: Move Outlook message, move AppFolder receipt, or copy external-folder receipt into Apps/Bookie/{year}
   alt remote effect succeeds or is already complete
     Worker->>Inbox: finish -> COMPLETED, external sync SUCCEEDED
   else retryable provider failure
@@ -269,11 +269,11 @@ sequenceDiagram
   participant Bootstrap as RestoreBootstrap
   participant Validator as PostRestoreValidator
 
-  User->>UI: Select backup and restore
-  UI->>API: POST /api/backup/restore/{fileId}
+  User->>UI: Select backup and restore (confirming unsigned legacy .sql if LEGACY)
+  UI->>API: POST /api/backup/restore/{fileId}?allowUnsignedLegacySql=...
   API->>OneDrive: Validate metadata and download bounded backup
   API->>Shadow: Stage isolated shadow database
-  Shadow->>Shadow: Run Flyway (V20 prechecks reject a drifted pre-V20 backup) and integrity verification
+  Shadow->>Shadow: Validate SQL safety (LegacySqlSafetyValidator), run Flyway, and verify integrity
   Shadow->>Journal: Persist checksummed VALIDATED journal
   API-->>UI: VALIDATED, restartRequired=true
 

@@ -131,7 +131,7 @@ class ShadowRestoreServiceTest {
       var manifest =
           new com.bookie.datalifecycle.migration.MigrationIntegrityManifestCodec()
               .read(Path.of(journal.manifestFile()));
-      assertThat(manifest.schemaVersion()).isEqualTo("25");
+      assertThat(manifest.schemaVersion()).isEqualTo("26");
       assertThat(manifest.tableCounts())
           .doesNotContainKey("INCOMES")
           .containsEntry("FINANCIAL_TRANSACTIONS", 1L);
@@ -159,6 +159,18 @@ class ShadowRestoreServiceTest {
     @Test
     void rejectsCorruptSqlWithoutChangingLive() {
       assertPreSwapFailure(new ByteArrayInputStream("not valid SQL".getBytes()), 13, "could not");
+    }
+
+    @Test
+    void rejectsDangerousSqlBeforeExecutingAnyStatement() {
+      Path marker = directory.resolve("pwned.txt");
+      String malicious =
+          "CALL FILE_WRITE('x', '" + marker.toAbsolutePath().toString().replace("\\", "/") + "');";
+      byte[] payload = malicious.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+
+      assertPreSwapFailure(
+          new ByteArrayInputStream(payload), payload.length, "Unsafe SQL rejected");
+      assertThat(marker).doesNotExist();
     }
 
     @Test

@@ -8,6 +8,7 @@ import {
   getCounterparties,
   getProperties,
   getTransactionById,
+  getTransactionYears,
   getTransactions,
   toLedgerRow,
   updateTransaction,
@@ -29,9 +30,16 @@ describe('unified transaction API wrappers', () => {
     expect(listSpy).toHaveBeenNthCalledWith(1);
     expect(listSpy).toHaveBeenNthCalledWith(2, { direction: 'EXPENSE', year: 2026 });
     expect(lookupSpy).toHaveBeenCalledWith({ id: 42 });
+
+    const yearsSpy = vi
+      .spyOn(transactionApi, 'getTransactionYears')
+      .mockResolvedValue([2026, 2025]);
+    await expect(getTransactionYears('EXPENSE')).resolves.toEqual([2026, 2025]);
+    expect(yearsSpy).toHaveBeenCalledWith({ direction: 'EXPENSE' });
   });
 
   it('preserves generated command parameter shapes and optimistic versions', async () => {
+    /** @type {import('./index.js').CreateTransactionRequest} */
     const createRequest = {
       amount: 25,
       direction: 'EXPENSE',
@@ -40,6 +48,7 @@ describe('unified transaction API wrappers', () => {
       activityId: 3,
       neutralCategoryId: 7,
     };
+    /** @type {import('./index.js').UpdateTransactionRequest} */
     const updateRequest = { ...createRequest, version: 4 };
     const createSpy = vi.spyOn(transactionApi, 'createTransaction').mockResolvedValue({ id: 11 });
     const updateSpy = vi.spyOn(transactionApi, 'updateTransaction').mockResolvedValue({ id: 11 });

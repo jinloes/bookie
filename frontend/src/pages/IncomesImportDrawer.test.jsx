@@ -10,6 +10,8 @@ function renderDrawer(overrides = {}) {
     opened: true,
     source: STATEMENT_SOURCE.VENMO,
     setSource: vi.fn(),
+    direction: 'BOTH',
+    setDirection: vi.fn(),
     payerId: null,
     setPayerId: vi.fn(),
     activityId: null,
@@ -40,11 +42,13 @@ describe('IncomesImportDrawer', () => {
     expect(screen.getByRole('combobox', { name: 'Payer filter (optional)' })).toBeDisabled();
   });
 
-  it('shows no status and leaves the form editable when idle', async () => {
-    renderDrawer();
+  it('shows no status and leaves the form and direction selector editable when idle', async () => {
+    const importForm = renderDrawer();
 
     expect(await screen.findByRole('button', { name: /^import$/i })).toBeEnabled();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /cancel/i })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: 'Expenses only' })).toBeInTheDocument();
+    expect(importForm.direction).toBe('BOTH');
   });
 });

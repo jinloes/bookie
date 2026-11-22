@@ -39,7 +39,7 @@ describe('persistentStore', () => {
       set: vi.fn(),
       delete: vi.fn(),
     };
-    mockLoad.mockResolvedValue(mockStore);
+    mockLoad.mockResolvedValue(/** @type {any} */ (mockStore));
     const { getPersisted } = await import('./persistentStore.js');
 
     const value = await getPersisted('some.key');
@@ -52,7 +52,7 @@ describe('persistentStore', () => {
   it('setPersisted writes through to the loaded store when running under Tauri', async () => {
     mockIsTauri.mockReturnValue(true);
     const mockStore = { get: vi.fn(), set: vi.fn().mockResolvedValue(undefined), delete: vi.fn() };
-    mockLoad.mockResolvedValue(mockStore);
+    mockLoad.mockResolvedValue(/** @type {any} */ (mockStore));
     const { setPersisted } = await import('./persistentStore.js');
 
     await setPersisted('some.key', 'value');
@@ -63,7 +63,7 @@ describe('persistentStore', () => {
   it('setPersisted deletes the key from the store when value is null', async () => {
     mockIsTauri.mockReturnValue(true);
     const mockStore = { get: vi.fn(), set: vi.fn(), delete: vi.fn().mockResolvedValue(undefined) };
-    mockLoad.mockResolvedValue(mockStore);
+    mockLoad.mockResolvedValue(/** @type {any} */ (mockStore));
     const { setPersisted } = await import('./persistentStore.js');
 
     await setPersisted('some.key', null);

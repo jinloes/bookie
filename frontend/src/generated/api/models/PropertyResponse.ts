@@ -21,6 +21,18 @@ import { mapValues } from '../runtime';
 export interface PropertyResponse {
   /**
    *
+   * @type {Set<string>}
+   * @memberof PropertyResponse
+   */
+  accounts?: Set<string>;
+  /**
+   *
+   * @type {string}
+   * @memberof PropertyResponse
+   */
+  address?: string;
+  /**
+   *
    * @type {number}
    * @memberof PropertyResponse
    */
@@ -36,25 +48,13 @@ export interface PropertyResponse {
    * @type {string}
    * @memberof PropertyResponse
    */
-  address?: string;
+  notes?: string;
   /**
    *
    * @type {PropertyResponseTypeEnum}
    * @memberof PropertyResponse
    */
   type?: PropertyResponseTypeEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof PropertyResponse
-   */
-  notes?: string;
-  /**
-   *
-   * @type {Set<string>}
-   * @memberof PropertyResponse
-   */
-  accounts?: Set<string>;
 }
 
 /**
@@ -90,12 +90,12 @@ export function PropertyResponseFromJSONTyped(
     return json;
   }
   return {
+    accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
+    address: json['address'] == null ? undefined : json['address'],
     id: json['id'] == null ? undefined : json['id'],
     name: json['name'] == null ? undefined : json['name'],
-    address: json['address'] == null ? undefined : json['address'],
-    type: json['type'] == null ? undefined : json['type'],
     notes: json['notes'] == null ? undefined : json['notes'],
-    accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
+    type: json['type'] == null ? undefined : json['type'],
   };
 }
 
@@ -112,11 +112,11 @@ export function PropertyResponseToJSONTyped(
   }
 
   return {
+    accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
+    address: value['address'],
     id: value['id'],
     name: value['name'],
-    address: value['address'],
-    type: value['type'],
     notes: value['notes'],
-    accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
+    type: value['type'],
   };
 }

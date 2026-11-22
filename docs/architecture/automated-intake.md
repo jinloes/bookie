@@ -6,10 +6,13 @@
 
 - Agent chat, Outlook email, OneDrive receipts, Venmo CSV imports, and bank statement (OFX/QFX)
   imports all produce editable proposals or inbox items; extraction never finalizes a transaction.
-- Bank statements are uploaded exports, not an aggregator connection, so Bookie holds no bank
-  credentials or tokens. `OfxStatementInputAdapter` reads OFX 1.x SGML, OFX 2.x XML and QFX with a
-  lexical tokenizer (no XML parser, so no DTD or entity processing), keeps only `STMTRS` bank
-  accounts, and replaces the account number with a one-way hash in each row's source ID. The file
+- Bank and credit-card statements are uploaded exports, not an aggregator connection, so Bookie
+  holds no bank credentials or tokens. `OfxStatementInputAdapter` reads OFX 1.x SGML, OFX 2.x XML
+  and QFX with a lexical tokenizer (no XML parser, so no DTD or entity processing), accepts both
+  `STMTRS` (`BANKACCTFROM`) bank accounts and `CCSTMTRS` (`CCACCTFROM`) credit-card accounts, and
+  replaces the account number with a one-way hash in each row's source ID. Both `/imports/bank` and
+  `/imports/venmo` support an optional `direction` filter (`INCOME`, `EXPENSE`, `BOTH`; default
+  `INCOME` when omitted), proposing negative rows as `EXPENSE` (`amount.abs()`). The OFX/QFX file
   is neither stored nor logged; the import logs counts and, for a row that fails, only its index
   and exception type, and keeps Spring's 1 MB upload limit.
 - `inbox_items` (with `inbox_artifacts` and `background_jobs`) is the only intake store. Every

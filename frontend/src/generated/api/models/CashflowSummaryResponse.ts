@@ -29,10 +29,22 @@ import {
 export interface CashflowSummaryResponse {
   /**
    *
+   * @type {Array<ActivityCashflowResponse>}
+   * @memberof CashflowSummaryResponse
+   */
+  activities?: Array<ActivityCashflowResponse>;
+  /**
+   *
    * @type {string}
    * @memberof CashflowSummaryResponse
    */
   from?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof CashflowSummaryResponse
+   */
+  netCashflow?: number;
   /**
    *
    * @type {string}
@@ -44,25 +56,13 @@ export interface CashflowSummaryResponse {
    * @type {number}
    * @memberof CashflowSummaryResponse
    */
-  totalIncome?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof CashflowSummaryResponse
-   */
   totalExpenses?: number;
   /**
    *
    * @type {number}
    * @memberof CashflowSummaryResponse
    */
-  netCashflow?: number;
-  /**
-   *
-   * @type {Array<ActivityCashflowResponse>}
-   * @memberof CashflowSummaryResponse
-   */
-  activities?: Array<ActivityCashflowResponse>;
+  totalIncome?: number;
 }
 
 /**
@@ -84,15 +84,15 @@ export function CashflowSummaryResponseFromJSONTyped(
     return json;
   }
   return {
-    from: json['from'] == null ? undefined : json['from'],
-    to: json['to'] == null ? undefined : json['to'],
-    totalIncome: json['totalIncome'] == null ? undefined : json['totalIncome'],
-    totalExpenses: json['totalExpenses'] == null ? undefined : json['totalExpenses'],
-    netCashflow: json['netCashflow'] == null ? undefined : json['netCashflow'],
     activities:
       json['activities'] == null
         ? undefined
         : (json['activities'] as Array<any>).map(ActivityCashflowResponseFromJSON),
+    from: json['from'] == null ? undefined : json['from'],
+    netCashflow: json['netCashflow'] == null ? undefined : json['netCashflow'],
+    to: json['to'] == null ? undefined : json['to'],
+    totalExpenses: json['totalExpenses'] == null ? undefined : json['totalExpenses'],
+    totalIncome: json['totalIncome'] == null ? undefined : json['totalIncome'],
   };
 }
 
@@ -109,14 +109,14 @@ export function CashflowSummaryResponseToJSONTyped(
   }
 
   return {
-    from: value['from'],
-    to: value['to'],
-    totalIncome: value['totalIncome'],
-    totalExpenses: value['totalExpenses'],
-    netCashflow: value['netCashflow'],
     activities:
       value['activities'] == null
         ? undefined
         : (value['activities'] as Array<any>).map(ActivityCashflowResponseToJSON),
+    from: value['from'],
+    netCashflow: value['netCashflow'],
+    to: value['to'],
+    totalExpenses: value['totalExpenses'],
+    totalIncome: value['totalIncome'],
   };
 }

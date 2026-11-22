@@ -8,11 +8,12 @@
     "dev:backend": "node scripts/backend-dev.mjs",
     "dev:all": "concurrently --kill-others-on-fail -n backend,frontend -c green,blue \"npm run dev:backend\" \"npm run dev\"",
     "generate:api": "openapi-generator-cli generate -i http://localhost:48763/v3/api-docs -g typescript-fetch -o src/generated/api --global-property apiDocs=false,modelDocs=false,apiTests=false,modelTests=false --additional-properties=typescriptThreePlus=true,supportsES6=true --type-mappings=date=string,DateTime=string",
+    "generate:api:spec": "node scripts/generate-api-from-spec.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "eslint src --ext .js,.jsx",
+    "lint": "eslint src",
     "format": "prettier --write src",
     "format:check": "prettier --check src",
     "tauri": "tauri",
@@ -21,13 +22,13 @@
     "build:tauri": "tauri build"
   },
   "dependencies": {
-    "@mantine/core": "^9.8.1",
-    "@mantine/form": "^9.8.1",
-    "@mantine/hooks": "^9.8.1",
-    "@mantine/modals": "^9.8.1",
-    "@mantine/notifications": "^9.8.1",
+    "@mantine/core": "^9.8.2",
+    "@mantine/form": "^9.8.2",
+    "@mantine/hooks": "^9.8.2",
+    "@mantine/modals": "^9.8.2",
+    "@mantine/notifications": "^9.8.2",
     "@tabler/icons-react": "^3.52.0",
-    "@tanstack/react-query": "^5.107.1",
+    "@tanstack/react-query": "^5.108.2",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-autostart": "^2.7.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
@@ -38,16 +39,16 @@
     "dayjs": "^1.11.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.5"
+    "react-router-dom": "^7.18.6"
   },
   "devDependencies": {
     "@axe-core/react": "^4.14.0",
     "@openapitools/openapi-generator-cli": "^2.42.2",
-    "@tauri-apps/cli": "^2.12.5",
+    "@tauri-apps/cli": "^2.12.6",
     "@testing-library/dom": "^10.4.2",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.12",
+    "@testing-library/user-event": "^14.6.13",
     "@types/node": "^22.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -62,7 +63,7 @@
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.1"
   },
   "volta": {
     "node": "22.22.2"

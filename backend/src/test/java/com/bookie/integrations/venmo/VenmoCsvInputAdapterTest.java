@@ -32,26 +32,32 @@ class VenmoCsvInputAdapterTest {
             new VenmoTransaction(
                 "tx-1",
                 "@alice",
+                "Demo User",
                 new BigDecimal("1200.00"),
                 LocalDate.of(2026, 1, 3),
                 "Venmo - January rent"));
   }
 
   @Test
-  void countsMalformedRowsWithoutDiscardingValidTransactions() throws Exception {
+  void countsMalformedRowsAndFormatsOutgoingPaymentsAgainstRecipient() throws Exception {
     String csv =
         """
         ,ID,Datetime,Type,Status,Note,From,To,Amount (total)
         ,bad-1,,Payment,Complete,Missing date,@alice,Demo User,+ $10.00
-        ,good-1,2026-04-05,Payment,Complete,,@bob,Demo User,($25.00)
+        ,good-1,2026-04-05,Payment,Complete,,Demo User,@plumber_co,($25.00)
+        ,good-2,2026-04-06,Payment,Complete,,@tenant_bob,Demo User,+ $950.00
         """;
 
     VenmoStatement result = adapter.parse(csv.getBytes(StandardCharsets.UTF_8));
 
-    assertThat(result.totalRows()).isEqualTo(2);
+    assertThat(result.totalRows()).isEqualTo(3);
     assertThat(result.invalidRows()).isEqualTo(1);
-    assertThat(result.transactions().getFirst().amount()).isEqualByComparingTo("-25.00");
-    assertThat(result.transactions().getFirst().description()).isEqualTo("Venmo payment from bob");
+    assertThat(result.transactions()).hasSize(2);
+    assertThat(result.transactions().get(0).amount()).isEqualByComparingTo("-25.00");
+    assertThat(result.transactions().get(0).recipient()).isEqualTo("@plumber_co");
+    assertThat(result.transactions().get(0).description()).isEqualTo("Venmo payment to plumber_co");
+    assertThat(result.transactions().get(1).description())
+        .isEqualTo("Venmo payment from tenant_bob");
   }
 
   @Test

@@ -84,7 +84,7 @@ describe('useSaveIncome', () => {
     expect(sent.counterpartyId).toBeUndefined();
   });
 
-  it('updates the edited row with its version and preserved import identity', async () => {
+  it('updates the edited row with its version and updated sourceLabel without overwriting origin', async () => {
     mockUpdateTransaction.mockResolvedValue({ id: 5 });
 
     await save({
@@ -96,10 +96,18 @@ describe('useSaveIncome', () => {
       },
     });
 
-    expect(mockUpdateTransaction).toHaveBeenCalledWith(
-      5,
-      expect.objectContaining({ version: 2, origin: 'VENMO', externalId: 'venmo-1' })
-    );
+    expect(mockUpdateTransaction).toHaveBeenCalledWith(5, {
+      version: 2,
+      amount: 1500,
+      direction: 'INCOME',
+      description: 'January rent',
+      date: '2024-01-01',
+      activityId: 10,
+      neutralCategoryId: 30,
+      counterpartyId: 2,
+      sourceLabel: 'Tenant A',
+    });
+    expect(mockUpdateTransaction.mock.calls[0][1].origin).toBeUndefined();
     expect(mockCreateTransaction).not.toHaveBeenCalled();
   });
 

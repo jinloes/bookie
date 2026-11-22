@@ -40,9 +40,9 @@ For technical architecture, module boundaries, schemas, and API contracts, see
   activity, or filtered to rental-tagged mail) plus manual selection on **Emails**.
 - **OneDrive Receipts:** Scheduled/startup discovery from an unfiled OneDrive folder plus manual
   PDF/image upload and OCR/text parsing under **Transactions → Receipts**.
-- **Statement Uploads:** Deterministic import of **Venmo CSV** and **Bank OFX/QFX** statements from
-  the Review Queue or Income tab (bank imports ingest deposits for review without storing raw
-  statement files or bank credentials).
+- **Statement Uploads:** Deterministic import of **Venmo CSV** and **Bank / Credit-Card OFX/QFX**
+  statements from the Review Queue, Income, or Expenses tabs with direction filtering (`Both`,
+  `Income only`, `Expenses only` — raw OFX/QFX files and bank credentials are never stored).
 - **Financial Assistant:** Natural-language prompt entry on **Financial Assistant** that drafts an
   editable income or expense proposal.
 - **Manual Ledger Entry:** Direct creation and editing of finalized **Expenses** and **Income**
@@ -56,25 +56,30 @@ For technical architecture, module boundaries, schemas, and API contracts, see
 - Activity, category, and counterparty proposals are resolved deterministically from folder
   context, confirmed activity-scoped keyword history, or rental-property matches; unresolved or
   conflicting evidence stays on `Needs Classification` with an explicit ambiguity warning.
-- Users review, edit, and **Save** items to commit ledger transactions (queuing post-save Outlook
+- Users review, edit, and **Save** items individually or in multi-select batches (**Select ready**,
+  **Save selected**, **Dismiss selected**) to commit ledger transactions (queuing post-save Outlook
   folder moves or OneDrive tax-year receipt filing), **Reparse** source items, retry failed sync
   jobs, or **Dismiss** non-financial items.
 
 ### 3. Reconciliation (`Reconciliation`)
 
-- Highlights unlinked OneDrive receipts alongside pending, processing, and failed Review Queue items
-  so missing or unreviewed records are caught before tax-season reporting.
+- Highlights unlinked OneDrive receipts, saved ledger transactions still on `Needs Classification`,
+  and pending, processing, or failed Review Queue items so missing or unreviewed records are caught
+  before tax-season reporting.
 
 ### 4. Reporting (`Dashboard` & `Tax Report`)
 
 - **Dashboard:** Cashflow summary (income, expenses, net cashflow, period-over-period trends, and
   per-activity totals) filterable by date range, household member, and activity, with CSV export.
-- **Tax Report:** Annual Schedule E summary grouped by rental activity and expense/income category,
-  filterable by tax year, household member, and activity, with CSV export for tax preparation.
+- **Tax Report:** Annual Schedule E, Schedule C, and W-2 employment summaries grouped by activity
+  and income/expense category with report-line labels, filterable by tax year, household member, and
+  activity, with CSV export for tax preparation.
 
 ### 5. Catalog, Backups & Settings (`Properties`, `Activities`, `Counterparties`, `Backup`, `Settings`)
 
-- Manage rental properties, household members, financial activities, and counterparties.
+- Manage rental properties, household members, financial activities, counterparties, and learned
+  auto-match keyword associations (inspectable and deletable on Properties, Activities, and
+  Counterparties).
 - **Backup:** Automatic (startup and daily) and on-demand AES-256-GCM encrypted portable backups to
   OneDrive, with pre-validated restores and automatic safety/rollback protection.
 - **Settings:** Configure Outlook connection, watched mail folders, post-save mail archive folder,

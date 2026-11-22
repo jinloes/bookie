@@ -1,8 +1,9 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.1.2'
+	id 'jacoco'
+	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
-	id 'com.diffplug.spotless' version '8.11.0'
+	id 'com.diffplug.spotless' version '8.12.0'
 	id 'idea'
 }
 
@@ -32,14 +33,14 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.springframework.boot:spring-boot-h2console'
-	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
 	implementation 'org.flywaydb:flyway-core'
-	implementation 'com.github:copilot-sdk-java:1.0.34'
-	implementation 'com.microsoft.graph:microsoft-graph:6.72.0'
+	implementation 'com.microsoft:copilot-sdk:2.0.1'
+	implementation 'com.microsoft.graph:microsoft-graph:6.74.0'
 	implementation 'com.microsoft.azure:msal4j:1.26.1'
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
-	implementation 'com.h2database:h2:2.4.240'
+	implementation 'com.h2database:h2:2.5.252'
 	implementation 'com.microsoft.sqlserver:mssql-jdbc'
 	implementation 'org.flywaydb:flyway-sqlserver'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -49,7 +50,7 @@ dependencies {
 	implementation 'org.apache.pdfbox:pdfbox:3.0.8'
 	implementation 'org.jsoup:jsoup:1.24.1'
 	implementation 'net.java.dev.jna:jna:5.19.1'
-	implementation platform('org.springframework.modulith:spring-modulith-bom:2.1.2')
+	implementation platform('org.springframework.modulith:spring-modulith-bom:2.2.0')
 	implementation 'org.springframework.modulith:spring-modulith-starter-core'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
@@ -63,6 +64,10 @@ dependencies {
 	mockitoAgent('org.mockito:mockito-core') {
 		transitive = false
 	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs.addAll(['-Xlint:deprecation', '-Xlint:unchecked'])
 }
 
 // JDK 21+ warns on (and future JDKs block) Mockito's dynamic agent self-attach, so load it
@@ -81,6 +86,15 @@ tasks.named('test') {
 	environment 'BOOKIE_DB_VENDOR', 'h2'
 	useJUnitPlatform {
 		excludeTags 'llm', 'slow', 'sqlserver'
+	}
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+tasks.named('jacocoTestReport', JacocoReport) {
+	dependsOn tasks.named('test')
+	reports {
+		xml.required = true
+		html.required = true
 	}
 }
 

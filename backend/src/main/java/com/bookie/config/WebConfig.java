@@ -13,6 +13,13 @@ public class WebConfig implements WebMvcConfigurer {
 
   @Override
   public void addCorsMappings(CorsRegistry registry) {
+    // OAuth 2.0 form_post delivers the callback from Microsoft's sign-in origin (or an opaque
+    // "null" origin after redirects); without a dedicated mapping before /api/**, Spring's
+    // DefaultCorsProcessor rejects the POST with 403 Invalid CORS request.
+    registry
+        .addMapping(CrossOriginWriteFilter.OUTLOOK_CALLBACK_PATH)
+        .allowedOrigins("*")
+        .allowedMethods("GET", "POST");
     registry
         .addMapping("/api/**")
         .allowedOrigins(allowedOrigins.split(","))

@@ -24,13 +24,13 @@ export interface FolderInfo {
    * @type {string}
    * @memberof FolderInfo
    */
-  id?: string;
+  displayPath?: string;
   /**
    *
    * @type {string}
    * @memberof FolderInfo
    */
-  displayPath?: string;
+  id?: string;
 }
 
 /**
@@ -49,8 +49,8 @@ export function FolderInfoFromJSONTyped(json: any, ignoreDiscriminator: boolean)
     return json;
   }
   return {
-    id: json['id'] == null ? undefined : json['id'],
     displayPath: json['displayPath'] == null ? undefined : json['displayPath'],
+    id: json['id'] == null ? undefined : json['id'],
   };
 }
 
@@ -67,7 +67,7 @@ export function FolderInfoToJSONTyped(
   }
 
   return {
-    id: value['id'],
     displayPath: value['displayPath'],
+    id: value['id'],
   };
 }

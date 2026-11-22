@@ -35,8 +35,17 @@ class CatalogOpenApiContractTest {
         .andExpect(jsonPath("$.paths['/api/properties'].get.operationId").value("getProperties"))
         .andExpect(jsonPath("$.paths['/api/properties'].post.operationId").value("createProperty"))
         .andExpect(
+            jsonPath("$.paths['/api/activities/keywords'].get.operationId")
+                .value("getActivityKeywords"))
+        .andExpect(
+            jsonPath("$.paths['/api/activities/keywords/{id}'].delete.operationId")
+                .value("deleteActivityKeyword"))
+        .andExpect(
             jsonPath("$.paths['/api/properties/keywords'].get.operationId")
                 .value("getPropertyKeywords"))
+        .andExpect(
+            jsonPath("$.paths['/api/properties/keywords/{id}'].delete.operationId")
+                .value("deletePropertyKeyword"))
         .andExpect(
             jsonPath("$.paths['/api/counterparties'].get.operationId").value("getCounterparties"))
         .andExpect(
@@ -50,6 +59,9 @@ class CatalogOpenApiContractTest {
         .andExpect(
             jsonPath("$.paths['/api/counterparties/keywords'].get.operationId")
                 .value("getCounterpartyKeywords"))
+        .andExpect(
+            jsonPath("$.paths['/api/counterparties/keywords/{id}'].delete.operationId")
+                .value("deleteCounterpartyKeyword"))
         .andExpect(jsonPath("$.paths['/api/payers']").doesNotExist())
         .andExpect(jsonPath("$.paths['/api/payers/keywords']").doesNotExist())
         .andExpect(
@@ -82,6 +94,12 @@ class CatalogOpenApiContractTest {
         .andExpect(
             jsonPath("$.components.schemas.UpsertCounterpartyRequest.properties.type").exists())
         .andExpect(jsonPath("$.components.schemas.PayerResponse").doesNotExist())
+        .andExpect(
+            jsonPath("$.components.schemas.EmailKeywordClassificationHistory.properties.activity")
+                .exists())
+        .andExpect(
+            jsonPath("$.components.schemas.EmailKeywordClassificationHistory.properties.category")
+                .exists())
         .andExpect(
             jsonPath("$.components.schemas.EmailKeywordPayerHistory.properties.payer").exists())
         .andExpect(

@@ -3,6 +3,7 @@ import { useForm } from '@mantine/form';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSessionState } from './useSessionState.js';
 import { useSaveExpense } from './useSaveExpense.js';
+import { STATEMENT_DIRECTION, useImportIncomeStatement } from './useImportIncomeStatement.js';
 import { filterLedgerRows, useLedgerPage } from './useLedgerPage.js';
 import { findMatchingProperty } from './transactionPageUtils.js';
 import { createCounterparty, uploadReceipt } from '../api/index.js';
@@ -37,6 +38,9 @@ const EMPTY_PAYER_FORM = {
 export function useExpensesPage() {
   const queryClient = useQueryClient();
   const { saveExpense } = useSaveExpense();
+  const importStatement = useImportIncomeStatement({
+    defaultDirection: STATEMENT_DIRECTION.EXPENSE,
+  });
   const form = useForm({
     initialValues: getEmptyForm(),
     validate: { categoryId: (value) => (!value ? 'Select a category' : null) },
@@ -271,9 +275,19 @@ export function useExpensesPage() {
     ]
   );
 
+  const importPayerOptions = useMemo(
+    () => payers.map((payer) => ({ value: String(payer.id), label: payer.name })),
+    [payers]
+  );
+
   return {
     isLoading: ledger.isLoading,
-    pageActions: { openCreateForm },
+    pageActions: { openCreateForm, openImportForm: importStatement.open },
+    importForm: {
+      ...importStatement.importForm,
+      payerOptions: importPayerOptions,
+      activityOptions: ledger.activityOptions,
+    },
     expenseForm: {
       opened: ledger.showForm,
       editing: ledger.editing,

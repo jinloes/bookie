@@ -380,8 +380,9 @@ class BackgroundJobServiceTest {
       Set<BackgroundJobType> types = Set.of(BackgroundJobType.PARSE_OUTLOOK);
       LocalDateTime now = LocalDateTime.now(CLOCK);
       when(store.findEarliestFutureAvailableAt(now, types))
-          .thenReturn(
-              Optional.of(now.plusSeconds(81)), Optional.of(now.minusSeconds(2)), Optional.empty());
+          .thenReturn(Optional.of(now.plusSeconds(81)))
+          .thenReturn(Optional.of(now.minusSeconds(2)))
+          .thenReturn(Optional.empty());
 
       assertThat(service.nextRetryDelay(Set.of())).isEmpty();
       assertThat(service.nextRetryDelay(types)).contains(Duration.ofSeconds(81));

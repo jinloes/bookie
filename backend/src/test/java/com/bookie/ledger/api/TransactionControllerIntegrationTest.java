@@ -3,6 +3,7 @@ package com.bookie.ledger.api;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -87,6 +88,112 @@ class TransactionControllerIntegrationTest {
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.activity.owner.id").value(ownerId))
           .andExpect(jsonPath("$.activity.owner.name").value(ownerName));
+
+      mockMvc
+          .perform(get("/api/v2/transactions/years").param("direction", "INCOME"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$").value(hasItem(2026)));
+    }
+
+    @Test
+    void putPreservesImportedProvenanceAndAttachmentWhenOmittedAndSupportsClearAttachment()
+        throws Exception {
+      Long activityId =
+          id("SELECT id FROM financial_activities WHERE system_key = 'NEEDS_CLASSIFICATION'");
+      Long neutralCategoryId =
+          id("SELECT id FROM neutral_categories WHERE category_key = 'OTHER_INCOME'");
+      String createPayload =
+          """
+          {
+            "amount": 500.00,
+            "direction": "INCOME",
+            "date": "2025-04-10",
+            "description": "Imported Venmo payment",
+            "activityId": %d,
+            "neutralCategoryId": %d,
+            "origin": "VENMO",
+            "externalId": "venmo-preserve-test-1",
+            "sourceLabel": "Original Sender",
+            "attachmentExternalId": "drive-item-55",
+            "attachmentFileName": "receipt-2025.pdf"
+          }
+          """
+              .formatted(activityId, neutralCategoryId);
+
+      mockMvc
+          .perform(
+              post("/api/v2/transactions")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(createPayload))
+          .andExpect(status().isOk());
+
+      Long txId =
+          id(
+              """
+              SELECT id
+              FROM financial_transactions
+              WHERE description = 'Imported Venmo payment'
+              """);
+      Long version =
+          jdbcTemplate.queryForObject(
+              "SELECT version FROM financial_transactions WHERE id = ?", Long.class, txId);
+
+      String updateWithoutProvenance =
+          """
+          {
+            "version": %d,
+            "amount": 525.00,
+            "direction": "INCOME",
+            "date": "2025-04-10",
+            "description": "Imported Venmo payment edited",
+            "activityId": %d,
+            "neutralCategoryId": %d,
+            "sourceLabel": "Updated Sender",
+            "attachmentExternalId": "   ",
+            "attachmentFileName": ""
+          }
+          """
+              .formatted(version, activityId, neutralCategoryId);
+
+      mockMvc
+          .perform(
+              put("/api/v2/transactions/{id}", txId)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(updateWithoutProvenance))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.importReferences[0].origin").value("VENMO"))
+          .andExpect(jsonPath("$.importReferences[0].externalId").value("venmo-preserve-test-1"))
+          .andExpect(jsonPath("$.importReferences[0].sourceLabel").value("Updated Sender"))
+          .andExpect(jsonPath("$.attachments[0].externalId").value("drive-item-55"))
+          .andExpect(jsonPath("$.attachments[0].fileName").value("receipt-2025.pdf"));
+
+      Long nextVersion =
+          jdbcTemplate.queryForObject(
+              "SELECT version FROM financial_transactions WHERE id = ?", Long.class, txId);
+      String clearAttachmentPayload =
+          """
+          {
+            "version": %d,
+            "amount": 525.00,
+            "direction": "INCOME",
+            "date": "2025-04-10",
+            "description": "Imported Venmo payment edited",
+            "activityId": %d,
+            "neutralCategoryId": %d,
+            "sourceLabel": "Updated Sender",
+            "clearAttachment": true
+          }
+          """
+              .formatted(nextVersion, activityId, neutralCategoryId);
+
+      mockMvc
+          .perform(
+              put("/api/v2/transactions/{id}", txId)
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(clearAttachmentPayload))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.importReferences[0].origin").value("VENMO"))
+          .andExpect(jsonPath("$.attachments").isEmpty());
     }
   }
 

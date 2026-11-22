@@ -36,6 +36,18 @@ import {
 export interface FinancialActivityResponse {
   /**
    *
+   * @type {boolean}
+   * @memberof FinancialActivityResponse
+   */
+  active?: boolean;
+  /**
+   *
+   * @type {FinancialActivityResponseActivityTypeEnum}
+   * @memberof FinancialActivityResponse
+   */
+  activityType?: FinancialActivityResponseActivityTypeEnum;
+  /**
+   *
    * @type {number}
    * @memberof FinancialActivityResponse
    */
@@ -48,16 +60,10 @@ export interface FinancialActivityResponse {
   name?: string;
   /**
    *
-   * @type {FinancialActivityResponseActivityTypeEnum}
+   * @type {boolean}
    * @memberof FinancialActivityResponse
    */
-  activityType?: FinancialActivityResponseActivityTypeEnum;
-  /**
-   *
-   * @type {FinancialActivityResponseTaxTreatmentEnum}
-   * @memberof FinancialActivityResponse
-   */
-  taxTreatment?: FinancialActivityResponseTaxTreatmentEnum;
+  needsClassification?: boolean;
   /**
    *
    * @type {HouseholdMemberRefResponse}
@@ -72,16 +78,10 @@ export interface FinancialActivityResponse {
   property?: PropertyRefResponse;
   /**
    *
-   * @type {boolean}
+   * @type {FinancialActivityResponseTaxTreatmentEnum}
    * @memberof FinancialActivityResponse
    */
-  active?: boolean;
-  /**
-   *
-   * @type {boolean}
-   * @memberof FinancialActivityResponse
-   */
-  needsClassification?: boolean;
+  taxTreatment?: FinancialActivityResponseTaxTreatmentEnum;
 }
 
 /**
@@ -129,15 +129,15 @@ export function FinancialActivityResponseFromJSONTyped(
     return json;
   }
   return {
+    active: json['active'] == null ? undefined : json['active'],
+    activityType: json['activityType'] == null ? undefined : json['activityType'],
     id: json['id'] == null ? undefined : json['id'],
     name: json['name'] == null ? undefined : json['name'],
-    activityType: json['activityType'] == null ? undefined : json['activityType'],
-    taxTreatment: json['taxTreatment'] == null ? undefined : json['taxTreatment'],
-    owner: json['owner'] == null ? undefined : HouseholdMemberRefResponseFromJSON(json['owner']),
-    property: json['property'] == null ? undefined : PropertyRefResponseFromJSON(json['property']),
-    active: json['active'] == null ? undefined : json['active'],
     needsClassification:
       json['needsClassification'] == null ? undefined : json['needsClassification'],
+    owner: json['owner'] == null ? undefined : HouseholdMemberRefResponseFromJSON(json['owner']),
+    property: json['property'] == null ? undefined : PropertyRefResponseFromJSON(json['property']),
+    taxTreatment: json['taxTreatment'] == null ? undefined : json['taxTreatment'],
   };
 }
 
@@ -154,13 +154,13 @@ export function FinancialActivityResponseToJSONTyped(
   }
 
   return {
+    active: value['active'],
+    activityType: value['activityType'],
     id: value['id'],
     name: value['name'],
-    activityType: value['activityType'],
-    taxTreatment: value['taxTreatment'],
+    needsClassification: value['needsClassification'],
     owner: HouseholdMemberRefResponseToJSON(value['owner']),
     property: PropertyRefResponseToJSON(value['property']),
-    active: value['active'],
-    needsClassification: value['needsClassification'],
+    taxTreatment: value['taxTreatment'],
   };
 }

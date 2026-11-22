@@ -164,6 +164,57 @@ class UnifiedLedgerReportQueryTest {
     }
   }
 
+  @Nested
+  class TaxSummary {
+
+    @Test
+    void aggregatesBothDirectionsAndToleratesUnmappedCategoriesFromOtherProfiles() {
+      FinancialTransaction income =
+          transaction(1L, TransactionDirection.INCOME, incomeCategory, "500.00");
+      FinancialTransaction expense =
+          transaction(2L, TransactionDirection.EXPENSE, expenseCategory, "120.50");
+      NeutralCategory unmappedCustom =
+          NeutralCategory.builder()
+              .id(99L)
+              .direction(TransactionDirection.EXPENSE)
+              .active(true)
+              .build();
+      FinancialTransaction customRow =
+          transaction(3L, TransactionDirection.EXPENSE, unmappedCustom, "15.00");
+      when(transactionRepository.findAllByDateBetweenAndDeletedAtIsNull(
+              eq(FROM), eq(TO), any(Sort.class)))
+          .thenReturn(List.of(income, expense, customRow));
+      when(reportPolicyResolver.forPeriod(java.util.Set.of(activity.getId()), FROM, TO))
+          .thenReturn((activityId, category, date) ->
+              category.getId().equals(99L)
+                  ? new ReportPolicyResolution.Missing(
+                      ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING)
+                  : resolved(category));
+
+      LedgerReportData.TaxSummaryTotals result = query.taxSummary(FROM, TO);
+
+      assertThat(result.incomeTotals())
+          .containsExactly(
+              LedgerReportData.ActivityCategoryTotal.builder()
+                  .activityId(10L)
+                  .neutralCategoryId(20L)
+                  .total(new BigDecimal("500.00"))
+                  .build());
+      assertThat(result.expenseTotals())
+          .containsExactly(
+              LedgerReportData.ActivityCategoryTotal.builder()
+                  .activityId(10L)
+                  .neutralCategoryId(21L)
+                  .total(new BigDecimal("120.50"))
+                  .build(),
+              LedgerReportData.ActivityCategoryTotal.builder()
+                  .activityId(10L)
+                  .neutralCategoryId(99L)
+                  .total(new BigDecimal("15.00"))
+                  .build());
+    }
+  }
+
   private FinancialTransaction transaction(
       Long id, TransactionDirection direction, NeutralCategory neutralCategory, String amount) {
     return FinancialTransaction.builder()

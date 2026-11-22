@@ -8,15 +8,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.github.copilot.CopilotClient;
-import com.github.copilot.CopilotSession;
-import com.github.copilot.generated.AssistantMessageEvent;
-import com.github.copilot.rpc.BlobAttachment;
-import com.github.copilot.rpc.MessageOptions;
-import com.github.copilot.rpc.PermissionRequest;
-import com.github.copilot.rpc.PermissionRequestResult;
-import com.github.copilot.rpc.PermissionRequestResultKind;
-import com.github.copilot.rpc.SessionConfig;
+import com.microsoft.copilot.CopilotClient;
+import com.microsoft.copilot.CopilotSession;
+import com.microsoft.copilot.SystemMessageMode;
+import com.microsoft.copilot.generated.AssistantMessageEvent;
+import com.microsoft.copilot.rpc.BlobAttachment;
+import com.microsoft.copilot.rpc.CreateSessionOptions;
+import com.microsoft.copilot.rpc.MessageOptions;
+import com.microsoft.copilot.rpc.PermissionRequest;
+import com.microsoft.copilot.rpc.PermissionRequestResult;
+import com.microsoft.copilot.rpc.PermissionRequestResultKind;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
@@ -46,7 +47,7 @@ class CopilotLlmServiceTest {
     ReflectionTestUtils.setField(service, "requestTimeoutMs", 5_000L);
 
     when(copilotClient.start()).thenReturn(CompletableFuture.completedFuture(null));
-    when(copilotClient.createSession(any(SessionConfig.class)))
+    when(copilotClient.createSession(any(CreateSessionOptions.class)))
         .thenReturn(CompletableFuture.completedFuture(copilotSession));
     when(copilotSession.sendAndWait(any(MessageOptions.class), anyLong()))
         .thenReturn(CompletableFuture.completedFuture(assistantMessageEvent));
@@ -86,7 +87,7 @@ class CopilotLlmServiceTest {
               .build());
 
       verify(copilotClient, times(1)).start();
-      verify(copilotClient, times(2)).createSession(any(SessionConfig.class));
+      verify(copilotClient, times(2)).createSession(any(CreateSessionOptions.class));
     }
 
     @Test
@@ -108,14 +109,15 @@ class CopilotLlmServiceTest {
   @Nested
   class SessionSafety {
 
-    private SessionConfig capturedSession() {
+    private CreateSessionOptions capturedSession() {
       service.completeText(
           LlmTextRequest.builder()
               .model("gpt-4.1")
               .systemPrompt("system")
               .userPrompt("user")
               .build());
-      ArgumentCaptor<SessionConfig> sessionCaptor = ArgumentCaptor.forClass(SessionConfig.class);
+      ArgumentCaptor<CreateSessionOptions> sessionCaptor =
+          ArgumentCaptor.forClass(CreateSessionOptions.class);
       verify(copilotClient).createSession(sessionCaptor.capture());
       return sessionCaptor.getValue();
     }
@@ -126,19 +128,24 @@ class CopilotLlmServiceTest {
       shell.setKind("shell");
 
       PermissionRequestResult result =
-          capturedSession().getOnPermissionRequest().handle(shell, null).get();
+          capturedSession().getPermissions().getOnRequest().handle(shell, null).get();
 
       assertThat(result.getKind()).isEqualTo(PermissionRequestResultKind.REJECTED.getValue());
     }
 
     @Test
     void allowsNoTools() {
-      assertThat(capturedSession().getAvailableTools()).isEmpty();
+      assertThat(capturedSession().getTools().getAvailableTools()).isEmpty();
     }
 
     @Test
-    void disablesConfigDiscovery() {
-      assertThat(capturedSession().getEnableConfigDiscovery()).contains(false);
+    void disablesConfigDiscoveryAndAppendsSystemPrompt() {
+      CreateSessionOptions session = capturedSession();
+
+      assertThat(session.getEnableConfigDiscovery()).contains(false);
+      assertThat(session.getModel()).isEqualTo("gpt-4.1");
+      assertThat(session.getSystemMessage().getMode()).isEqualTo(SystemMessageMode.APPEND);
+      assertThat(session.getSystemMessage().getContent()).isEqualTo("system");
     }
   }
 

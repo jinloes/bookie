@@ -10,6 +10,7 @@ import com.bookie.catalog.financialcategory.application.FinancialCategoryService
 import com.bookie.catalog.property.application.PropertyCatalog;
 import com.bookie.catalog.property.domain.Property;
 import com.bookie.intake.application.InboxItemStore;
+import com.bookie.intake.application.StatementDirectionFilter;
 import com.bookie.intake.application.VenmoImportCommand;
 import com.bookie.intake.application.VenmoImportResult;
 import com.bookie.intake.domain.ExternalSyncState;
@@ -35,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,6 +64,8 @@ public class VenmoImportService {
 
   @Transactional
   public VenmoImportResult importStatement(VenmoImportCommand command) {
+    StatementDirectionFilter directionFilter =
+        command.direction() == null ? StatementDirectionFilter.INCOME : command.direction();
     Counterparty selectedPayer =
         Optional.ofNullable(command.counterpartyId())
             .map(counterpartyCatalog::findById)
@@ -90,6 +94,7 @@ public class VenmoImportService {
     int importedRows = 0;
     int skippedSenderRows = 0;
     int skippedOutgoingRows = 0;
+    int skippedIncomingRows = 0;
     int skippedDuplicateRows = 0;
     int skippedInvalidRows = statement.invalidRows();
     Set<Integer> importedYears = new TreeSet<>();
@@ -101,11 +106,30 @@ public class VenmoImportService {
     for (VenmoTransaction transaction : statement.transactions()) {
       int rowIndex = nextRowIndex++;
       try {
-        if (transaction.amount().signum() <= 0) {
+        int signum = transaction.amount().signum();
+        if (signum == 0) {
+          if (!directionFilter.includesExpense()) {
+            skippedOutgoingRows++;
+          } else {
+            skippedInvalidRows++;
+          }
+          continue;
+        }
+        if (signum < 0 && !directionFilter.includesExpense()) {
           skippedOutgoingRows++;
           continue;
         }
-        if (selectedPayer != null && !matchesSelectedPayer(transaction.sender(), selectedPayer)) {
+        if (signum > 0 && !directionFilter.includesIncome()) {
+          skippedIncomingRows++;
+          continue;
+        }
+        TransactionDirection rowDirection =
+            signum > 0 ? TransactionDirection.INCOME : TransactionDirection.EXPENSE;
+        String rawParty =
+            rowDirection == TransactionDirection.INCOME
+                ? transaction.sender()
+                : transaction.recipient();
+        if (selectedPayer != null && !matchesSelectedPayer(rawParty, selectedPayer)) {
           skippedSenderRows++;
           continue;
         }
@@ -122,10 +146,10 @@ public class VenmoImportService {
           continue;
         }
 
-        // Without a payer filter, resolve the row's sender to a known payer so the property can
-        // be detected from that payer's history.
+        // Without a counterparty filter, resolve the row's sender/recipient to a known counterparty
+        // so the property can be detected from that counterparty's history.
         Counterparty rowPayer =
-            selectedPayer != null ? selectedPayer : resolvePayerBySender(transaction.sender());
+            selectedPayer != null ? selectedPayer : resolvePayerBySender(rawParty);
         Property rowProperty =
             selectedActivity != null
                 ? selectedActivity.getProperty()
@@ -146,21 +170,22 @@ public class VenmoImportService {
         if (item.getState() == InboxState.DISMISSED) {
           InboxStateMachine.transition(item, InboxState.RECEIVED);
         }
+        String counterpartyLabel =
+            rowPayer != null ? rowPayer.getName() : StringUtils.defaultIfBlank(rawParty, "Venmo");
         item.setLegacySourceType(ExpenseSource.VENMO.name());
         item.setSourceId(transaction.sourceId());
         item.setRawStatus(InboxState.READY.name());
-        item.setProposedDirection(TransactionDirection.INCOME);
-        item.setProposedAmount(transaction.amount());
+        item.setProposedDirection(rowDirection);
+        item.setProposedAmount(transaction.amount().abs());
         item.setProposedDescription(transaction.description());
         item.setProposedDate(transaction.date());
+        item.setProposedCounterpartyName(StringUtils.trimToNull(rawParty));
         item.setProposedSourceLabel(
-            rowPayer != null
-                ? rowPayer.getName()
-                : StringUtils.defaultIfBlank(transaction.sender(), "Venmo"));
+            rowDirection == TransactionDirection.INCOME ? counterpartyLabel : null);
         item.setActivityId(rowActivity.getId());
         item.setNeutralCategoryId(
             financialCategoryService
-                .defaultFor(rowActivity, TransactionDirection.INCOME, transaction.date())
+                .defaultFor(rowActivity, rowDirection, transaction.date())
                 .getId());
         item.setPropertyId(rowProperty == null ? null : rowProperty.getId());
         item.setCounterpartyId(rowPayer == null ? null : rowPayer.getId());
@@ -212,6 +237,7 @@ public class VenmoImportService {
         .importedRows(importedRows)
         .skippedSenderRows(skippedSenderRows)
         .skippedOutgoingRows(skippedOutgoingRows)
+        .skippedIncomingRows(skippedIncomingRows)
         .skippedDuplicateRows(skippedDuplicateRows)
         .skippedInvalidRows(skippedInvalidRows)
         .senderFilter(senderFilter)
@@ -250,7 +276,7 @@ public class VenmoImportService {
     if (trimmed == null) {
       return null;
     }
-    String normalized = StringUtils.removeStart(trimmed, "@");
+    String normalized = Strings.CS.removeStart(trimmed, "@");
     return counterpartyCatalog
         .findByName(normalized)
         .or(() -> counterpartyCatalog.findByAlias(normalized))

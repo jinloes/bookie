@@ -10,18 +10,18 @@ import {
   Stack,
   Text,
 } from '@mantine/core';
-import { STATEMENT_SOURCE } from '../hooks/useImportIncomeStatement.js';
+import { STATEMENT_DIRECTION, STATEMENT_SOURCE } from '../hooks/useImportIncomeStatement.js';
 
 const SOURCES = {
   [STATEMENT_SOURCE.VENMO]: {
     fileLabel: 'Venmo CSV file',
     accept: '.csv,text/csv',
-    help: 'If no activity is selected, rental property may be auto-detected from payer history. Optionally select a payer to import only payments received from that payer.',
+    help: 'If no activity is selected, rental property may be auto-detected from counterparty history. Optionally filter to a single counterparty.',
   },
   [STATEMENT_SOURCE.BANK]: {
-    fileLabel: 'Bank statement file (OFX/QFX)',
+    fileLabel: 'Bank or credit-card statement (OFX/QFX)',
     accept: '.ofx,.qfx',
-    help: 'Download an OFX or QFX statement from your bank. Every deposit is imported for review; debits are skipped. The file itself is not stored.',
+    help: 'Download an OFX or QFX statement from your bank or card issuer. Matching rows are imported into the Review Queue; the raw file is never stored.',
   },
 };
 
@@ -29,12 +29,13 @@ export function IncomesImportDrawer({ importForm }) {
   const source = SOURCES[importForm.source];
   const isVenmo = importForm.source === STATEMENT_SOURCE.VENMO;
   const busy = Boolean(importForm.submitting);
+  const directionValue = importForm.direction ?? STATEMENT_DIRECTION.INCOME;
 
   return (
     <Drawer
       opened={importForm.opened}
       onClose={importForm.onCancel}
-      title="Import income statement"
+      title="Import statement"
       position="right"
       size="md"
       closeOnClickOutside={!busy}
@@ -48,11 +49,24 @@ export function IncomesImportDrawer({ importForm }) {
           disabled={busy}
           data={[
             { value: STATEMENT_SOURCE.VENMO, label: 'Venmo CSV' },
-            { value: STATEMENT_SOURCE.BANK, label: 'Bank statement (OFX/QFX)' },
+            { value: STATEMENT_SOURCE.BANK, label: 'Bank / Card (OFX/QFX)' },
           ]}
         />
+        {importForm.setDirection && (
+          <SegmentedControl
+            aria-label="Statement transaction directions"
+            value={directionValue}
+            onChange={importForm.setDirection}
+            disabled={busy}
+            data={[
+              { value: STATEMENT_DIRECTION.BOTH, label: 'Both' },
+              { value: STATEMENT_DIRECTION.INCOME, label: 'Income only' },
+              { value: STATEMENT_DIRECTION.EXPENSE, label: 'Expenses only' },
+            ]}
+          />
+        )}
         <Text size="sm" c="dimmed">
-          Choose an activity to classify every imported payment deterministically. {source.help}
+          Choose an activity to classify every imported row deterministically. {source.help}
         </Text>
         <Select
           label="Activity context (optional)"

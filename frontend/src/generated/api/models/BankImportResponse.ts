@@ -21,16 +21,22 @@ import { mapValues } from '../runtime';
 export interface BankImportResponse {
   /**
    *
-   * @type {number}
+   * @type {string}
    * @memberof BankImportResponse
    */
-  totalRows?: number;
+  activityName?: string;
   /**
    *
    * @type {number}
    * @memberof BankImportResponse
    */
   importedRows?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof BankImportResponse
+   */
+  skippedCreditRows?: number;
   /**
    *
    * @type {number}
@@ -51,10 +57,10 @@ export interface BankImportResponse {
   skippedInvalidRows?: number;
   /**
    *
-   * @type {string}
+   * @type {number}
    * @memberof BankImportResponse
    */
-  activityName?: string;
+  totalRows?: number;
 }
 
 /**
@@ -76,13 +82,14 @@ export function BankImportResponseFromJSONTyped(
     return json;
   }
   return {
-    totalRows: json['totalRows'] == null ? undefined : json['totalRows'],
+    activityName: json['activityName'] == null ? undefined : json['activityName'],
     importedRows: json['importedRows'] == null ? undefined : json['importedRows'],
+    skippedCreditRows: json['skippedCreditRows'] == null ? undefined : json['skippedCreditRows'],
     skippedDebitRows: json['skippedDebitRows'] == null ? undefined : json['skippedDebitRows'],
     skippedDuplicateRows:
       json['skippedDuplicateRows'] == null ? undefined : json['skippedDuplicateRows'],
     skippedInvalidRows: json['skippedInvalidRows'] == null ? undefined : json['skippedInvalidRows'],
-    activityName: json['activityName'] == null ? undefined : json['activityName'],
+    totalRows: json['totalRows'] == null ? undefined : json['totalRows'],
   };
 }
 
@@ -99,11 +106,12 @@ export function BankImportResponseToJSONTyped(
   }
 
   return {
-    totalRows: value['totalRows'],
+    activityName: value['activityName'],
     importedRows: value['importedRows'],
+    skippedCreditRows: value['skippedCreditRows'],
     skippedDebitRows: value['skippedDebitRows'],
     skippedDuplicateRows: value['skippedDuplicateRows'],
     skippedInvalidRows: value['skippedInvalidRows'],
-    activityName: value['activityName'],
+    totalRows: value['totalRows'],
   };
 }

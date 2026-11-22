@@ -35,16 +35,16 @@ export interface OutlookEmailsPage {
   emails?: Array<OutlookEmail>;
   /**
    *
-   * @type {number}
-   * @memberof OutlookEmailsPage
-   */
-  page?: number;
-  /**
-   *
    * @type {boolean}
    * @memberof OutlookEmailsPage
    */
   hasMore?: boolean;
+  /**
+   *
+   * @type {number}
+   * @memberof OutlookEmailsPage
+   */
+  page?: number;
 }
 
 /**
@@ -68,8 +68,8 @@ export function OutlookEmailsPageFromJSONTyped(
   return {
     emails:
       json['emails'] == null ? undefined : (json['emails'] as Array<any>).map(OutlookEmailFromJSON),
-    page: json['page'] == null ? undefined : json['page'],
     hasMore: json['hasMore'] == null ? undefined : json['hasMore'],
+    page: json['page'] == null ? undefined : json['page'],
   };
 }
 
@@ -88,7 +88,7 @@ export function OutlookEmailsPageToJSONTyped(
   return {
     emails:
       value['emails'] == null ? undefined : (value['emails'] as Array<any>).map(OutlookEmailToJSON),
-    page: value['page'],
     hasMore: value['hasMore'],
+    page: value['page'],
   };
 }

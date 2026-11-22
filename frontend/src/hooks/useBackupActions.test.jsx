@@ -33,7 +33,7 @@ describe('useBackupActions', () => {
 
   describe('createPreMigration', () => {
     it('creates the backup and invalidates the backup queries', async () => {
-      const preMigration = { fileName: 'pre-migration.bookiebak' };
+      const preMigration = { uploaded: [{ name: 'pre-migration.bookiebak' }] };
       vi.mocked(api.createPreMigrationBackup).mockResolvedValue(preMigration);
       const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
       const { result } = renderActions();
@@ -62,7 +62,7 @@ describe('useBackupActions', () => {
 
   describe('prepareRollback', () => {
     it('creates the rollback backup and invalidates the backup queries', async () => {
-      vi.mocked(api.createRollbackBackup).mockResolvedValue({ fileName: 'rollback.sql' });
+      vi.mocked(api.createRollbackBackup).mockResolvedValue({ name: 'rollback.sql' });
       const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
       const { result } = renderActions();
 

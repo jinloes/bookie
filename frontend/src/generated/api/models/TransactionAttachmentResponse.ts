@@ -21,18 +21,6 @@ import { mapValues } from '../runtime';
 export interface TransactionAttachmentResponse {
   /**
    *
-   * @type {number}
-   * @memberof TransactionAttachmentResponse
-   */
-  id?: number;
-  /**
-   *
-   * @type {string}
-   * @memberof TransactionAttachmentResponse
-   */
-  storageProvider?: string;
-  /**
-   *
    * @type {string}
    * @memberof TransactionAttachmentResponse
    */
@@ -45,10 +33,22 @@ export interface TransactionAttachmentResponse {
   fileName?: string;
   /**
    *
+   * @type {number}
+   * @memberof TransactionAttachmentResponse
+   */
+  id?: number;
+  /**
+   *
    * @type {string}
    * @memberof TransactionAttachmentResponse
    */
   sha256?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof TransactionAttachmentResponse
+   */
+  storageProvider?: string;
 }
 
 /**
@@ -72,11 +72,11 @@ export function TransactionAttachmentResponseFromJSONTyped(
     return json;
   }
   return {
-    id: json['id'] == null ? undefined : json['id'],
-    storageProvider: json['storageProvider'] == null ? undefined : json['storageProvider'],
     externalId: json['externalId'] == null ? undefined : json['externalId'],
     fileName: json['fileName'] == null ? undefined : json['fileName'],
+    id: json['id'] == null ? undefined : json['id'],
     sha256: json['sha256'] == null ? undefined : json['sha256'],
+    storageProvider: json['storageProvider'] == null ? undefined : json['storageProvider'],
   };
 }
 
@@ -93,10 +93,10 @@ export function TransactionAttachmentResponseToJSONTyped(
   }
 
   return {
-    id: value['id'],
-    storageProvider: value['storageProvider'],
     externalId: value['externalId'],
     fileName: value['fileName'],
+    id: value['id'],
     sha256: value['sha256'],
+    storageProvider: value['storageProvider'],
   };
 }

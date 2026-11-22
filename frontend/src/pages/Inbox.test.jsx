@@ -60,6 +60,7 @@ beforeEach(() => {
 
 describe('Inbox unified review queue', () => {
   it('auto-expands the first ready item, persists edits on Save Income, and advances to the next ready item', async () => {
+    /** @type {import('../api/index.js').InboxItemResponse} */
     const secondItem = {
       id: 52,
       origin: 'VENMO',
@@ -174,11 +175,115 @@ describe('Inbox unified review queue', () => {
     expect(screen.getByText('Unreadable receipt.pdf')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^import$/i }));
-    await user.click(
-      await screen.findByRole('menuitem', { name: /income statement \(venmo \/ bank\)/i })
-    );
-    expect(
-      await screen.findByRole('dialog', { name: /import income statement/i })
-    ).toBeInTheDocument();
+    await user.click(await screen.findByRole('menuitem', { name: /statement \(venmo \/ bank\)/i }));
+    expect(await screen.findByRole('dialog', { name: /import statement/i })).toBeInTheDocument();
+  });
+
+  it('selects only non-ambiguous ready items with Select ready and batch-saves them', async () => {
+    vi.mocked(api.batchSaveInboxItems).mockResolvedValue({
+      succeededIds: [61],
+      failures: [],
+    });
+    mockGetInboxItems.mockResolvedValueOnce([
+      {
+        id: 61,
+        origin: 'VENMO',
+        proposedDirection: 'INCOME',
+        state: 'READY',
+        amount: 900,
+        description: 'Clear rent deposit',
+        date: '2026-03-01',
+        sourceLabel: 'Tenant',
+        counterpartyId: 31,
+        activity: {
+          id: 10,
+          name: 'Synthetic tutoring activity',
+          needsClassification: false,
+          owner: { id: 1, name: 'Demo Household' },
+        },
+        category: { id: 121, label: 'Tutoring income', neutralCategoryId: 121 },
+        classificationAmbiguous: false,
+        version: 1,
+      },
+      {
+        id: 62,
+        origin: 'BANK',
+        proposedDirection: 'EXPENSE',
+        state: 'READY',
+        amount: 45,
+        description: 'Unknown debit',
+        date: '2026-03-02',
+        activity: {
+          id: 99,
+          name: 'Needs classification',
+          needsClassification: true,
+          owner: { id: 1, name: 'Demo Household' },
+        },
+        category: { id: 199, label: 'Other Expense', neutralCategoryId: 199 },
+        classificationAmbiguous: true,
+        version: 1,
+      },
+    ]);
+    const { user } = renderWithProviders(<Inbox />);
+
+    const selectReadyBtn = await screen.findByRole('button', { name: 'Select ready (1)' });
+    await user.click(selectReadyBtn);
+
+    const saveSelectedBtn = await screen.findByRole('button', { name: 'Save selected (1)' });
+    await user.click(saveSelectedBtn);
+
+    await waitFor(() => expect(api.batchSaveInboxItems).toHaveBeenCalledTimes(1));
+    expect(api.batchSaveInboxItems).toHaveBeenCalledWith([
+      {
+        id: 61,
+        request: expect.objectContaining({
+          direction: 'INCOME',
+          amount: 900,
+          date: '2026-03-01',
+          description: 'Clear rent deposit',
+          activityId: 10,
+          neutralCategoryId: 121,
+        }),
+      },
+    ]);
+  });
+
+  it('keeps classificationAmbiguous items excluded from Select ready when only non-classification fields are edited and excludes transient items from batch dismiss', async () => {
+    mockGetInboxItems.mockResolvedValueOnce([
+      {
+        id: 71,
+        origin: 'VENMO',
+        proposedDirection: 'INCOME',
+        state: 'READY',
+        amount: 300,
+        description: 'Ambiguous deposit',
+        date: '2026-03-05',
+        activity: {
+          id: 10,
+          name: 'Synthetic tutoring activity',
+          needsClassification: false,
+          owner: { id: 1, name: 'Demo Household' },
+        },
+        category: { id: 121, label: 'Tutoring income', neutralCategoryId: 121 },
+        classificationAmbiguous: true,
+        version: 1,
+      },
+      {
+        id: 72,
+        origin: 'OUTLOOK_EMAIL',
+        state: 'PROCESSING',
+        subject: 'In-flight email',
+        version: 1,
+      },
+    ]);
+    const { user } = renderWithProviders(<Inbox />);
+
+    expect(await screen.findByText('Ambiguous deposit')).toBeInTheDocument();
+    const descriptionInput = screen.getByLabelText(/^Description/);
+    await user.clear(descriptionInput);
+    await user.paste('Edited description only');
+
+    expect(screen.queryByRole('button', { name: /Select ready/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /In-flight email/i })).not.toBeInTheDocument();
   });
 });

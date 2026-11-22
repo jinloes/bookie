@@ -8,9 +8,11 @@ vi.mock('../api/index.js', () => ({
   listReceipts: vi.fn(),
   getOutlookStatus: vi.fn(),
   getInboxItems: vi.fn(),
+  getTransactions: vi.fn(),
 }));
 const mockListReceipts = vi.mocked(api.listReceipts);
 const mockGetInboxItems = vi.mocked(api.getInboxItems);
+const mockGetTransactions = vi.mocked(api.getTransactions);
 
 import Reconciliation from './Reconciliation.jsx';
 
@@ -19,6 +21,7 @@ describe('Reconciliation', () => {
     vi.clearAllMocks();
     vi.mocked(api.getOutlookStatus).mockResolvedValue({ connected: true });
     mockListReceipts.mockResolvedValue([]);
+    mockGetTransactions.mockResolvedValue([]);
   });
 
   it('shows an error with Retry instead of a false all-clear when the inbox fails to load', async () => {
@@ -44,5 +47,40 @@ describe('Reconciliation', () => {
     renderWithProviders(<Reconciliation />);
 
     expect(await screen.findByText('Could not load reconciliation data')).toBeInTheDocument();
+  });
+
+  it('surfaces ledger transactions on NEEDS_CLASSIFICATION with links to Income and Expenses', async () => {
+    mockGetInboxItems.mockResolvedValue([]);
+    mockGetTransactions.mockResolvedValue([
+      {
+        id: 501,
+        direction: 'EXPENSE',
+        description: 'Detached plumbing bill',
+        date: '2026-02-10',
+        amount: 140,
+        activity: { id: 99, name: 'Needs Classification', needsClassification: true },
+      },
+      {
+        id: 502,
+        direction: 'INCOME',
+        description: 'Unclassified deposit',
+        date: '2026-02-12',
+        amount: 600,
+        activity: { id: 99, name: 'Needs Classification', needsClassification: true },
+      },
+    ]);
+
+    renderWithProviders(<Reconciliation />);
+
+    expect(await screen.findByText('Detached plumbing bill')).toBeInTheDocument();
+    expect(screen.getByText('Unclassified deposit')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Classify in Expenses' })).toHaveAttribute(
+      'href',
+      '/transactions/expenses'
+    );
+    expect(screen.getByRole('link', { name: 'Classify in Income' })).toHaveAttribute(
+      'href',
+      '/transactions/income'
+    );
   });
 });

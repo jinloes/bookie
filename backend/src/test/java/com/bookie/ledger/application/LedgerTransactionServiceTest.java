@@ -506,6 +506,105 @@ class LedgerTransactionServiceTest {
       assertThat(parentOf(updated)).isNull();
     }
 
+    @Test
+    void preservesExistingImportIdentityAndAttachmentWhenOmittedWhileUpdatingSourceLabel() {
+      existing.replaceAttachment("ONEDRIVE", "existing-drive-id", "invoice.pdf", "a".repeat(64));
+
+      FinancialTransaction updated =
+          update(builder ->
+              builder
+                  .origin(null)
+                  .externalId(null)
+                  .sourceLabel("Updated Tenant")
+                  .attachmentExternalId(null)
+                  .attachmentFileName(null));
+
+      assertThat(updated.getImportReferences())
+          .singleElement()
+          .satisfies(ref -> {
+            assertThat(ref.getOrigin()).isEqualTo("OUTLOOK_EMAIL");
+            assertThat(ref.getExternalId()).isEqualTo("message-1:attachment-1");
+            assertThat(ref.getParentExternalId()).isEqualTo("message-1");
+            assertThat(ref.getSourceLabel()).isEqualTo("Updated Tenant");
+          });
+      assertThat(updated.getAttachments())
+          .singleElement()
+          .satisfies(att -> {
+            assertThat(att.getExternalId()).isEqualTo("existing-drive-id");
+            assertThat(att.getFileName()).isEqualTo("invoice.pdf");
+            assertThat(att.getSha256()).isEqualTo("a".repeat(64));
+          });
+    }
+
+    @Test
+    void removesManualReferenceWhenSourceLabelClearedAndClearsAttachmentWhenRequested() {
+      existing.replaceImportReference("MANUAL", null, "Old label", null);
+      existing.replaceAttachment("ONEDRIVE", "existing-drive-id", "invoice.pdf", null);
+
+      FinancialTransaction updated =
+          update(builder ->
+              builder
+                  .origin(null)
+                  .externalId(null)
+                  .sourceLabel("   ")
+                  .attachmentExternalId(null)
+                  .attachmentFileName(null)
+                  .clearAttachment(true));
+
+      assertThat(updated.getImportReferences()).isEmpty();
+      assertThat(updated.getAttachments()).isEmpty();
+    }
+
+    @Test
+    void createsOrKeepsEmptyManualReferenceWhenPriorTransactionHadNoImportReference() {
+      existing.replaceImportReference(null, null, null, null);
+
+      FinancialTransaction withLabel =
+          update(builder ->
+              builder
+                  .origin(null)
+                  .externalId(null)
+                  .sourceLabel("Cash")
+                  .attachmentExternalId(null)
+                  .attachmentFileName(null));
+      assertThat(withLabel.getImportReferences())
+          .singleElement()
+          .satisfies(ref -> {
+            assertThat(ref.getOrigin()).isEqualTo("MANUAL");
+            assertThat(ref.getSourceLabel()).isEqualTo("Cash");
+          });
+
+      existing.replaceImportReference(null, null, null, null);
+      FinancialTransaction withoutLabel =
+          update(builder ->
+              builder
+                  .origin(null)
+                  .externalId(null)
+                  .sourceLabel(null)
+                  .attachmentExternalId(null)
+                  .attachmentFileName(null));
+      assertThat(withoutLabel.getImportReferences()).isEmpty();
+    }
+
+    @Test
+    void treatsBlankAttachmentStringsAsOmittedRatherThanCreatingInvalidEmptyAttachment() {
+      existing.replaceAttachment("ONEDRIVE", "existing-drive-id", "invoice.pdf", null);
+
+      FinancialTransaction updated =
+          update(builder ->
+              builder
+                  .origin(null)
+                  .externalId(null)
+                  .sourceLabel("Updated")
+                  .attachmentExternalId("   ")
+                  .attachmentFileName("   ")
+                  .attachmentSha256("   "));
+
+      assertThat(updated.getAttachments())
+          .singleElement()
+          .satisfies(att -> assertThat(att.getExternalId()).isEqualTo("existing-drive-id"));
+    }
+
     private FinancialTransaction update(
         UnaryOperator<LedgerTransactionInput.LedgerTransactionInputBuilder> change) {
       LedgerTransactionInput request = with(change);
@@ -550,6 +649,47 @@ class LedgerTransactionServiceTest {
   }
 
   @Nested
+  class RepointReceiptAttachment {
+
+    @Test
+    void updatesMatchingSourceAttachmentAndIgnoresDeletedClearedOrReplacedTransactions() {
+      when(transactionStore.findActiveById(999L)).thenReturn(Optional.empty());
+      transactionService.repointReceiptAttachment(999L, "arch-1", "a.pdf", "a".repeat(64));
+      verify(transactionStore, never()).save(any());
+
+      FinancialTransaction cleared = transaction(31L);
+      cleared.replaceImportReference("RECEIPT", "ext-1", null, null);
+      when(transactionStore.findActiveById(31L)).thenReturn(Optional.of(cleared));
+      transactionService.repointReceiptAttachment(31L, "arch-1", "a.pdf", "a".repeat(64));
+      verify(transactionStore, never()).save(any());
+
+      FinancialTransaction replaced = transaction(32L);
+      replaced.replaceImportReference("RECEIPT", "ext-1", null, null);
+      replaced.replaceAttachment("ONEDRIVE", "user-replacement-id", "other.pdf", null);
+      when(transactionStore.findActiveById(32L)).thenReturn(Optional.of(replaced));
+      transactionService.repointReceiptAttachment(32L, "arch-1", "a.pdf", "a".repeat(64));
+      verify(transactionStore, never()).save(any());
+      assertThat(replaced.getAttachments())
+          .singleElement()
+          .satisfies(att -> assertThat(att.getExternalId()).isEqualTo("user-replacement-id"));
+
+      FinancialTransaction matching = transaction(33L);
+      matching.replaceImportReference("RECEIPT", "ext-1", null, null);
+      matching.replaceAttachment("ONEDRIVE", "ext-1", "scan.pdf", null);
+      when(transactionStore.findActiveById(33L)).thenReturn(Optional.of(matching));
+      transactionService.repointReceiptAttachment(33L, "arch-1", "scan-copy.pdf", "b".repeat(64));
+      verify(transactionStore).save(matching);
+      assertThat(matching.getAttachments())
+          .singleElement()
+          .satisfies(att -> {
+            assertThat(att.getExternalId()).isEqualTo("arch-1");
+            assertThat(att.getFileName()).isEqualTo("scan-copy.pdf");
+            assertThat(att.getSha256()).isEqualTo("b".repeat(64));
+          });
+    }
+  }
+
+  @Nested
   class Reads {
 
     @Test
@@ -558,11 +698,15 @@ class LedgerTransactionServiceTest {
       when(transactionStore.findAllActive()).thenReturn(List.of(transaction));
       when(transactionStore.findAllActiveByDirection(TransactionDirection.INCOME))
           .thenReturn(List.of(transaction));
+      when(transactionStore.findDistinctActiveYears(TransactionDirection.INCOME))
+          .thenReturn(List.of(2026, 2025));
       when(transactionStore.findActiveById(31L)).thenReturn(Optional.of(transaction));
 
       assertThat(transactionService.findAll()).containsExactly(transaction);
       assertThat(transactionService.findAll(TransactionDirection.INCOME))
           .containsExactly(transaction);
+      assertThat(transactionService.findDistinctYears(TransactionDirection.INCOME))
+          .containsExactly(2026, 2025);
       assertThat(transactionService.findById(31L)).isSameAs(transaction);
     }
   }

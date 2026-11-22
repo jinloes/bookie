@@ -22,6 +22,7 @@ import { notifications } from '@mantine/notifications';
 import { IconPencil, IconTrash, IconX, IconSearch, IconInfoCircle } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSessionState } from '../hooks/useSessionState.js';
+import { useDeleteKeywordRule } from '../hooks/useDeleteKeywordRule.js';
 import {
   getCounterparties,
   createCounterparty,
@@ -40,6 +41,7 @@ const EMPTY_FORM = { name: '', type: 'PERSON', aliases: [], accounts: [] };
 
 export default function Payers() {
   const queryClient = useQueryClient();
+  const { deleteKeywordRule } = useDeleteKeywordRule('counterparty');
   const {
     data: payers = [],
     isLoading,
@@ -422,11 +424,13 @@ export default function Payers() {
                       items={keywordsByPayerId[p.id]}
                       color="gray"
                       variant="dot"
-                      getKey={(k) => k.keyword}
+                      getKey={(k) => k.id ?? k.keyword}
                       getLabel={(k) => k.keyword}
                       getTitle={(k) =>
                         `${k.occurrences} occurrence${k.occurrences !== 1 ? 's' : ''}`
                       }
+                      onRemove={(k) => deleteKeywordRule(k)}
+                      getRemoveLabel={(k) => `Remove keyword ${k.keyword}`}
                     />
                   </Table.Td>
                   <Table.Td>

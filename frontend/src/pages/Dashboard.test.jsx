@@ -4,27 +4,29 @@ import { screen } from '@testing-library/react';
 import { renderWithProviders } from '../test/render.jsx';
 
 const currentYear = new Date().getFullYear();
-const mockUseCashflowReport = vi.fn(() => ({
-  isLoading: false,
-  error: null,
-  data: {
-    totalIncome: 3000,
-    totalExpenses: 2700,
-    netCashflow: 300,
-    activities: [
-      {
-        activity: {
-          id: 10,
-          name: 'Teaching',
-          owner: { id: 1, name: 'Alex' },
+const mockUseCashflowReport = vi.fn(
+  /** @param {...any} _args */ (..._args) => ({
+    isLoading: false,
+    error: null,
+    data: {
+      totalIncome: 3000,
+      totalExpenses: 2700,
+      netCashflow: 300,
+      activities: [
+        {
+          activity: {
+            id: 10,
+            name: 'Teaching',
+            owner: { id: 1, name: 'Alex' },
+          },
+          income: 3000,
+          expenses: 2700,
+          netCashflow: 300,
         },
-        income: 3000,
-        expenses: 2700,
-        netCashflow: 300,
-      },
-    ],
-  },
-}));
+      ],
+    },
+  })
+);
 
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
   ...(await importOriginal()),

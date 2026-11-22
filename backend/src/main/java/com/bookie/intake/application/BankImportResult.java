@@ -7,6 +7,7 @@ public record BankImportResult(
     int totalRows,
     int importedRows,
     int skippedDebitRows,
+    int skippedCreditRows,
     int skippedDuplicateRows,
     int skippedInvalidRows,
     String activityName) {}

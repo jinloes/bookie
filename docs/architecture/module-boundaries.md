@@ -17,7 +17,7 @@ Every direct sub-package of `com.bookie` is a Spring Modulith application module
 | `datalifecycle` | `integrations`, `integrations :: *` |
 | `integrations`, `config`, `util` | none |
 
-In Spring Modulith 2.1, a bare module name admits only that module's base package, `module :: *`
+In Spring Modulith 2.2, a bare module name admits only that module's base package, `module :: *`
 admits only its explicitly declared named interfaces, and `{}` admits nothing. A module exposes a
 package to others by annotating that package's `package-info.java` with `@NamedInterface`; do not
 widen `allowedDependencies` to reach an internal package.

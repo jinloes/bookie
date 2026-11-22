@@ -119,4 +119,13 @@ interface FinancialTransactionRepository extends JpaRepository<FinancialTransact
   long countByActivityIdAndDeletedAtIsNull(Long activityId);
 
   long countByCounterpartyIdAndDeletedAtIsNull(Long counterpartyId);
+
+  @Query(
+      """
+      SELECT DISTINCT YEAR(transaction.date)
+      FROM FinancialTransaction transaction
+      WHERE transaction.deletedAt IS NULL
+        AND (:direction IS NULL OR transaction.direction = :direction)
+      """)
+  List<Integer> findDistinctActiveYears(@Param("direction") TransactionDirection direction);
 }

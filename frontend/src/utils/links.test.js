@@ -90,4 +90,35 @@ describe('openOutlookConnect', () => {
     expect(window.location.replace).toHaveBeenCalledWith('/api/outlook/connect');
     expect(resolveApiUrl).not.toHaveBeenCalled();
   });
+
+  it('appends includeWholeDriveRead when requesting incremental OneDrive folder read access', async () => {
+    mockIsTauri.mockReturnValue(true);
+    const resolveApiUrl = vi
+      .fn()
+      .mockResolvedValue(
+        'http://localhost:48763/api/outlook/connect?client=desktop&includeWholeDriveRead=true'
+      );
+
+    await openOutlookConnect(resolveApiUrl, { includeWholeDriveRead: true });
+
+    expect(resolveApiUrl).toHaveBeenCalledWith(
+      '/api/outlook/connect?client=desktop&includeWholeDriveRead=true'
+    );
+    expect(mockShellOpen).toHaveBeenCalledWith(
+      'http://localhost:48763/api/outlook/connect?client=desktop&includeWholeDriveRead=true'
+    );
+  });
+
+  it('resolves get_backend_url when resolveApiUrl returns a relative path under Tauri dev mode', async () => {
+    mockIsTauri.mockReturnValue(true);
+    vi.mocked(tauriCore.invoke).mockResolvedValue('http://127.0.0.1:48763/');
+    const resolveApiUrl = vi.fn().mockImplementation((path) => Promise.resolve(path));
+
+    await openOutlookConnect(resolveApiUrl, { includeWholeDriveRead: true });
+
+    expect(tauriCore.invoke).toHaveBeenCalledWith('get_backend_url');
+    expect(mockShellOpen).toHaveBeenCalledWith(
+      'http://127.0.0.1:48763/api/outlook/connect?client=desktop&includeWholeDriveRead=true'
+    );
+  });
 });

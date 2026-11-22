@@ -24,37 +24,7 @@ export interface BackgroundJobResponse {
    * @type {number}
    * @memberof BackgroundJobResponse
    */
-  id?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof BackgroundJobResponse
-   */
-  inboxItemId?: number;
-  /**
-   *
-   * @type {BackgroundJobResponseTypeEnum}
-   * @memberof BackgroundJobResponse
-   */
-  type?: BackgroundJobResponseTypeEnum;
-  /**
-   *
-   * @type {BackgroundJobResponseStateEnum}
-   * @memberof BackgroundJobResponse
-   */
-  state?: BackgroundJobResponseStateEnum;
-  /**
-   *
-   * @type {number}
-   * @memberof BackgroundJobResponse
-   */
   attempts?: number;
-  /**
-   *
-   * @type {number}
-   * @memberof BackgroundJobResponse
-   */
-  maxAttempts?: number;
   /**
    *
    * @type {string}
@@ -66,7 +36,19 @@ export interface BackgroundJobResponse {
    * @type {string}
    * @memberof BackgroundJobResponse
    */
-  leaseExpiresAt?: string;
+  createdAt?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof BackgroundJobResponse
+   */
+  id?: number;
+  /**
+   *
+   * @type {number}
+   * @memberof BackgroundJobResponse
+   */
+  inboxItemId?: number;
   /**
    *
    * @type {string}
@@ -78,13 +60,31 @@ export interface BackgroundJobResponse {
    * @type {string}
    * @memberof BackgroundJobResponse
    */
-  terminalReason?: string;
+  leaseExpiresAt?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof BackgroundJobResponse
+   */
+  maxAttempts?: number;
+  /**
+   *
+   * @type {BackgroundJobResponseStateEnum}
+   * @memberof BackgroundJobResponse
+   */
+  state?: BackgroundJobResponseStateEnum;
   /**
    *
    * @type {string}
    * @memberof BackgroundJobResponse
    */
-  createdAt?: string;
+  terminalReason?: string;
+  /**
+   *
+   * @type {BackgroundJobResponseTypeEnum}
+   * @memberof BackgroundJobResponse
+   */
+  type?: BackgroundJobResponseTypeEnum;
   /**
    *
    * @type {string}
@@ -102,6 +102,18 @@ export interface BackgroundJobResponse {
 /**
  * @export
  */
+export const BackgroundJobResponseStateEnum = {
+  Available: 'AVAILABLE',
+  Leased: 'LEASED',
+  Completed: 'COMPLETED',
+  Terminal: 'TERMINAL',
+} as const;
+export type BackgroundJobResponseStateEnum =
+  (typeof BackgroundJobResponseStateEnum)[keyof typeof BackgroundJobResponseStateEnum];
+
+/**
+ * @export
+ */
 export const BackgroundJobResponseTypeEnum = {
   ParseOutlook: 'PARSE_OUTLOOK',
   ParseReceipt: 'PARSE_RECEIPT',
@@ -111,18 +123,6 @@ export const BackgroundJobResponseTypeEnum = {
 } as const;
 export type BackgroundJobResponseTypeEnum =
   (typeof BackgroundJobResponseTypeEnum)[keyof typeof BackgroundJobResponseTypeEnum];
-
-/**
- * @export
- */
-export const BackgroundJobResponseStateEnum = {
-  Available: 'AVAILABLE',
-  Leased: 'LEASED',
-  Completed: 'COMPLETED',
-  Terminal: 'TERMINAL',
-} as const;
-export type BackgroundJobResponseStateEnum =
-  (typeof BackgroundJobResponseStateEnum)[keyof typeof BackgroundJobResponseStateEnum];
 
 /**
  * Check if a given object implements the BackgroundJobResponse interface.
@@ -143,17 +143,17 @@ export function BackgroundJobResponseFromJSONTyped(
     return json;
   }
   return {
+    attempts: json['attempts'] == null ? undefined : json['attempts'],
+    availableAt: json['availableAt'] == null ? undefined : json['availableAt'],
+    createdAt: json['createdAt'] == null ? undefined : json['createdAt'],
     id: json['id'] == null ? undefined : json['id'],
     inboxItemId: json['inboxItemId'] == null ? undefined : json['inboxItemId'],
-    type: json['type'] == null ? undefined : json['type'],
-    state: json['state'] == null ? undefined : json['state'],
-    attempts: json['attempts'] == null ? undefined : json['attempts'],
-    maxAttempts: json['maxAttempts'] == null ? undefined : json['maxAttempts'],
-    availableAt: json['availableAt'] == null ? undefined : json['availableAt'],
-    leaseExpiresAt: json['leaseExpiresAt'] == null ? undefined : json['leaseExpiresAt'],
     lastError: json['lastError'] == null ? undefined : json['lastError'],
+    leaseExpiresAt: json['leaseExpiresAt'] == null ? undefined : json['leaseExpiresAt'],
+    maxAttempts: json['maxAttempts'] == null ? undefined : json['maxAttempts'],
+    state: json['state'] == null ? undefined : json['state'],
     terminalReason: json['terminalReason'] == null ? undefined : json['terminalReason'],
-    createdAt: json['createdAt'] == null ? undefined : json['createdAt'],
+    type: json['type'] == null ? undefined : json['type'],
     updatedAt: json['updatedAt'] == null ? undefined : json['updatedAt'],
     version: json['version'] == null ? undefined : json['version'],
   };
@@ -172,17 +172,17 @@ export function BackgroundJobResponseToJSONTyped(
   }
 
   return {
+    attempts: value['attempts'],
+    availableAt: value['availableAt'],
+    createdAt: value['createdAt'],
     id: value['id'],
     inboxItemId: value['inboxItemId'],
-    type: value['type'],
-    state: value['state'],
-    attempts: value['attempts'],
-    maxAttempts: value['maxAttempts'],
-    availableAt: value['availableAt'],
-    leaseExpiresAt: value['leaseExpiresAt'],
     lastError: value['lastError'],
+    leaseExpiresAt: value['leaseExpiresAt'],
+    maxAttempts: value['maxAttempts'],
+    state: value['state'],
     terminalReason: value['terminalReason'],
-    createdAt: value['createdAt'],
+    type: value['type'],
     updatedAt: value['updatedAt'],
     version: value['version'],
   };

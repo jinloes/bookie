@@ -4,7 +4,9 @@ import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.ledger.application.LedgerTransactionStore;
 import com.bookie.ledger.domain.FinancialTransaction;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -72,5 +74,13 @@ class JpaLedgerTransactionStore implements LedgerTransactionStore {
   @Override
   public long countActiveByCounterpartyId(Long counterpartyId) {
     return transactionRepository.countByCounterpartyIdAndDeletedAtIsNull(counterpartyId);
+  }
+
+  @Override
+  public List<Integer> findDistinctActiveYears(TransactionDirection direction) {
+    return transactionRepository.findDistinctActiveYears(direction).stream()
+        .filter(Objects::nonNull)
+        .sorted(Comparator.reverseOrder())
+        .toList();
   }
 }

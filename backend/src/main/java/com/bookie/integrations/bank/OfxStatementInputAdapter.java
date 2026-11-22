@@ -89,7 +89,7 @@ public class OfxStatementInputAdapter implements BankStatementInputPort {
 
     for (Token token : tokens) {
       switch (token.name()) {
-        case "STMTRS" -> {
+        case "STMTRS", "CCSTMTRS" -> {
           if (token.closing()) {
             inStatement = false;
           } else {
@@ -100,7 +100,7 @@ public class OfxStatementInputAdapter implements BankStatementInputPort {
           }
           transaction = null;
         }
-        case "BANKACCTFROM" -> inAccount = inStatement && !token.closing();
+        case "BANKACCTFROM", "CCACCTFROM" -> inAccount = inStatement && !token.closing();
         case "STMTTRN" -> {
           if (inStatement && !token.closing()) {
             transaction = new HashMap<>();

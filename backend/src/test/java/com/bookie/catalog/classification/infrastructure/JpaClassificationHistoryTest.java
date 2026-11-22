@@ -35,6 +35,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -51,6 +52,7 @@ class JpaClassificationHistoryTest {
   @Mock private CounterpartyStore counterpartyStore;
   @Mock private PropertyStore propertyStore;
   @Mock private EntityManager entityManager;
+  @Captor private ArgumentCaptor<List<ParsedEmailKeywords>> keywordsCaptor;
 
   @InjectMocks private JpaClassificationHistory service;
 
@@ -102,10 +104,9 @@ class JpaClassificationHistoryTest {
     void savesNormalizedKeywords() {
       service.storeKeywords("msg1", List.of("ACC-7891", " INV-001 "));
 
-      ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
-      verify(parsedKeywordsRepo).saveAll(captor.capture());
-      assertThat(captor.getValue())
-          .extracting("keyword")
+      verify(parsedKeywordsRepo).saveAll(keywordsCaptor.capture());
+      assertThat(keywordsCaptor.getValue())
+          .extracting(ParsedEmailKeywords::getKeyword)
           .containsExactlyInAnyOrder("acc-7891", "inv-001");
     }
 
@@ -125,10 +126,9 @@ class JpaClassificationHistoryTest {
     void stripsMaskedAccountNumbers() {
       service.storeKeywords("msg1", List.of("******4191-6", "****4431"));
 
-      ArgumentCaptor<List> captor = ArgumentCaptor.forClass(List.class);
-      verify(parsedKeywordsRepo).saveAll(captor.capture());
-      assertThat(captor.getValue())
-          .extracting("keyword")
+      verify(parsedKeywordsRepo).saveAll(keywordsCaptor.capture());
+      assertThat(keywordsCaptor.getValue())
+          .extracting(ParsedEmailKeywords::getKeyword)
           .containsExactlyInAnyOrder("4191-6", "4431");
     }
   }
@@ -475,6 +475,87 @@ class JpaClassificationHistoryTest {
     @Test
     void nullPayerAndKeywords_returnsEmpty() {
       assertThat(service.getPropertyHints(null, null)).isEmpty();
+    }
+  }
+
+  @Nested
+  class KeywordInspectionAndDeletion {
+
+    @Test
+    void returnsAllActivityKeywordsIncludingOrphans() {
+      FinancialActivity activity =
+          FinancialActivity.builder()
+              .id(12L)
+              .name("Tutoring")
+              .taxTreatment(TaxTreatment.SCHEDULE_C)
+              .build();
+      NeutralCategory category =
+          NeutralCategory.builder()
+              .id(80L)
+              .key("SUPPLIES")
+              .label("Supplies")
+              .direction(TransactionDirection.EXPENSE)
+              .build();
+      when(keywordClassificationHistoryRepo.findAll())
+          .thenReturn(
+              List.of(
+                  EmailKeywordClassificationHistory.builder()
+                      .id(1L)
+                      .keyword("staples")
+                      .activity(activity)
+                      .neutralCategory(category)
+                      .occurrences(4)
+                      .version(2L)
+                      .build(),
+                  EmailKeywordClassificationHistory.builder()
+                      .id(2L)
+                      .keyword("orphan")
+                      .occurrences(1)
+                      .build()));
+
+      var results = service.getAllActivityKeywords();
+
+      assertThat(results).hasSize(2);
+      assertThat(results.get(0).activityId()).isEqualTo(12L);
+      assertThat(results.get(0).activityName()).isEqualTo("Tutoring");
+      assertThat(results.get(0).categoryId()).isEqualTo(80L);
+      assertThat(results.get(0).categoryKey()).isEqualTo("SUPPLIES");
+      assertThat(results.get(0).categoryLabel()).isEqualTo("Supplies");
+      assertThat(results.get(0).categoryDirection()).isEqualTo(TransactionDirection.EXPENSE);
+      assertThat(results.get(1).activityId()).isNull();
+      assertThat(results.get(1).categoryId()).isNull();
+    }
+
+    @Test
+    void deleteKeywordMethodsDeleteWhenFoundAndReturnFalseWhenMissingOrNull() {
+      EmailKeywordClassificationHistory activityKw =
+          EmailKeywordClassificationHistory.builder().id(1L).keyword("a").occurrences(1).build();
+      EmailKeywordPayerHistory payerKw =
+          EmailKeywordPayerHistory.builder().id(2L).keyword("b").occurrences(1).build();
+      EmailKeywordPropertyHistory propKw =
+          EmailKeywordPropertyHistory.builder().id(3L).keyword("c").occurrences(1).build();
+
+      when(keywordClassificationHistoryRepo.findById(1L)).thenReturn(Optional.of(activityKw));
+      when(keywordClassificationHistoryRepo.findById(99L)).thenReturn(Optional.empty());
+      when(keywordPayerHistoryRepo.findById(2L)).thenReturn(Optional.of(payerKw));
+      when(keywordPayerHistoryRepo.findById(99L)).thenReturn(Optional.empty());
+      when(keywordPropertyHistoryRepo.findById(3L)).thenReturn(Optional.of(propKw));
+      when(keywordPropertyHistoryRepo.findById(99L)).thenReturn(Optional.empty());
+
+      assertThat(service.deleteActivityKeyword(1L)).isTrue();
+      assertThat(service.deleteActivityKeyword(99L)).isFalse();
+      assertThat(service.deleteActivityKeyword(null)).isFalse();
+      verify(keywordClassificationHistoryRepo).delete(activityKw);
+
+      assertThat(service.deleteCounterpartyKeyword(2L)).isTrue();
+      assertThat(service.deleteCounterpartyKeyword(99L)).isFalse();
+      assertThat(service.deleteCounterpartyKeyword(null)).isFalse();
+      verify(keywordPayerHistoryRepo).delete(payerKw);
+
+      assertThat(service.deletePropertyKeyword(3L)).isTrue();
+      assertThat(service.deletePropertyKeyword(99L)).isFalse();
+      assertThat(service.deletePropertyKeyword(null)).isFalse();
+      verify(keywordPropertyHistoryRepo).delete(propKw);
     }
   }
 

@@ -21,16 +21,16 @@ import { mapValues } from '../runtime';
 export interface ParseEmailRequest {
   /**
    *
-   * @type {string}
-   * @memberof ParseEmailRequest
-   */
-  subject?: string;
-  /**
-   *
    * @type {number}
    * @memberof ParseEmailRequest
    */
   activityId?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof ParseEmailRequest
+   */
+  subject?: string;
 }
 
 /**
@@ -52,8 +52,8 @@ export function ParseEmailRequestFromJSONTyped(
     return json;
   }
   return {
-    subject: json['subject'] == null ? undefined : json['subject'],
     activityId: json['activityId'] == null ? undefined : json['activityId'],
+    subject: json['subject'] == null ? undefined : json['subject'],
   };
 }
 
@@ -70,7 +70,7 @@ export function ParseEmailRequestToJSONTyped(
   }
 
   return {
-    subject: value['subject'],
     activityId: value['activityId'],
+    subject: value['subject'],
   };
 }

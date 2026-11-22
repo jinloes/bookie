@@ -130,6 +130,13 @@ public class InboxItemCreationService {
   /** Records a parse result as the item's reviewable proposal. */
   @Transactional
   public void markReady(Long inboxItemId, EmailSuggestion suggestion, List<String> aliases) {
+    markReady(inboxItemId, suggestion, aliases, null);
+  }
+
+  /** Records a parse result and optional verified receipt SHA-256 on the item's proposal. */
+  @Transactional
+  public void markReady(
+      Long inboxItemId, EmailSuggestion suggestion, List<String> aliases, String receiptSha256) {
     InboxItem item =
         inboxItemStore
             .findById(inboxItemId)
@@ -137,6 +144,11 @@ public class InboxItemCreationService {
                 new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Inbox item not found: " + inboxItemId));
     backgroundJobService.requireCurrentParse(inboxItemId);
+    if (StringUtils.isNotBlank(receiptSha256)) {
+      item.getArtifacts().stream()
+          .filter(artifact -> artifact.getType() == InboxArtifactType.RECEIPT)
+          .forEach(artifact -> artifact.setSha256(receiptSha256));
+    }
     LocalDate date = suggestion.date() != null ? LocalDate.parse(suggestion.date()) : null;
     FinancialActivity activity =
         suggestion.activityId() != null

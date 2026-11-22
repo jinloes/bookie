@@ -68,13 +68,21 @@ public class LedgerTransactionService implements LedgerLifecycle {
     FinancialTransaction transaction = new FinancialTransaction();
     apply(transaction, normalizedInput, references, normalizedInput.getParentExternalId());
     FinancialTransaction created = transactionStore.save(transaction);
-    recordClassification(created, normalizedInput, references);
+    recordClassification(created, normalizedInput.getExternalId(), references);
     return created;
   }
 
   @Transactional
   public FinancialTransaction update(Long id, Long expectedVersion, LedgerTransactionInput input) {
+    boolean sourceIdentitySupplied =
+        input != null
+            && (StringUtils.isNotBlank(input.getOrigin())
+                || StringUtils.isNotBlank(input.getExternalId()));
     LedgerTransactionInput normalizedInput = validateAndNormalize(input);
+    boolean attachmentSupplied =
+        normalizedInput.getAttachmentExternalId() != null
+            || normalizedInput.getAttachmentFileName() != null
+            || normalizedInput.getAttachmentSha256() != null;
     FinancialTransaction existing = requireActive(id);
     if (!Objects.equals(existing.getVersion(), expectedVersion)) {
       throw new ResponseStatusException(
@@ -85,28 +93,64 @@ public class LedgerTransactionService implements LedgerLifecycle {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Transaction direction cannot be changed");
     }
-    ensureSourceIdentityAvailable(
-        normalizedInput.getOrigin(), normalizedInput.getExternalId(), existing.getId());
     Optional<TransactionImportReference> priorReference =
         existing.getImportReferences().stream().findFirst();
-    // The parent identity belongs to the source record, so it survives only while that source
-    // identity is unchanged.
-    boolean sameSourceIdentity =
-        priorReference.isPresent()
-            && Objects.equals(
-                priorReference.get().getOrigin(),
-                StringUtils.defaultIfBlank(normalizedInput.getOrigin(), MANUAL_ORIGIN))
-            && Objects.equals(
-                priorReference.get().getExternalId(), normalizedInput.getExternalId());
-    apply(
-        existing,
-        normalizedInput,
-        references,
-        sameSourceIdentity
-            ? priorReference.get().getParentExternalId()
-            : normalizedInput.getParentExternalId());
+    String effectiveOrigin;
+    String effectiveExternalId;
+    String effectiveSourceLabel = normalizedInput.getSourceLabel();
+    String effectiveParentExternalId;
+    if (sourceIdentitySupplied) {
+      effectiveOrigin =
+          StringUtils.defaultIfBlank(StringUtils.trimToNull(input.getOrigin()), MANUAL_ORIGIN);
+      effectiveExternalId = normalizedInput.getExternalId();
+      ensureSourceIdentityAvailable(effectiveOrigin, effectiveExternalId, existing.getId());
+      boolean sameSourceIdentity =
+          priorReference.isPresent()
+              && Objects.equals(priorReference.get().getOrigin(), effectiveOrigin)
+              && Objects.equals(priorReference.get().getExternalId(), effectiveExternalId);
+      effectiveParentExternalId =
+          sameSourceIdentity
+              ? priorReference.get().getParentExternalId()
+              : normalizedInput.getParentExternalId();
+    } else if (priorReference.isPresent()) {
+      TransactionImportReference prior = priorReference.get();
+      boolean manualWithoutExternalId =
+          MANUAL_ORIGIN.equals(prior.getOrigin()) && StringUtils.isBlank(prior.getExternalId());
+      if (manualWithoutExternalId && effectiveSourceLabel == null) {
+        effectiveOrigin = null;
+        effectiveExternalId = null;
+        effectiveParentExternalId = null;
+      } else {
+        effectiveOrigin = prior.getOrigin();
+        effectiveExternalId = prior.getExternalId();
+        effectiveParentExternalId = prior.getParentExternalId();
+      }
+    } else {
+      effectiveOrigin = effectiveSourceLabel == null ? null : MANUAL_ORIGIN;
+      effectiveExternalId = null;
+      effectiveParentExternalId = null;
+    }
+
+    existing.setAmount(normalizedInput.getAmount());
+    existing.setDirection(normalizedInput.getDirection());
+    existing.setDate(normalizedInput.getDate());
+    existing.setDescription(normalizedInput.getDescription());
+    existing.setActivity(references.activity());
+    existing.setNeutralCategory(references.neutralCategory());
+    existing.setCounterpartyId(references.counterpartyId());
+    existing.replaceImportReference(
+        effectiveOrigin, effectiveExternalId, effectiveSourceLabel, effectiveParentExternalId);
+    if (normalizedInput.isClearAttachment()) {
+      existing.replaceAttachment(null, null, null, null);
+    } else if (attachmentSupplied) {
+      existing.replaceAttachment(
+          normalizedInput.getAttachmentStorageProvider(),
+          normalizedInput.getAttachmentExternalId(),
+          normalizedInput.getAttachmentFileName(),
+          normalizedInput.getAttachmentSha256());
+    }
     FinancialTransaction updated = transactionStore.save(existing);
-    recordClassification(updated, normalizedInput, references);
+    recordClassification(updated, effectiveExternalId, references);
     return updated;
   }
 
@@ -155,6 +199,11 @@ public class LedgerTransactionService implements LedgerLifecycle {
   @Transactional(readOnly = true)
   public List<FinancialTransaction> findAll(TransactionDirection direction) {
     return transactionStore.findAllActiveByDirection(direction);
+  }
+
+  @Transactional(readOnly = true)
+  public List<Integer> findDistinctYears(TransactionDirection direction) {
+    return transactionStore.findDistinctActiveYears(direction);
   }
 
   @Transactional(readOnly = true)
@@ -240,9 +289,31 @@ public class LedgerTransactionService implements LedgerLifecycle {
         input.getAttachmentSha256());
   }
 
+  @Transactional
+  public void repointReceiptAttachment(
+      Long transactionId, String archivedExternalId, String archivedFileName, String sha256) {
+    transactionStore
+        .findActiveById(transactionId)
+        .ifPresent(transaction -> {
+          var current = transaction.getAttachments().stream().findFirst();
+          if (current.isEmpty()) {
+            return;
+          }
+          String currentExternalId = current.get().getExternalId();
+          boolean matchesArchived = Objects.equals(currentExternalId, archivedExternalId);
+          boolean matchesOriginalSource =
+              transaction.getImportReferences().stream()
+                  .anyMatch(ref -> Objects.equals(ref.getExternalId(), currentExternalId));
+          if (matchesArchived || matchesOriginalSource) {
+            transaction.replaceAttachment("ONEDRIVE", archivedExternalId, archivedFileName, sha256);
+            transactionStore.save(transaction);
+          }
+        });
+  }
+
   private void recordClassification(
       FinancialTransaction transaction,
-      LedgerTransactionInput input,
+      String externalId,
       ResolvedTransactionReferences references) {
     classificationHistory.record(
         ConfirmedClassification.builder()
@@ -250,7 +321,7 @@ public class LedgerTransactionService implements LedgerLifecycle {
                 transaction.getDirection() == TransactionDirection.INCOME
                     ? ConfirmedClassification.Kind.INCOME
                     : ConfirmedClassification.Kind.EXPENSE)
-            .sourceId(input.getExternalId())
+            .sourceId(externalId)
             .activity(references.activity())
             .neutralCategoryId(references.neutralCategory().getId())
             .property(references.activity().getProperty())
@@ -308,6 +379,9 @@ public class LedgerTransactionService implements LedgerLifecycle {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Expense source labels are not supported");
     }
+    String normalizedAttExtId = StringUtils.trimToNull(input.getAttachmentExternalId());
+    String normalizedAttFileName = StringUtils.trimToNull(input.getAttachmentFileName());
+    String normalizedAttSha256 = StringUtils.trimToNull(input.getAttachmentSha256());
     return LedgerTransactionInput.builder()
         .amount(normalizedAmount)
         .direction(input.getDirection())
@@ -326,15 +400,16 @@ public class LedgerTransactionService implements LedgerLifecycle {
         .sourceLabel(StringUtils.trimToNull(input.getSourceLabel()))
         .parentExternalId(StringUtils.trimToNull(input.getParentExternalId()))
         .attachmentStorageProvider(
-            input.getAttachmentStorageProvider() == null
-                    && input.getAttachmentExternalId() == null
-                    && input.getAttachmentFileName() == null
-                    && input.getAttachmentSha256() == null
+            normalizedAttExtId == null
+                    && normalizedAttFileName == null
+                    && normalizedAttSha256 == null
                 ? null
-                : StringUtils.defaultIfBlank(input.getAttachmentStorageProvider(), "ONEDRIVE"))
-        .attachmentExternalId(StringUtils.trimToNull(input.getAttachmentExternalId()))
-        .attachmentFileName(StringUtils.trimToNull(input.getAttachmentFileName()))
-        .attachmentSha256(StringUtils.trimToNull(input.getAttachmentSha256()))
+                : StringUtils.defaultIfBlank(
+                    StringUtils.trimToNull(input.getAttachmentStorageProvider()), "ONEDRIVE"))
+        .attachmentExternalId(normalizedAttExtId)
+        .attachmentFileName(normalizedAttFileName)
+        .attachmentSha256(normalizedAttSha256)
+        .clearAttachment(input.isClearAttachment())
         .build();
   }
 

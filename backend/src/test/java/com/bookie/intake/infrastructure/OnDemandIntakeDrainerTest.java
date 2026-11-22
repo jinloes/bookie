@@ -219,7 +219,8 @@ class OnDemandIntakeDrainerTest {
     void wakesAutomaticallyForScheduledRetryBeyondQuietPeriod() {
       when(worker.hasDueOrBoundWork()).thenReturn(false);
       when(jobService.nextRetryDelay(Set.of(BackgroundJobType.MOVE_RECEIPT)))
-          .thenReturn(Optional.of(Duration.ofMillis(40)), Optional.empty());
+          .thenReturn(Optional.of(Duration.ofMillis(40)))
+          .thenReturn(Optional.empty());
 
       drainer(true, true).requestDrain();
       clock.advance(QUIET_PERIOD);

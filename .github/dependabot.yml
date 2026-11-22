@@ -9,6 +9,10 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    ignore:
+      # Node is pinned to 22.x via Volta in frontend/package.json.
+      - dependency-name: "@types/node"
+        versions: [">= 23.0.0"]
 
   - package-ecosystem: "cargo"
     directory: "/frontend/src-tauri"

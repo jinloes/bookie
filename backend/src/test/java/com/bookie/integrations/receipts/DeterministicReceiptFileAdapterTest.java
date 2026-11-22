@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,7 +24,8 @@ class DeterministicReceiptFileAdapterTest {
 
     assertThat(result.status()).isEqualTo(ReceiptFileWriteResult.Status.CREATED);
     assertThat(result.expectedSha256()).isEqualTo(result.actualSha256());
-    assertThat(result.path()).isEqualTo(root.resolve("2026/receipt.pdf"));
+    assertThat(result.path())
+        .isEqualTo(root.toRealPath(LinkOption.NOFOLLOW_LINKS).resolve("2026/receipt.pdf"));
     assertThat(Files.readAllBytes(result.path())).isEqualTo(content);
   }
 

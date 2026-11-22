@@ -1,6 +1,8 @@
 package com.bookie.intake.sources;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -66,11 +68,11 @@ class OutlookControllerTest {
   class Connect {
 
     @Test
-    void redirectsToAuthorizationUrlAndForwardsDesktopClientFlag() throws Exception {
-      when(outlookAuthorization.getAuthorizationUrl(false))
+    void redirectsToAuthorizationUrlAndForwardsDesktopAndWholeDriveReadFlags() throws Exception {
+      when(outlookAuthorization.getAuthorizationUrl(false, false))
           .thenReturn("https://login.microsoftonline.com/oauth2/authorize?state=browser");
-      when(outlookAuthorization.getAuthorizationUrl(true))
-          .thenReturn("https://login.microsoftonline.com/oauth2/authorize?state=desktop");
+      when(outlookAuthorization.getAuthorizationUrl(true, true))
+          .thenReturn("https://login.microsoftonline.com/oauth2/authorize?state=desktop-read");
 
       mockMvc
           .perform(get("/api/outlook/connect"))
@@ -82,13 +84,32 @@ class OutlookControllerTest {
                       "https://login.microsoftonline.com/oauth2/authorize?state=browser"));
 
       mockMvc
-          .perform(get("/api/outlook/connect").param("client", "desktop"))
+          .perform(
+              get("/api/outlook/connect")
+                  .param("client", "desktop")
+                  .param("includeWholeDriveRead", "true"))
           .andExpect(status().isFound())
           .andExpect(
               org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                   .string(
                       "Location",
-                      "https://login.microsoftonline.com/oauth2/authorize?state=desktop"));
+                      "https://login.microsoftonline.com/oauth2/authorize?state=desktop-read"));
+    }
+  }
+
+  @Nested
+  class Status {
+
+    @Test
+    void reportsConnectionAndWholeDriveReadCapability() throws Exception {
+      when(outlookAuthorization.isConnected()).thenReturn(true);
+      when(outlookAuthorization.hasWholeDriveRead()).thenReturn(true);
+
+      mockMvc
+          .perform(get("/api/outlook/status"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.connected").value(true))
+          .andExpect(jsonPath("$.hasWholeDriveRead").value(true));
     }
   }
 
@@ -118,17 +139,31 @@ class OutlookControllerTest {
 
     @Test
     void returnsSelfContainedErrorPagesForDesktopFailures() throws Exception {
-      when(outlookAuthorization.consumeDesktopClientFlag()).thenReturn(true, true);
+      when(outlookAuthorization.validateState("desktop-err-state")).thenReturn(true);
+      when(outlookAuthorization.consumeDesktopClientFlag()).thenReturn(true);
+      when(outlookAuthorization.isDesktopClient()).thenReturn(true);
       when(outlookAuthorization.validateState("bad-state")).thenReturn(false);
 
-      String oauthErrorBody =
+      String matchedErrorBody =
+          mockMvc
+              .perform(
+                  get("/api/outlook/callback")
+                      .param("error", "access_denied")
+                      .param("state", "desktop-err-state"))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(matchedErrorBody).contains("access_denied").doesNotContain("localhost:5173");
+
+      String unmatchedErrorBody =
           mockMvc
               .perform(get("/api/outlook/callback").param("error", "access_denied"))
               .andExpect(status().isOk())
               .andReturn()
               .getResponse()
               .getContentAsString();
-      assertThat(oauthErrorBody).contains("access_denied").doesNotContain("localhost:5173");
+      assertThat(unmatchedErrorBody).contains("access_denied").doesNotContain("localhost:5173");
 
       String mismatchBody =
           mockMvc
@@ -141,6 +176,36 @@ class OutlookControllerTest {
               .getResponse()
               .getContentAsString();
       assertThat(mismatchBody).contains("state did not match").doesNotContain("localhost:5173");
+    }
+
+    @Test
+    void returnsMissingCodeErrorWithoutInvokingTokenExchangeWhenCodeIsBlank() throws Exception {
+      when(outlookAuthorization.validateState("browser-blank")).thenReturn(true);
+      when(outlookAuthorization.consumeDesktopClientFlag()).thenReturn(false, true);
+      when(outlookAuthorization.validateState("desktop-blank")).thenReturn(true);
+
+      mockMvc
+          .perform(get("/api/outlook/callback").param("state", "browser-blank"))
+          .andExpect(status().isOk())
+          .andExpect(
+              content()
+                  .string(
+                      org.hamcrest.Matchers.containsString(
+                          "localhost:5173/?outlookError=missing_code")));
+
+      String desktopBlankBody =
+          mockMvc
+              .perform(
+                  get("/api/outlook/callback").param("code", "   ").param("state", "desktop-blank"))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertThat(desktopBlankBody)
+          .contains("No authorization code was returned")
+          .doesNotContain("localhost:5173");
+
+      verify(outlookAuthorization, never()).handleCallback(any());
     }
 
     @Test
@@ -210,6 +275,55 @@ class OutlookControllerTest {
           .doesNotContain("<script>alert")
           .doesNotContain("\"><")
           .doesNotContain("'\"");
+    }
+
+    @Test
+    void acceptsCrossOriginFormPostFromMicrosoftAndOpaqueNullOrigin() throws Exception {
+      when(outlookAuthorization.validateState("form-state")).thenReturn(true);
+      when(outlookAuthorization.consumeDesktopClientFlag()).thenReturn(false, true);
+      when(outlookAuthorization.validateState("desktop-form-state")).thenReturn(true);
+
+      mockMvc
+          .perform(
+              post("/api/outlook/callback")
+                  .header("Origin", "https://login.live.com")
+                  .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                  .param("code", "form-auth-code")
+                  .param("state", "form-state"))
+          .andExpect(status().isOk())
+          .andExpect(content().contentType("text/html;charset=UTF-8"))
+          .andExpect(
+              content().string(org.hamcrest.Matchers.containsString("localhost:5173/settings")));
+
+      verify(outlookAuthorization).handleCallback("form-auth-code");
+
+      String desktopBody =
+          mockMvc
+              .perform(
+                  post("/api/outlook/callback")
+                      .header("Origin", "null")
+                      .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                      .param("code", "desktop-form-code")
+                      .param("state", "desktop-form-state"))
+              .andExpect(status().isOk())
+              .andExpect(content().contentType("text/html;charset=UTF-8"))
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+
+      assertThat(desktopBody).contains("Outlook Connected").doesNotContain("localhost:5173");
+      verify(outlookAuthorization).handleCallback("desktop-form-code");
+    }
+
+    @Test
+    void rejectsNonFormUrlencodedPostToCallback() throws Exception {
+      mockMvc
+          .perform(
+              post("/api/outlook/callback")
+                  .header("Origin", "https://login.live.com")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{}"))
+          .andExpect(status().isUnsupportedMediaType());
     }
   }
 

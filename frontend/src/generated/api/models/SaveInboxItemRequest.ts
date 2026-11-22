@@ -21,16 +21,22 @@ import { mapValues } from '../runtime';
 export interface SaveInboxItemRequest {
   /**
    *
-   * @type {SaveInboxItemRequestDirectionEnum}
+   * @type {number}
    * @memberof SaveInboxItemRequest
    */
-  direction: SaveInboxItemRequestDirectionEnum;
+  activityId: number;
   /**
    *
    * @type {number}
    * @memberof SaveInboxItemRequest
    */
   amount: number;
+  /**
+   *
+   * @type {number}
+   * @memberof SaveInboxItemRequest
+   */
+  counterpartyId?: number;
   /**
    *
    * @type {string}
@@ -45,22 +51,16 @@ export interface SaveInboxItemRequest {
   description: string;
   /**
    *
-   * @type {number}
+   * @type {SaveInboxItemRequestDirectionEnum}
    * @memberof SaveInboxItemRequest
    */
-  activityId: number;
+  direction: SaveInboxItemRequestDirectionEnum;
   /**
    *
    * @type {number}
    * @memberof SaveInboxItemRequest
    */
   neutralCategoryId: number;
-  /**
-   *
-   * @type {number}
-   * @memberof SaveInboxItemRequest
-   */
-  counterpartyId?: number;
   /**
    *
    * @type {string}
@@ -83,11 +83,11 @@ export type SaveInboxItemRequestDirectionEnum =
  * Check if a given object implements the SaveInboxItemRequest interface.
  */
 export function instanceOfSaveInboxItemRequest(value: object): value is SaveInboxItemRequest {
-  if (!('direction' in value) || value['direction'] === undefined) return false;
+  if (!('activityId' in value) || value['activityId'] === undefined) return false;
   if (!('amount' in value) || value['amount'] === undefined) return false;
   if (!('date' in value) || value['date'] === undefined) return false;
   if (!('description' in value) || value['description'] === undefined) return false;
-  if (!('activityId' in value) || value['activityId'] === undefined) return false;
+  if (!('direction' in value) || value['direction'] === undefined) return false;
   if (!('neutralCategoryId' in value) || value['neutralCategoryId'] === undefined) return false;
   return true;
 }
@@ -104,13 +104,13 @@ export function SaveInboxItemRequestFromJSONTyped(
     return json;
   }
   return {
-    direction: json['direction'],
+    activityId: json['activityId'],
     amount: json['amount'],
+    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
     date: json['date'],
     description: json['description'],
-    activityId: json['activityId'],
+    direction: json['direction'],
     neutralCategoryId: json['neutralCategoryId'],
-    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
     sourceLabel: json['sourceLabel'] == null ? undefined : json['sourceLabel'],
   };
 }
@@ -128,13 +128,13 @@ export function SaveInboxItemRequestToJSONTyped(
   }
 
   return {
-    direction: value['direction'],
+    activityId: value['activityId'],
     amount: value['amount'],
+    counterpartyId: value['counterpartyId'],
     date: value['date'],
     description: value['description'],
-    activityId: value['activityId'],
+    direction: value['direction'],
     neutralCategoryId: value['neutralCategoryId'],
-    counterpartyId: value['counterpartyId'],
     sourceLabel: value['sourceLabel'],
   };
 }

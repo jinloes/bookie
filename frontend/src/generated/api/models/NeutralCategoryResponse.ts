@@ -21,6 +21,18 @@ import { mapValues } from '../runtime';
 export interface NeutralCategoryResponse {
   /**
    *
+   * @type {boolean}
+   * @memberof NeutralCategoryResponse
+   */
+  active?: boolean;
+  /**
+   *
+   * @type {NeutralCategoryResponseDirectionEnum}
+   * @memberof NeutralCategoryResponse
+   */
+  direction?: NeutralCategoryResponseDirectionEnum;
+  /**
+   *
    * @type {number}
    * @memberof NeutralCategoryResponse
    */
@@ -37,18 +49,6 @@ export interface NeutralCategoryResponse {
    * @memberof NeutralCategoryResponse
    */
   label?: string;
-  /**
-   *
-   * @type {NeutralCategoryResponseDirectionEnum}
-   * @memberof NeutralCategoryResponse
-   */
-  direction?: NeutralCategoryResponseDirectionEnum;
-  /**
-   *
-   * @type {boolean}
-   * @memberof NeutralCategoryResponse
-   */
-  active?: boolean;
   /**
    *
    * @type {boolean}
@@ -86,11 +86,11 @@ export function NeutralCategoryResponseFromJSONTyped(
     return json;
   }
   return {
+    active: json['active'] == null ? undefined : json['active'],
+    direction: json['direction'] == null ? undefined : json['direction'],
     id: json['id'] == null ? undefined : json['id'],
     key: json['key'] == null ? undefined : json['key'],
     label: json['label'] == null ? undefined : json['label'],
-    direction: json['direction'] == null ? undefined : json['direction'],
-    active: json['active'] == null ? undefined : json['active'],
     system: json['system'] == null ? undefined : json['system'],
   };
 }
@@ -108,11 +108,11 @@ export function NeutralCategoryResponseToJSONTyped(
   }
 
   return {
+    active: value['active'],
+    direction: value['direction'],
     id: value['id'],
     key: value['key'],
     label: value['label'],
-    direction: value['direction'],
-    active: value['active'],
     system: value['system'],
   };
 }

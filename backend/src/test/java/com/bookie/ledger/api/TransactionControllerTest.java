@@ -175,6 +175,18 @@ class TransactionControllerTest {
   }
 
   @Test
+  void getYearsReturnsDistinctYearsWithOptionalDirection() throws Exception {
+    when(transactionService.findDistinctYears(TransactionDirection.EXPENSE))
+        .thenReturn(List.of(2026, 2024));
+
+    mockMvc
+        .perform(get("/api/v2/transactions/years").param("direction", "EXPENSE"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0]").value(2026))
+        .andExpect(jsonPath("$[1]").value(2024));
+  }
+
+  @Test
   void deleteRequiresVersionAndReturnsNoContent() throws Exception {
     mockMvc
         .perform(delete("/api/v2/transactions/31").param("version", "2"))

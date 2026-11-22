@@ -21,36 +21,6 @@ import { mapValues } from '../runtime';
 export interface OutlookEmail {
   /**
    *
-   * @type {string}
-   * @memberof OutlookEmail
-   */
-  id?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof OutlookEmail
-   */
-  subject?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof OutlookEmail
-   */
-  sender?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof OutlookEmail
-   */
-  receivedAt?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof OutlookEmail
-   */
-  preview?: string;
-  /**
-   *
    * @type {number}
    * @memberof OutlookEmail
    */
@@ -61,6 +31,12 @@ export interface OutlookEmail {
    * @memberof OutlookEmail
    */
   expenseId?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof OutlookEmail
+   */
+  id?: string;
   /**
    *
    * @type {number}
@@ -79,6 +55,30 @@ export interface OutlookEmail {
    * @memberof OutlookEmail
    */
   pendingCount?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof OutlookEmail
+   */
+  preview?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof OutlookEmail
+   */
+  receivedAt?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof OutlookEmail
+   */
+  sender?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof OutlookEmail
+   */
+  subject?: string;
 }
 
 /**
@@ -97,16 +97,16 @@ export function OutlookEmailFromJSONTyped(json: any, ignoreDiscriminator: boolea
     return json;
   }
   return {
-    id: json['id'] == null ? undefined : json['id'],
-    subject: json['subject'] == null ? undefined : json['subject'],
-    sender: json['sender'] == null ? undefined : json['sender'],
-    receivedAt: json['receivedAt'] == null ? undefined : json['receivedAt'],
-    preview: json['preview'] == null ? undefined : json['preview'],
     activityId: json['activityId'] == null ? undefined : json['activityId'],
     expenseId: json['expenseId'] == null ? undefined : json['expenseId'],
+    id: json['id'] == null ? undefined : json['id'],
     inboxItemId: json['inboxItemId'] == null ? undefined : json['inboxItemId'],
     inboxState: json['inboxState'] == null ? undefined : json['inboxState'],
     pendingCount: json['pendingCount'] == null ? undefined : json['pendingCount'],
+    preview: json['preview'] == null ? undefined : json['preview'],
+    receivedAt: json['receivedAt'] == null ? undefined : json['receivedAt'],
+    sender: json['sender'] == null ? undefined : json['sender'],
+    subject: json['subject'] == null ? undefined : json['subject'],
   };
 }
 
@@ -123,15 +123,15 @@ export function OutlookEmailToJSONTyped(
   }
 
   return {
-    id: value['id'],
-    subject: value['subject'],
-    sender: value['sender'],
-    receivedAt: value['receivedAt'],
-    preview: value['preview'],
     activityId: value['activityId'],
     expenseId: value['expenseId'],
+    id: value['id'],
     inboxItemId: value['inboxItemId'],
     inboxState: value['inboxState'],
     pendingCount: value['pendingCount'],
+    preview: value['preview'],
+    receivedAt: value['receivedAt'],
+    sender: value['sender'],
+    subject: value['subject'],
   };
 }

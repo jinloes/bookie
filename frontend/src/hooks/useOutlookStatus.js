@@ -42,10 +42,12 @@ export function useOutlookStatus({ refreshKey, startupGraceMs = DEFAULT_STARTUP_
       (withinStartupGrace && !query.isError));
 
   const status = connected ? 'connected' : checking ? 'checking' : 'disconnected';
+  const hasWholeDriveRead = connected && query.data?.hasWholeDriveRead === true;
 
   return {
     ...query,
     connected,
+    hasWholeDriveRead,
     isChecking: status === 'checking',
     isDisconnected: status === 'disconnected',
     status,

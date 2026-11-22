@@ -21,10 +21,10 @@ import { mapValues } from '../runtime';
 export interface FolderSetting {
   /**
    *
-   * @type {string}
+   * @type {number}
    * @memberof FolderSetting
    */
-  folderId?: string;
+  activityId?: number;
   /**
    *
    * @type {boolean}
@@ -33,10 +33,10 @@ export interface FolderSetting {
   expandSubfolders?: boolean;
   /**
    *
-   * @type {number}
+   * @type {string}
    * @memberof FolderSetting
    */
-  activityId?: number;
+  folderId?: string;
 }
 
 /**
@@ -55,9 +55,9 @@ export function FolderSettingFromJSONTyped(json: any, ignoreDiscriminator: boole
     return json;
   }
   return {
-    folderId: json['folderId'] == null ? undefined : json['folderId'],
-    expandSubfolders: json['expandSubfolders'] == null ? undefined : json['expandSubfolders'],
     activityId: json['activityId'] == null ? undefined : json['activityId'],
+    expandSubfolders: json['expandSubfolders'] == null ? undefined : json['expandSubfolders'],
+    folderId: json['folderId'] == null ? undefined : json['folderId'],
   };
 }
 
@@ -74,8 +74,8 @@ export function FolderSettingToJSONTyped(
   }
 
   return {
-    folderId: value['folderId'],
-    expandSubfolders: value['expandSubfolders'],
     activityId: value['activityId'],
+    expandSubfolders: value['expandSubfolders'],
+    folderId: value['folderId'],
   };
 }

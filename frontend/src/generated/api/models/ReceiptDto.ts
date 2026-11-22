@@ -21,40 +21,16 @@ import { mapValues } from '../runtime';
 export interface ReceiptDto {
   /**
    *
-   * @type {string}
-   * @memberof ReceiptDto
-   */
-  id?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof ReceiptDto
-   */
-  name?: string;
-  /**
-   *
-   * @type {number}
-   * @memberof ReceiptDto
-   */
-  year?: number;
-  /**
-   *
-   * @type {string}
-   * @memberof ReceiptDto
-   */
-  webUrl?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof ReceiptDto
-   */
-  uploadedAt?: string;
-  /**
-   *
    * @type {number}
    * @memberof ReceiptDto
    */
   expenseId?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof ReceiptDto
+   */
+  id?: string;
   /**
    *
    * @type {number}
@@ -63,10 +39,34 @@ export interface ReceiptDto {
   incomeId?: number;
   /**
    *
+   * @type {string}
+   * @memberof ReceiptDto
+   */
+  name?: string;
+  /**
+   *
    * @type {boolean}
    * @memberof ReceiptDto
    */
   pending?: boolean;
+  /**
+   *
+   * @type {string}
+   * @memberof ReceiptDto
+   */
+  uploadedAt?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof ReceiptDto
+   */
+  webUrl?: string;
+  /**
+   *
+   * @type {number}
+   * @memberof ReceiptDto
+   */
+  year?: number;
 }
 
 /**
@@ -85,14 +85,14 @@ export function ReceiptDtoFromJSONTyped(json: any, ignoreDiscriminator: boolean)
     return json;
   }
   return {
-    id: json['id'] == null ? undefined : json['id'],
-    name: json['name'] == null ? undefined : json['name'],
-    year: json['year'] == null ? undefined : json['year'],
-    webUrl: json['webUrl'] == null ? undefined : json['webUrl'],
-    uploadedAt: json['uploadedAt'] == null ? undefined : json['uploadedAt'],
     expenseId: json['expenseId'] == null ? undefined : json['expenseId'],
+    id: json['id'] == null ? undefined : json['id'],
     incomeId: json['incomeId'] == null ? undefined : json['incomeId'],
+    name: json['name'] == null ? undefined : json['name'],
     pending: json['pending'] == null ? undefined : json['pending'],
+    uploadedAt: json['uploadedAt'] == null ? undefined : json['uploadedAt'],
+    webUrl: json['webUrl'] == null ? undefined : json['webUrl'],
+    year: json['year'] == null ? undefined : json['year'],
   };
 }
 
@@ -109,13 +109,13 @@ export function ReceiptDtoToJSONTyped(
   }
 
   return {
-    id: value['id'],
-    name: value['name'],
-    year: value['year'],
-    webUrl: value['webUrl'],
-    uploadedAt: value['uploadedAt'],
     expenseId: value['expenseId'],
+    id: value['id'],
     incomeId: value['incomeId'],
+    name: value['name'],
     pending: value['pending'],
+    uploadedAt: value['uploadedAt'],
+    webUrl: value['webUrl'],
+    year: value['year'],
   };
 }

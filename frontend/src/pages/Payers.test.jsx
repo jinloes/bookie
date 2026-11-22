@@ -8,6 +8,9 @@ vi.mock('../api/index.js', () => ({
   getCounterparties: vi.fn(),
   getCounterpartyTypes: vi.fn(),
   getCounterpartyKeywords: vi.fn(),
+  deleteCounterpartyKeyword: vi.fn(),
+  deleteActivityKeyword: vi.fn(),
+  deletePropertyKeyword: vi.fn(),
   createCounterparty: vi.fn(),
   updateCounterparty: vi.fn(),
   deleteCounterparty: vi.fn(),
@@ -47,5 +50,22 @@ describe('Counterparties', () => {
 
     expect(await screen.findByText('No counterparties yet')).toBeInTheDocument();
     expect(screen.queryByText('Could not load counterparties')).not.toBeInTheDocument();
+  });
+
+  it('allows deleting a learned counterparty keyword rule', async () => {
+    mockGetCounterparties.mockResolvedValue([
+      { id: 2, name: "Joe's Plumbing", type: 'COMPANY', aliases: [], accounts: [] },
+    ]);
+    vi.mocked(api.getCounterpartyKeywords).mockResolvedValue([
+      { id: 44, keyword: 'joes-inv', payer: { id: 2, name: "Joe's Plumbing" }, occurrences: 3 },
+    ]);
+    vi.mocked(api.deleteCounterpartyKeyword).mockResolvedValue(undefined);
+
+    const { user } = renderWithProviders(<Payers />);
+
+    await user.click(await screen.findByText('Show 1'));
+    await user.click(await screen.findByRole('button', { name: 'Remove keyword joes-inv' }));
+
+    expect(api.deleteCounterpartyKeyword).toHaveBeenCalledWith(44);
   });
 });

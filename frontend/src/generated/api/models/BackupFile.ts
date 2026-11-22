@@ -21,10 +21,22 @@ import { mapValues } from '../runtime';
 export interface BackupFile {
   /**
    *
+   * @type {BackupFileCategoryEnum}
+   * @memberof BackupFile
+   */
+  category?: BackupFileCategoryEnum;
+  /**
+   *
    * @type {string}
    * @memberof BackupFile
    */
   id?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof BackupFile
+   */
+  lastModified?: string;
   /**
    *
    * @type {string}
@@ -37,18 +49,6 @@ export interface BackupFile {
    * @memberof BackupFile
    */
   size?: number;
-  /**
-   *
-   * @type {string}
-   * @memberof BackupFile
-   */
-  lastModified?: string;
-  /**
-   *
-   * @type {BackupFileCategoryEnum}
-   * @memberof BackupFile
-   */
-  category?: BackupFileCategoryEnum;
 }
 
 /**
@@ -79,11 +79,11 @@ export function BackupFileFromJSONTyped(json: any, ignoreDiscriminator: boolean)
     return json;
   }
   return {
+    category: json['category'] == null ? undefined : json['category'],
     id: json['id'] == null ? undefined : json['id'],
+    lastModified: json['lastModified'] == null ? undefined : json['lastModified'],
     name: json['name'] == null ? undefined : json['name'],
     size: json['size'] == null ? undefined : json['size'],
-    lastModified: json['lastModified'] == null ? undefined : json['lastModified'],
-    category: json['category'] == null ? undefined : json['category'],
   };
 }
 
@@ -100,10 +100,10 @@ export function BackupFileToJSONTyped(
   }
 
   return {
+    category: value['category'],
     id: value['id'],
+    lastModified: value['lastModified'],
     name: value['name'],
     size: value['size'],
-    lastModified: value['lastModified'],
-    category: value['category'],
   };
 }

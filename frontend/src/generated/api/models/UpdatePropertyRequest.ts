@@ -21,6 +21,18 @@ import { mapValues } from '../runtime';
 export interface UpdatePropertyRequest {
   /**
    *
+   * @type {Set<string>}
+   * @memberof UpdatePropertyRequest
+   */
+  accounts?: Set<string>;
+  /**
+   *
+   * @type {string}
+   * @memberof UpdatePropertyRequest
+   */
+  address?: string;
+  /**
+   *
    * @type {string}
    * @memberof UpdatePropertyRequest
    */
@@ -30,25 +42,13 @@ export interface UpdatePropertyRequest {
    * @type {string}
    * @memberof UpdatePropertyRequest
    */
-  address?: string;
+  notes?: string;
   /**
    *
    * @type {UpdatePropertyRequestTypeEnum}
    * @memberof UpdatePropertyRequest
    */
   type?: UpdatePropertyRequestTypeEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof UpdatePropertyRequest
-   */
-  notes?: string;
-  /**
-   *
-   * @type {Set<string>}
-   * @memberof UpdatePropertyRequest
-   */
-  accounts?: Set<string>;
 }
 
 /**
@@ -84,11 +84,11 @@ export function UpdatePropertyRequestFromJSONTyped(
     return json;
   }
   return {
-    name: json['name'] == null ? undefined : json['name'],
-    address: json['address'] == null ? undefined : json['address'],
-    type: json['type'] == null ? undefined : json['type'],
-    notes: json['notes'] == null ? undefined : json['notes'],
     accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
+    address: json['address'] == null ? undefined : json['address'],
+    name: json['name'] == null ? undefined : json['name'],
+    notes: json['notes'] == null ? undefined : json['notes'],
+    type: json['type'] == null ? undefined : json['type'],
   };
 }
 
@@ -105,10 +105,10 @@ export function UpdatePropertyRequestToJSONTyped(
   }
 
   return {
-    name: value['name'],
-    address: value['address'],
-    type: value['type'],
-    notes: value['notes'],
     accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
+    address: value['address'],
+    name: value['name'],
+    notes: value['notes'],
+    type: value['type'],
   };
 }

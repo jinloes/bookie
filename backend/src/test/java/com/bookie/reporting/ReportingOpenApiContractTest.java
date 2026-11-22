@@ -27,6 +27,11 @@ class ReportingOpenApiContractTest {
             jsonPath("$.paths['/api/reports/schedule-e'].get.operationId")
                 .value("getScheduleEReport"))
         .andExpect(
+            jsonPath("$.paths['/api/reports/tax-summary'].get.operationId")
+                .value("getTaxSummaryReport"))
+        .andExpect(
+            jsonPath("$.components.schemas.TaxSummaryReportResponse.properties.profile").exists())
+        .andExpect(
             jsonPath("$.components.schemas.CashflowSummaryResponse.properties.from").exists())
         .andExpect(
             jsonPath("$.components.schemas.CashflowSummaryResponse.properties.activities").exists())

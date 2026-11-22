@@ -21,6 +21,7 @@ const activity = {
   property: null,
 };
 const payer = { id: 30, name: 'Demo Counterparty' };
+/** @type {import('../generated/api/models/FinancialCategoryResponse').FinancialCategoryResponse} */
 const expenseCategory = {
   id: 20,
   key: 'EDUCATOR_PURCHASE',
@@ -28,6 +29,7 @@ const expenseCategory = {
   direction: 'EXPENSE',
   neutralCategoryId: 120,
 };
+/** @type {import('../generated/api/models/FinancialCategoryResponse').FinancialCategoryResponse} */
 const incomeCategory = {
   id: 21,
   key: 'TUTORING_INCOME',

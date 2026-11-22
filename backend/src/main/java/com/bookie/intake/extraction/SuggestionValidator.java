@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Component;
 
 /** Enforces grounding constraints so suggestions cannot return unverifiable canonical fields. */
@@ -52,7 +53,7 @@ public class SuggestionValidator {
       return null;
     }
     return CollectionUtils.emptyIfNull(knownProperties).stream()
-        .filter(property -> StringUtils.equalsIgnoreCase(property.getName(), normalized))
+        .filter(property -> Strings.CI.equals(property.getName(), normalized))
         .map(Property::getName)
         .findFirst()
         .orElseGet(() -> {

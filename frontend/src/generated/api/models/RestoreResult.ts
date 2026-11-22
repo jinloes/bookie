@@ -24,25 +24,7 @@ export interface RestoreResult {
    * @type {string}
    * @memberof RestoreResult
    */
-  restoreId?: string;
-  /**
-   *
-   * @type {RestoreResultStateEnum}
-   * @memberof RestoreResult
-   */
-  state?: RestoreResultStateEnum;
-  /**
-   *
-   * @type {boolean}
-   * @memberof RestoreResult
-   */
-  restored?: boolean;
-  /**
-   *
-   * @type {boolean}
-   * @memberof RestoreResult
-   */
-  validated?: boolean;
+  message?: string;
   /**
    *
    * @type {boolean}
@@ -54,7 +36,25 @@ export interface RestoreResult {
    * @type {string}
    * @memberof RestoreResult
    */
-  message?: string;
+  restoreId?: string;
+  /**
+   *
+   * @type {boolean}
+   * @memberof RestoreResult
+   */
+  restored?: boolean;
+  /**
+   *
+   * @type {RestoreResultStateEnum}
+   * @memberof RestoreResult
+   */
+  state?: RestoreResultStateEnum;
+  /**
+   *
+   * @type {boolean}
+   * @memberof RestoreResult
+   */
+  validated?: boolean;
 }
 
 /**
@@ -89,12 +89,12 @@ export function RestoreResultFromJSONTyped(json: any, ignoreDiscriminator: boole
     return json;
   }
   return {
-    restoreId: json['restoreId'] == null ? undefined : json['restoreId'],
-    state: json['state'] == null ? undefined : json['state'],
-    restored: json['restored'] == null ? undefined : json['restored'],
-    validated: json['validated'] == null ? undefined : json['validated'],
-    restartRequired: json['restartRequired'] == null ? undefined : json['restartRequired'],
     message: json['message'] == null ? undefined : json['message'],
+    restartRequired: json['restartRequired'] == null ? undefined : json['restartRequired'],
+    restoreId: json['restoreId'] == null ? undefined : json['restoreId'],
+    restored: json['restored'] == null ? undefined : json['restored'],
+    state: json['state'] == null ? undefined : json['state'],
+    validated: json['validated'] == null ? undefined : json['validated'],
   };
 }
 
@@ -111,11 +111,11 @@ export function RestoreResultToJSONTyped(
   }
 
   return {
-    restoreId: value['restoreId'],
-    state: value['state'],
-    restored: value['restored'],
-    validated: value['validated'],
-    restartRequired: value['restartRequired'],
     message: value['message'],
+    restartRequired: value['restartRequired'],
+    restoreId: value['restoreId'],
+    restored: value['restored'],
+    state: value['state'],
+    validated: value['validated'],
   };
 }

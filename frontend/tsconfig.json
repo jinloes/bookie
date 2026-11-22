@@ -5,7 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "types": ["vite/client"],
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom/vitest", "node"],
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
@@ -23,10 +23,13 @@
     "src/hooks/*.js",
     "src/components/**/*.jsx",
     "src/pages/**/*.jsx",
+    "src/test/**/*.js",
+    "src/test/**/*.jsx",
+    "src/**/*.test.js",
+    "src/**/*.test.jsx",
     "src/App.jsx",
     "src/constants.js",
     "src/designTokens.js",
     "src/queryKeys.js"
-  ],
-  "exclude": ["src/**/*.test.js", "src/**/*.test.jsx"]
+  ]
 }

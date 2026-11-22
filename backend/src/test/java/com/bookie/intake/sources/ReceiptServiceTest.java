@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -148,6 +149,74 @@ class ReceiptServiceTest {
     }
 
     @Test
+    void copiesExternalImportReceiptIntoAppFolderDisambiguatingCollidingNamesAndRepointingLedger() {
+      when(outlookSettingsRepository.findById(1L))
+          .thenReturn(
+              Optional.of(OutlookSettings.builder().receiptsFolderBase("bookie/taxes").build()));
+      OneDriveItem external =
+          OneDriveItem.builder()
+              .id("ext-1")
+              .name("scan.pdf")
+              .parentPath("/drive/root:/Scans/Receipts")
+              .build();
+      when(oneDrive.getItem("ext-1")).thenReturn(Optional.of(external));
+      when(oneDrive.isAppFolderItem(external)).thenReturn(false);
+      byte[] bytes = "external-pdf-bytes".getBytes(StandardCharsets.UTF_8);
+      String expectedSha = ReceiptService.sha256Hex(bytes);
+      when(oneDrive.download("ext-1")).thenReturn(new ByteArrayInputStream(bytes));
+      // Simulate a colliding scan.pdf with different content in the target year folder
+      OneDriveItem existingCollision =
+          OneDriveItem.builder().id("other-scan").name("scan.pdf").build();
+      when(oneDrive.listChildren("bookie/taxes/2026")).thenReturn(List.of(existingCollision));
+      when(oneDrive.download("other-scan"))
+          .thenReturn(new ByteArrayInputStream("different-pdf".getBytes(StandardCharsets.UTF_8)));
+      String disambiguatedName = "scan-" + expectedSha.substring(0, 8) + ".pdf";
+      OneDriveItem uploadedCopy =
+          OneDriveItem.builder().id("archived-1").name(disambiguatedName).build();
+      when(oneDrive.upload(eq("bookie/taxes/2026/" + disambiguatedName), any()))
+          .thenReturn(uploadedCopy);
+      when(receiptHashRepository.findBySha256(expectedSha)).thenReturn(Optional.empty());
+      when(ledgerImportReferenceQuery.findActiveLinks(List.of("ext-1")))
+          .thenReturn(
+              List.of(new LinkedTransaction("ext-1", 77L, 0L, TransactionDirection.EXPENSE)));
+
+      receiptService.moveTaxesFolderForJob("ext-1", 2026);
+
+      verify(oneDrive, never()).move(anyString(), anyString());
+      verify(ledgerTransactionService)
+          .repointReceiptAttachment(77L, "archived-1", disambiguatedName, expectedSha);
+    }
+
+    @Test
+    void archivesExternalReceiptEvenWhenExternalFolderSuffixMatchesBaseAndYear() {
+      when(outlookSettingsRepository.findById(1L))
+          .thenReturn(
+              Optional.of(OutlookSettings.builder().receiptsFolderBase("receipts").build()));
+      OneDriveItem external =
+          OneDriveItem.builder()
+              .id("ext-year-1")
+              .name("scan.pdf")
+              .parentPath("/drive/root:/Scans/my-receipts/2026")
+              .build();
+      when(oneDrive.getItem("ext-year-1")).thenReturn(Optional.of(external));
+      when(oneDrive.isAppFolderItem(external)).thenReturn(false);
+      byte[] bytes = "external-year-pdf".getBytes(StandardCharsets.UTF_8);
+      String expectedSha = ReceiptService.sha256Hex(bytes);
+      when(oneDrive.download("ext-year-1")).thenReturn(new ByteArrayInputStream(bytes));
+      when(oneDrive.listChildren("receipts/2026")).thenReturn(List.of());
+      OneDriveItem uploadedCopy =
+          OneDriveItem.builder().id("archived-year-1").name("scan.pdf").build();
+      when(oneDrive.upload(eq("receipts/2026/scan.pdf"), any())).thenReturn(uploadedCopy);
+      when(receiptHashRepository.findBySha256(expectedSha)).thenReturn(Optional.empty());
+      when(ledgerImportReferenceQuery.findActiveLinks(List.of("ext-year-1"))).thenReturn(List.of());
+
+      receiptService.moveTaxesFolderForJob("ext-year-1", 2026);
+
+      verify(oneDrive).upload(eq("receipts/2026/scan.pdf"), any());
+      verify(oneDrive, never()).move(anyString(), anyString());
+    }
+
+    @Test
     void logsAndSwallowsAFailedMove() {
       when(outlookSettingsRepository.findById(1L)).thenReturn(Optional.empty());
       when(oneDrive.getItem("receipt-1")).thenThrow(new IllegalStateException("offline"));
@@ -243,7 +312,7 @@ class ReceiptServiceTest {
     }
 
     @Test
-    void includesFilesFromConfiguredImportFolders() {
+    void includesFilesFromConfiguredImportFoldersWhenWholeDriveReadIsGranted() {
       when(outlookSettingsRepository.findById(1L))
           .thenReturn(
               Optional.of(
@@ -251,9 +320,11 @@ class ReceiptServiceTest {
                       .receiptsFolderBase("bookie/taxes")
                       .receiptsImportFolders(List.of("Scans/Receipts"))
                       .build()));
+      when(msalTokenService.hasWholeDriveRead()).thenReturn(true);
       when(oneDrive.listChildren("bookie/taxes/pending")).thenReturn(List.of());
       when(oneDrive.listChildren("bookie/taxes")).thenReturn(List.of());
-      when(oneDrive.listChildren("Scans/Receipts"))
+      when(oneDrive.listRootChildren("bookie/taxes")).thenReturn(List.of());
+      when(oneDrive.listRootChildren("Scans/Receipts"))
           .thenReturn(List.of(file("scanned-1", "scanned.pdf")));
       when(ledgerImportReferenceQuery.findActiveLinks(List.of("scanned-1"))).thenReturn(List.of());
 
@@ -266,6 +337,30 @@ class ReceiptServiceTest {
     }
 
     @Test
+    void skipsConfiguredImportFoldersWithoutFailingWhenWholeDriveReadIsNotGranted() {
+      when(outlookSettingsRepository.findById(1L))
+          .thenReturn(
+              Optional.of(
+                  OutlookSettings.builder()
+                      .receiptsFolderBase("bookie/taxes")
+                      .receiptsImportFolders(List.of("Scans/Receipts"))
+                      .build()));
+      when(msalTokenService.hasWholeDriveRead()).thenReturn(false);
+      when(oneDrive.listChildren("bookie/taxes/pending")).thenReturn(List.of());
+      when(oneDrive.listChildren("bookie/taxes")).thenReturn(List.of());
+      when(oneDrive.listRootChildren("bookie/taxes"))
+          .thenThrow(
+              IntegrationException.builder()
+                  .kind(IntegrationFailureKind.RECONNECT_REQUIRED)
+                  .statusCode(403)
+                  .message("Forbidden")
+                  .build());
+
+      assertThat(receiptService.listReceipts()).isEmpty();
+      verify(oneDrive, never()).listRootChildren("Scans/Receipts");
+    }
+
+    @Test
     void dedupesFileAppearingInBothPendingFolderAndImportFolder() {
       when(outlookSettingsRepository.findById(1L))
           .thenReturn(
@@ -274,9 +369,13 @@ class ReceiptServiceTest {
                       .receiptsFolderBase("bookie/taxes")
                       .receiptsImportFolders(List.of("bookie/taxes/pending"))
                       .build()));
+      when(msalTokenService.hasWholeDriveRead()).thenReturn(true);
       when(oneDrive.listChildren("bookie/taxes/pending"))
           .thenReturn(List.of(file("pending-1", "pending.pdf")));
       when(oneDrive.listChildren("bookie/taxes")).thenReturn(List.of());
+      when(oneDrive.listRootChildren("bookie/taxes")).thenReturn(List.of());
+      when(oneDrive.listRootChildren("bookie/taxes/pending"))
+          .thenReturn(List.of(file("pending-1", "pending.pdf")));
       when(ledgerImportReferenceQuery.findActiveLinks(List.of("pending-1"))).thenReturn(List.of());
 
       var receipts = receiptService.listReceipts();

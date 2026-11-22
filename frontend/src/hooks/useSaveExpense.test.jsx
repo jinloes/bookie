@@ -85,33 +85,49 @@ describe('useSaveExpense', () => {
       activityId: 10,
       neutralCategoryId: 20,
       counterpartyId: 2,
-      origin: undefined,
-      externalId: undefined,
-      attachmentExternalId: undefined,
-      attachmentFileName: undefined,
-      attachmentSha256: undefined,
     });
     expect(mockCreateTransaction.mock.calls[0][0].sourceLabel).toBeUndefined();
   });
 
-  it('updates the edited row with its version and keeps its import identity and attachment', async () => {
+  it('updates the edited row with its version while omitting provenance so backend preserves it', async () => {
     mockUpdateTransaction.mockResolvedValue({ id: 5 });
 
     await save({ editing: editedRow });
 
-    expect(mockUpdateTransaction).toHaveBeenCalledWith(
-      5,
-      expect.objectContaining({
-        version: 3,
-        direction: 'EXPENSE',
-        origin: 'OUTLOOK_EMAIL',
-        externalId: 'message-1',
-        attachmentExternalId: 'file-1',
-        attachmentFileName: 'invoice.pdf',
-        attachmentSha256: 'a'.repeat(64),
-      })
-    );
+    expect(mockUpdateTransaction).toHaveBeenCalledWith(5, {
+      version: 3,
+      amount: 100,
+      direction: 'EXPENSE',
+      description: 'Roof repair',
+      date: '2024-01-15',
+      activityId: 10,
+      neutralCategoryId: 20,
+      counterpartyId: 2,
+    });
     expect(mockCreateTransaction).not.toHaveBeenCalled();
+  });
+
+  it('attaches an uploaded receipt on edit without overwriting origin', async () => {
+    mockUpdateTransaction.mockResolvedValue({ id: 5 });
+
+    await save({
+      editing: editedRow,
+      uploadedReceipt: { itemId: 'onedrive-new', fileName: 'updated.pdf' },
+    });
+
+    expect(mockUpdateTransaction).toHaveBeenCalledWith(5, {
+      version: 3,
+      amount: 100,
+      direction: 'EXPENSE',
+      description: 'Roof repair',
+      date: '2024-01-15',
+      activityId: 10,
+      neutralCategoryId: 20,
+      counterpartyId: 2,
+      attachmentExternalId: 'onedrive-new',
+      attachmentFileName: 'updated.pdf',
+    });
+    expect(mockUpdateTransaction.mock.calls[0][1].origin).toBeUndefined();
   });
 
   it('invalidates transactions, the inbox and reports and shows a success notification', async () => {

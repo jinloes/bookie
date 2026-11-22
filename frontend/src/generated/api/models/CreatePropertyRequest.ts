@@ -21,6 +21,18 @@ import { mapValues } from '../runtime';
 export interface CreatePropertyRequest {
   /**
    *
+   * @type {Set<string>}
+   * @memberof CreatePropertyRequest
+   */
+  accounts?: Set<string>;
+  /**
+   *
+   * @type {string}
+   * @memberof CreatePropertyRequest
+   */
+  address?: string;
+  /**
+   *
    * @type {string}
    * @memberof CreatePropertyRequest
    */
@@ -30,25 +42,13 @@ export interface CreatePropertyRequest {
    * @type {string}
    * @memberof CreatePropertyRequest
    */
-  address?: string;
+  notes?: string;
   /**
    *
    * @type {CreatePropertyRequestTypeEnum}
    * @memberof CreatePropertyRequest
    */
   type?: CreatePropertyRequestTypeEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof CreatePropertyRequest
-   */
-  notes?: string;
-  /**
-   *
-   * @type {Set<string>}
-   * @memberof CreatePropertyRequest
-   */
-  accounts?: Set<string>;
 }
 
 /**
@@ -84,11 +84,11 @@ export function CreatePropertyRequestFromJSONTyped(
     return json;
   }
   return {
-    name: json['name'] == null ? undefined : json['name'],
-    address: json['address'] == null ? undefined : json['address'],
-    type: json['type'] == null ? undefined : json['type'],
-    notes: json['notes'] == null ? undefined : json['notes'],
     accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
+    address: json['address'] == null ? undefined : json['address'],
+    name: json['name'] == null ? undefined : json['name'],
+    notes: json['notes'] == null ? undefined : json['notes'],
+    type: json['type'] == null ? undefined : json['type'],
   };
 }
 
@@ -105,10 +105,10 @@ export function CreatePropertyRequestToJSONTyped(
   }
 
   return {
-    name: value['name'],
-    address: value['address'],
-    type: value['type'],
-    notes: value['notes'],
     accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
+    address: value['address'],
+    name: value['name'],
+    notes: value['notes'],
+    type: value['type'],
   };
 }

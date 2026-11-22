@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useForm } from '@mantine/form';
 import { useSaveIncome } from './useSaveIncome.js';
-import { useImportIncomeStatement } from './useImportIncomeStatement.js';
+import { STATEMENT_DIRECTION, useImportIncomeStatement } from './useImportIncomeStatement.js';
 import { filterLedgerRows, useLedgerPage } from './useLedgerPage.js';
 import { findMatchingProperty } from './transactionPageUtils.js';
 import { todayISO } from '../utils/formatters.js';
@@ -19,7 +19,9 @@ const getEmptyForm = () => ({
 
 export function useIncomesPage() {
   const { saveIncome } = useSaveIncome();
-  const importStatement = useImportIncomeStatement();
+  const importStatement = useImportIncomeStatement({
+    defaultDirection: STATEMENT_DIRECTION.INCOME,
+  });
   const form = useForm({ initialValues: getEmptyForm() });
 
   const ledger = useLedgerPage({

@@ -111,7 +111,10 @@ public class MigrationIntegrityVerifier {
                   "EXECUTION_ID",
                   "EXECUTION_ATTEMPT_BASE",
                   "EXECUTION_PREVIOUS_MAX_ATTEMPTS",
-                  "EXECUTION_STARTED")));
+                  "EXECUTION_STARTED")),
+          // V26 populates report_line labels on system Schedule C and W-2 category mappings.
+          MigrationVersion.fromVersion("26"),
+          Map.of("CATEGORY_REPORTING_MAPPINGS", Set.of("REPORT_LINE")));
 
   private static final Set<String> RETIRED_LEDGER_TABLES = Set.of("INCOMES", "EXPENSES");
   private static final String UNIFIED_LEDGER_TABLE = "FINANCIAL_TRANSACTIONS";

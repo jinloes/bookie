@@ -10,13 +10,19 @@ export const STATEMENT_SOURCE = {
   BANK: 'BANK',
 };
 
+export const STATEMENT_DIRECTION = {
+  BOTH: 'BOTH',
+  INCOME: 'INCOME',
+  EXPENSE: 'EXPENSE',
+};
+
 const SOURCE_LABELS = {
   [STATEMENT_SOURCE.VENMO]: 'Venmo CSV',
-  [STATEMENT_SOURCE.BANK]: 'bank statement',
+  [STATEMENT_SOURCE.BANK]: 'bank or credit-card statement',
 };
 
 const venmoSummary = (summary) => {
-  let message = `Imported ${summary.importedRows} rows (${summary.skippedDuplicateRows} duplicates, ${summary.skippedSenderRows} sender mismatch, ${summary.skippedOutgoingRows} outgoing, ${summary.skippedInvalidRows} invalid).`;
+  let message = `Imported ${summary.importedRows} rows (${summary.skippedDuplicateRows} duplicates, ${summary.skippedSenderRows} counterparty mismatch, ${summary.skippedOutgoingRows} outgoing skipped, ${summary.skippedIncomingRows ?? 0} incoming skipped, ${summary.skippedInvalidRows} invalid).`;
   if (summary.propertyName) {
     message += ` Property: ${summary.propertyName}`;
   }
@@ -24,13 +30,18 @@ const venmoSummary = (summary) => {
 };
 
 const bankSummary = (summary) =>
-  `Imported ${summary.importedRows} deposits (${summary.skippedDuplicateRows} duplicates, ${summary.skippedDebitRows} debits skipped, ${summary.skippedInvalidRows} invalid).`;
+  `Imported ${summary.importedRows} rows (${summary.skippedDuplicateRows} duplicates, ${summary.skippedDebitRows} debits skipped, ${summary.skippedCreditRows ?? 0} credits skipped, ${summary.skippedInvalidRows} invalid).`;
 
-/** Import drawer state and submit for Venmo CSV and bank statement (OFX/QFX) income imports. */
-export function useImportIncomeStatement() {
+/**
+ * Import drawer state and submit for Venmo CSV and bank/credit-card statement (OFX/QFX) imports.
+ *
+ * @param {{ defaultDirection?: string }} [options]
+ */
+export function useImportIncomeStatement({ defaultDirection = STATEMENT_DIRECTION.INCOME } = {}) {
   const queryClient = useQueryClient();
   const [opened, setOpened] = useState(false);
   const [source, setSourceState] = useState(STATEMENT_SOURCE.VENMO);
+  const [direction, setDirection] = useState(defaultDirection);
   const [payerId, setPayerId] = useState(null);
   const [activityId, setActivityId] = useState(null);
   const [file, setFile] = useState(null);
@@ -39,11 +50,15 @@ export function useImportIncomeStatement() {
   // Guards against a second click before the re-render that disables the button.
   const submittingRef = useRef(false);
 
-  const open = () => setOpened(true);
+  const open = () => {
+    setDirection(defaultDirection);
+    setOpened(true);
+  };
 
   const close = () => {
     setOpened(false);
     setSourceState(STATEMENT_SOURCE.VENMO);
+    setDirection(defaultDirection);
     setPayerId(null);
     setActivityId(null);
     setFile(null);
@@ -82,11 +97,11 @@ export function useImportIncomeStatement() {
       let title;
       let message;
       if (source === STATEMENT_SOURCE.BANK) {
-        const summary = await importBankToInbox(file, activityId);
+        const summary = await importBankToInbox(file, activityId, direction);
         title = 'Bank statement import completed';
         message = bankSummary(summary);
       } else {
-        const summary = await importVenmoToInbox(file, payerId, null, activityId);
+        const summary = await importVenmoToInbox(file, payerId, null, activityId, direction);
         title = 'Venmo import completed';
         message = venmoSummary(summary);
       }
@@ -111,6 +126,8 @@ export function useImportIncomeStatement() {
       opened,
       source,
       setSource,
+      direction,
+      setDirection,
       payerId,
       setPayerId,
       activityId,

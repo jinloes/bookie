@@ -23,13 +23,27 @@ public class ParseQueueSupport {
 
   private final InboxItemCreationService inboxItemCreationService;
 
+  public record ParseOutcome(EmailSuggestion suggestion, String receiptSha256) {}
+
   /** Runs {@code task}, then marks the inbox item ready or failed. */
   public void run(Long inboxItemId, ExpenseSource sourceType, Callable<EmailSuggestion> task) {
+    runWithMetadata(inboxItemId, sourceType, () -> new ParseOutcome(task.call(), null));
+  }
+
+  /** Runs {@code task} and records any verified receipt checksum alongside the proposal. */
+  public void runWithMetadata(
+      Long inboxItemId, ExpenseSource sourceType, Callable<ParseOutcome> task) {
     try {
-      EmailSuggestion suggestion = task.call();
+      ParseOutcome outcome = task.call();
+      EmailSuggestion suggestion = outcome.suggestion();
       List<String> aliases =
           List.copyOf(CollectionUtils.emptyIfNull(suggestion.unrecognizedAliases()));
-      inboxItemCreationService.markReady(inboxItemId, suggestion, aliases);
+      if (outcome.receiptSha256() != null) {
+        inboxItemCreationService.markReady(
+            inboxItemId, suggestion, aliases, outcome.receiptSha256());
+      } else {
+        inboxItemCreationService.markReady(inboxItemId, suggestion, aliases);
+      }
     } catch (Exception e) {
       log.error("Failed to parse {} for inbox item {}", sourceType, inboxItemId, e);
       inboxItemCreationService.markFailed(inboxItemId, e.getMessage());

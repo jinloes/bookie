@@ -5,6 +5,7 @@ import {
   getFinancialActivities,
   getFinancialCategories,
   getProperties,
+  getTransactionYears,
   getTransactions,
   toLedgerRow,
 } from '../api/index.js';
@@ -28,9 +29,33 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
   const navigationState = usePageNavigationState();
   const { confirmDelete } = useDeleteTransaction(deleteConfig);
 
+  const [editing, setEditing] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+
+  const [filterYear, setFilterYear] = useSessionState(`${storagePrefix}.filterYear`, null);
+  const [filterText, setFilterText] = useSessionState(`${storagePrefix}.filterText`, '');
+  const [filterPropertyId, setFilterPropertyId] = useSessionState(
+    `${storagePrefix}.filterPropertyId`,
+    null
+  );
+  const [filterActivityId, setFilterActivityId] = useSessionState(
+    `${storagePrefix}.filterActivityId`,
+    null
+  );
+  const [filterOwnerId, setFilterOwnerId] = useSessionState(`${storagePrefix}.filterOwnerId`, null);
+
   const { data: transactions = [], isLoading: transactionsLoading } = useQuery({
-    queryKey: queryKeys.transactionsByDirection(direction),
-    queryFn: () => getTransactions({ direction }),
+    queryKey: queryKeys.transactionsByDirection(direction, filterYear),
+    queryFn: () =>
+      getTransactions({
+        direction,
+        ...(filterYear ? { year: Number(filterYear) } : {}),
+      }),
+  });
+  const { data: availableYears = [] } = useQuery({
+    queryKey: queryKeys.transactionYears(direction),
+    queryFn: () => getTransactionYears(direction),
   });
   const { data: properties = [], isFetched: propertiesFetched } = useQuery({
     queryKey: queryKeys.properties,
@@ -62,23 +87,13 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
     [direction, payers, properties, transactions]
   );
 
-  const [editing, setEditing] = useState(null);
-  const [showForm, setShowForm] = useState(false);
-  const [saveError, setSaveError] = useState(null);
-
-  const [filterYear, setFilterYear] = useSessionState(`${storagePrefix}.filterYear`, null);
-  const [filterText, setFilterText] = useSessionState(`${storagePrefix}.filterText`, '');
-  const [filterPropertyId, setFilterPropertyId] = useSessionState(
-    `${storagePrefix}.filterPropertyId`,
-    null
-  );
-  const [filterActivityId, setFilterActivityId] = useSessionState(
-    `${storagePrefix}.filterActivityId`,
-    null
-  );
-  const [filterOwnerId, setFilterOwnerId] = useSessionState(`${storagePrefix}.filterOwnerId`, null);
-
-  const yearOptions = useMemo(() => buildYearOptions(rows), [rows]);
+  const yearOptions = useMemo(() => {
+    const fromServer = availableYears.map((y) => String(y)).filter(Boolean);
+    const fromRows = buildYearOptions(rows).map((opt) => opt.value);
+    const active = filterYear ? [String(filterYear)] : [];
+    const merged = [...new Set([...fromServer, ...fromRows, ...active])].sort().reverse();
+    return merged.map((year) => ({ value: year, label: year }));
+  }, [availableYears, filterYear, rows]);
   const compatibleCategoryOptions = useMemo(
     () => buildNeutralCategoryOptions(compatibleCategories),
     [compatibleCategories]
@@ -111,7 +126,7 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
 
   const handleDelete = (rowId) => confirmDelete(rowId, rows);
   const hasCommonFilters = Boolean(
-    filterText || filterYear || filterPropertyId || filterActivityId || filterOwnerId
+    filterText || filterPropertyId || filterActivityId || filterOwnerId
   );
   const clearCommonFilters = () => {
     setFilterText('');

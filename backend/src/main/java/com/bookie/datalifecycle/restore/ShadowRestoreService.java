@@ -175,6 +175,7 @@ public class ShadowRestoreService {
 
   private ValidatedShadow restoreShadowDatabase(
       RestorePaths.RestoreAttemptPaths attempt, String sourceChecksum) throws IOException {
+    LegacySqlSafetyValidator.validate(attempt.sourceScript());
     JdbcDataSource dataSource = new JdbcDataSource();
     dataSource.setURL(h2Url(attempt.shadowDatabaseBase()));
     dataSource.setUser("sa");

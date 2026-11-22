@@ -12,11 +12,13 @@ import { modals } from '@mantine/modals';
 const mockOpenConfirmModal = vi.mocked(modals.openConfirmModal);
 
 vi.mock('../api/index.js', async (importOriginal) => {
+  /** @type {typeof import('../api/index.js')} */
   const actual = await importOriginal();
   return {
     toLedgerRow: actual.toLedgerRow,
     preservedTransactionSource: actual.preservedTransactionSource,
     getTransactions: vi.fn(),
+    getTransactionYears: vi.fn(),
     createTransaction: vi.fn(),
     updateTransaction: vi.fn(),
     deleteTransaction: vi.fn(),
@@ -47,6 +49,7 @@ import { queryKeys } from '../queryKeys.js';
 import Expenses from './Expenses.jsx';
 
 const properties = [{ id: 1, name: 'Oak Street', address: '123 Oak Street' }];
+/** @type {import('../api/index.js').NormalizedCounterpartyResponse[]} */
 const payers = [{ id: 2, name: "Joe's Plumbing", type: 'COMPANY' }];
 const activities = [
   {
@@ -57,9 +60,11 @@ const activities = [
     property: { id: 1, name: 'Oak Street' },
   },
 ];
+/** @type {import('../generated/api/models/FinancialCategoryResponse').FinancialCategoryResponse[]} */
 const financialCategories = [
   { id: 20, key: 'REPAIRS', label: 'Repairs', direction: 'EXPENSE', neutralCategoryId: 120 },
 ];
+/** @type {import('../api/index.js').TransactionResponse[]} */
 const transactions = [
   {
     id: 11,
@@ -95,6 +100,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockGetPersisted.mockResolvedValue(undefined);
   mockGetTransactions.mockResolvedValue(transactions);
+  vi.mocked(api.getTransactionYears).mockResolvedValue([2026, 2025]);
   mockGetFinancialActivities.mockResolvedValue(activities);
   mockGetFinancialCategories.mockResolvedValue(financialCategories);
   mockGetProperties.mockResolvedValue(properties);
@@ -228,12 +234,37 @@ describe('Expenses', () => {
         counterpartyId: 2,
         activityId: 10,
         neutralCategoryId: 120,
-        origin: 'MANUAL',
       })
     );
+    expect(mockUpdateTransaction.mock.calls[0][1].origin).toBeUndefined();
     expect(notifications.show).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Expense updated', color: 'green' })
     );
+  });
+
+  it('passes selected year to getTransactions while keeping historical year options', async () => {
+    const { user } = renderExpenses();
+    await screen.findByText('Plumbing repair');
+
+    const yearInput = screen.getByPlaceholderText('All years');
+    await user.click(yearInput);
+    expect(screen.getByRole('option', { name: '2025', hidden: true })).toBeInTheDocument();
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+
+    await waitFor(() =>
+      expect(mockGetTransactions).toHaveBeenCalledWith({ direction: 'EXPENSE', year: 2025 })
+    );
+  });
+
+  it('keeps an active persisted filterYear visible in year options even when that year has zero rows', async () => {
+    sessionStorage.setItem('expenses.filterYear', JSON.stringify('2024'));
+    mockGetTransactions.mockResolvedValue([]);
+    vi.mocked(api.getTransactionYears).mockResolvedValue([]);
+
+    renderExpenses();
+
+    const yearSelect = await screen.findByPlaceholderText('All years');
+    expect(yearSelect).toHaveValue('2024');
   });
 
   it('shows the API error when creating an expense fails', async () => {

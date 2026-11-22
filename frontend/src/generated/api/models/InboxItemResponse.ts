@@ -36,52 +36,10 @@ import {
 export interface InboxItemResponse {
   /**
    *
-   * @type {number}
+   * @type {FinancialActivityResponse}
    * @memberof InboxItemResponse
    */
-  id?: number;
-  /**
-   *
-   * @type {InboxItemResponseOriginEnum}
-   * @memberof InboxItemResponse
-   */
-  origin?: InboxItemResponseOriginEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof InboxItemResponse
-   */
-  sourceId?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof InboxItemResponse
-   */
-  immutableSourceId?: string;
-  /**
-   *
-   * @type {InboxItemResponseStateEnum}
-   * @memberof InboxItemResponse
-   */
-  state?: InboxItemResponseStateEnum;
-  /**
-   *
-   * @type {InboxItemResponseExternalSyncStateEnum}
-   * @memberof InboxItemResponse
-   */
-  externalSyncState?: InboxItemResponseExternalSyncStateEnum;
-  /**
-   *
-   * @type {InboxItemResponseProposedDirectionEnum}
-   * @memberof InboxItemResponse
-   */
-  proposedDirection?: InboxItemResponseProposedDirectionEnum;
-  /**
-   *
-   * @type {string}
-   * @memberof InboxItemResponse
-   */
-  subject?: string;
+  activity?: FinancialActivityResponse;
   /**
    *
    * @type {number}
@@ -90,28 +48,22 @@ export interface InboxItemResponse {
   amount?: number;
   /**
    *
-   * @type {string}
+   * @type {FinancialCategoryResponse}
    * @memberof InboxItemResponse
    */
-  description?: string;
+  category?: FinancialCategoryResponse;
   /**
    *
-   * @type {string}
+   * @type {boolean}
    * @memberof InboxItemResponse
    */
-  date?: string;
+  classificationAmbiguous?: boolean;
   /**
    *
-   * @type {string}
+   * @type {number}
    * @memberof InboxItemResponse
    */
-  proposedCategory?: string;
-  /**
-   *
-   * @type {string}
-   * @memberof InboxItemResponse
-   */
-  propertyName?: string;
+  counterpartyId?: number;
   /**
    *
    * @type {string}
@@ -123,31 +75,73 @@ export interface InboxItemResponse {
    * @type {string}
    * @memberof InboxItemResponse
    */
-  sourceLabel?: string;
+  createdAt?: string;
   /**
    *
-   * @type {FinancialActivityResponse}
+   * @type {string}
    * @memberof InboxItemResponse
    */
-  activity?: FinancialActivityResponse;
+  date?: string;
   /**
    *
-   * @type {FinancialCategoryResponse}
+   * @type {string}
    * @memberof InboxItemResponse
    */
-  category?: FinancialCategoryResponse;
+  description?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof InboxItemResponse
+   */
+  errorMessage?: string;
+  /**
+   *
+   * @type {InboxItemResponseExternalSyncStateEnum}
+   * @memberof InboxItemResponse
+   */
+  externalSyncState?: InboxItemResponseExternalSyncStateEnum;
   /**
    *
    * @type {number}
    * @memberof InboxItemResponse
    */
-  counterpartyId?: number;
+  financialTransactionId?: number;
   /**
    *
-   * @type {boolean}
+   * @type {number}
    * @memberof InboxItemResponse
    */
-  classificationAmbiguous?: boolean;
+  id?: number;
+  /**
+   *
+   * @type {string}
+   * @memberof InboxItemResponse
+   */
+  immutableSourceId?: string;
+  /**
+   *
+   * @type {InboxItemResponseOriginEnum}
+   * @memberof InboxItemResponse
+   */
+  origin?: InboxItemResponseOriginEnum;
+  /**
+   *
+   * @type {string}
+   * @memberof InboxItemResponse
+   */
+  propertyName?: string;
+  /**
+   *
+   * @type {string}
+   * @memberof InboxItemResponse
+   */
+  proposedCategory?: string;
+  /**
+   *
+   * @type {InboxItemResponseProposedDirectionEnum}
+   * @memberof InboxItemResponse
+   */
+  proposedDirection?: InboxItemResponseProposedDirectionEnum;
   /**
    *
    * @type {string}
@@ -162,22 +156,28 @@ export interface InboxItemResponse {
   receiptFileName?: string;
   /**
    *
-   * @type {number}
+   * @type {string}
    * @memberof InboxItemResponse
    */
-  financialTransactionId?: number;
+  sourceId?: string;
   /**
    *
    * @type {string}
    * @memberof InboxItemResponse
    */
-  errorMessage?: string;
+  sourceLabel?: string;
+  /**
+   *
+   * @type {InboxItemResponseStateEnum}
+   * @memberof InboxItemResponse
+   */
+  state?: InboxItemResponseStateEnum;
   /**
    *
    * @type {string}
    * @memberof InboxItemResponse
    */
-  createdAt?: string;
+  subject?: string;
   /**
    *
    * @type {string}
@@ -191,35 +191,6 @@ export interface InboxItemResponse {
    */
   version?: number;
 }
-
-/**
- * @export
- */
-export const InboxItemResponseOriginEnum = {
-  Manual: 'MANUAL',
-  OutlookEmail: 'OUTLOOK_EMAIL',
-  Receipt: 'RECEIPT',
-  Venmo: 'VENMO',
-  Bank: 'BANK',
-} as const;
-export type InboxItemResponseOriginEnum =
-  (typeof InboxItemResponseOriginEnum)[keyof typeof InboxItemResponseOriginEnum];
-
-/**
- * @export
- */
-export const InboxItemResponseStateEnum = {
-  Received: 'RECEIVED',
-  Queued: 'QUEUED',
-  Processing: 'PROCESSING',
-  Ready: 'READY',
-  SavePending: 'SAVE_PENDING',
-  Saved: 'SAVED',
-  Failed: 'FAILED',
-  Dismissed: 'DISMISSED',
-} as const;
-export type InboxItemResponseStateEnum =
-  (typeof InboxItemResponseStateEnum)[keyof typeof InboxItemResponseStateEnum];
 
 /**
  * @export
@@ -238,12 +209,41 @@ export type InboxItemResponseExternalSyncStateEnum =
 /**
  * @export
  */
+export const InboxItemResponseOriginEnum = {
+  Manual: 'MANUAL',
+  OutlookEmail: 'OUTLOOK_EMAIL',
+  Receipt: 'RECEIPT',
+  Venmo: 'VENMO',
+  Bank: 'BANK',
+} as const;
+export type InboxItemResponseOriginEnum =
+  (typeof InboxItemResponseOriginEnum)[keyof typeof InboxItemResponseOriginEnum];
+
+/**
+ * @export
+ */
 export const InboxItemResponseProposedDirectionEnum = {
   Income: 'INCOME',
   Expense: 'EXPENSE',
 } as const;
 export type InboxItemResponseProposedDirectionEnum =
   (typeof InboxItemResponseProposedDirectionEnum)[keyof typeof InboxItemResponseProposedDirectionEnum];
+
+/**
+ * @export
+ */
+export const InboxItemResponseStateEnum = {
+  Received: 'RECEIVED',
+  Queued: 'QUEUED',
+  Processing: 'PROCESSING',
+  Ready: 'READY',
+  SavePending: 'SAVE_PENDING',
+  Saved: 'SAVED',
+  Failed: 'FAILED',
+  Dismissed: 'DISMISSED',
+} as const;
+export type InboxItemResponseStateEnum =
+  (typeof InboxItemResponseStateEnum)[keyof typeof InboxItemResponseStateEnum];
 
 /**
  * Check if a given object implements the InboxItemResponse interface.
@@ -264,34 +264,34 @@ export function InboxItemResponseFromJSONTyped(
     return json;
   }
   return {
-    id: json['id'] == null ? undefined : json['id'],
-    origin: json['origin'] == null ? undefined : json['origin'],
-    sourceId: json['sourceId'] == null ? undefined : json['sourceId'],
-    immutableSourceId: json['immutableSourceId'] == null ? undefined : json['immutableSourceId'],
-    state: json['state'] == null ? undefined : json['state'],
-    externalSyncState: json['externalSyncState'] == null ? undefined : json['externalSyncState'],
-    proposedDirection: json['proposedDirection'] == null ? undefined : json['proposedDirection'],
-    subject: json['subject'] == null ? undefined : json['subject'],
-    amount: json['amount'] == null ? undefined : json['amount'],
-    description: json['description'] == null ? undefined : json['description'],
-    date: json['date'] == null ? undefined : json['date'],
-    proposedCategory: json['proposedCategory'] == null ? undefined : json['proposedCategory'],
-    propertyName: json['propertyName'] == null ? undefined : json['propertyName'],
-    counterpartyName: json['counterpartyName'] == null ? undefined : json['counterpartyName'],
-    sourceLabel: json['sourceLabel'] == null ? undefined : json['sourceLabel'],
     activity:
       json['activity'] == null ? undefined : FinancialActivityResponseFromJSON(json['activity']),
+    amount: json['amount'] == null ? undefined : json['amount'],
     category:
       json['category'] == null ? undefined : FinancialCategoryResponseFromJSON(json['category']),
-    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
     classificationAmbiguous:
       json['classificationAmbiguous'] == null ? undefined : json['classificationAmbiguous'],
-    receiptExternalId: json['receiptExternalId'] == null ? undefined : json['receiptExternalId'],
-    receiptFileName: json['receiptFileName'] == null ? undefined : json['receiptFileName'],
+    counterpartyId: json['counterpartyId'] == null ? undefined : json['counterpartyId'],
+    counterpartyName: json['counterpartyName'] == null ? undefined : json['counterpartyName'],
+    createdAt: json['createdAt'] == null ? undefined : json['createdAt'],
+    date: json['date'] == null ? undefined : json['date'],
+    description: json['description'] == null ? undefined : json['description'],
+    errorMessage: json['errorMessage'] == null ? undefined : json['errorMessage'],
+    externalSyncState: json['externalSyncState'] == null ? undefined : json['externalSyncState'],
     financialTransactionId:
       json['financialTransactionId'] == null ? undefined : json['financialTransactionId'],
-    errorMessage: json['errorMessage'] == null ? undefined : json['errorMessage'],
-    createdAt: json['createdAt'] == null ? undefined : json['createdAt'],
+    id: json['id'] == null ? undefined : json['id'],
+    immutableSourceId: json['immutableSourceId'] == null ? undefined : json['immutableSourceId'],
+    origin: json['origin'] == null ? undefined : json['origin'],
+    propertyName: json['propertyName'] == null ? undefined : json['propertyName'],
+    proposedCategory: json['proposedCategory'] == null ? undefined : json['proposedCategory'],
+    proposedDirection: json['proposedDirection'] == null ? undefined : json['proposedDirection'],
+    receiptExternalId: json['receiptExternalId'] == null ? undefined : json['receiptExternalId'],
+    receiptFileName: json['receiptFileName'] == null ? undefined : json['receiptFileName'],
+    sourceId: json['sourceId'] == null ? undefined : json['sourceId'],
+    sourceLabel: json['sourceLabel'] == null ? undefined : json['sourceLabel'],
+    state: json['state'] == null ? undefined : json['state'],
+    subject: json['subject'] == null ? undefined : json['subject'],
     updatedAt: json['updatedAt'] == null ? undefined : json['updatedAt'],
     version: json['version'] == null ? undefined : json['version'],
   };
@@ -310,30 +310,30 @@ export function InboxItemResponseToJSONTyped(
   }
 
   return {
-    id: value['id'],
-    origin: value['origin'],
-    sourceId: value['sourceId'],
-    immutableSourceId: value['immutableSourceId'],
-    state: value['state'],
-    externalSyncState: value['externalSyncState'],
-    proposedDirection: value['proposedDirection'],
-    subject: value['subject'],
-    amount: value['amount'],
-    description: value['description'],
-    date: value['date'],
-    proposedCategory: value['proposedCategory'],
-    propertyName: value['propertyName'],
-    counterpartyName: value['counterpartyName'],
-    sourceLabel: value['sourceLabel'],
     activity: FinancialActivityResponseToJSON(value['activity']),
+    amount: value['amount'],
     category: FinancialCategoryResponseToJSON(value['category']),
-    counterpartyId: value['counterpartyId'],
     classificationAmbiguous: value['classificationAmbiguous'],
+    counterpartyId: value['counterpartyId'],
+    counterpartyName: value['counterpartyName'],
+    createdAt: value['createdAt'],
+    date: value['date'],
+    description: value['description'],
+    errorMessage: value['errorMessage'],
+    externalSyncState: value['externalSyncState'],
+    financialTransactionId: value['financialTransactionId'],
+    id: value['id'],
+    immutableSourceId: value['immutableSourceId'],
+    origin: value['origin'],
+    propertyName: value['propertyName'],
+    proposedCategory: value['proposedCategory'],
+    proposedDirection: value['proposedDirection'],
     receiptExternalId: value['receiptExternalId'],
     receiptFileName: value['receiptFileName'],
-    financialTransactionId: value['financialTransactionId'],
-    errorMessage: value['errorMessage'],
-    createdAt: value['createdAt'],
+    sourceId: value['sourceId'],
+    sourceLabel: value['sourceLabel'],
+    state: value['state'],
+    subject: value['subject'],
     updatedAt: value['updatedAt'],
     version: value['version'],
   };

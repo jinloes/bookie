@@ -13,6 +13,7 @@ const mockRestoreBackup = vi.mocked(api.restoreBackup);
 
 import { useRestoreBackup, waitForRestoreCompletion } from './useRestoreBackup.js';
 
+/** @type {import('../generated/api/models/RestoreResult').RestoreResult} */
 const staged = {
   restoreId: 'restore-123',
   state: 'VALIDATED',
@@ -21,6 +22,7 @@ const staged = {
   restartRequired: true,
 };
 
+/** @type {import('../generated/api/models/RestoreResult').RestoreResult} */
 const completed = {
   ...staged,
   state: 'POST_START_VALIDATED',
@@ -54,7 +56,7 @@ describe('useRestoreBackup', () => {
       outcome = await result.current.runRestore('file-1');
     });
 
-    expect(mockRestoreBackup).toHaveBeenCalledWith('file-1');
+    expect(mockRestoreBackup).toHaveBeenCalledWith('file-1', {});
     expect(mockInvoke).toHaveBeenCalledWith('restart_backend_after_restore', {
       restoreId: 'restore-123',
     });
@@ -64,7 +66,24 @@ describe('useRestoreBackup', () => {
     expect(result.current.isRestoring).toBe(false);
   });
 
+  it('forwards allowUnsignedLegacySql when restoring a confirmed legacy backup', async () => {
+    mockIsTauri.mockReturnValue(false);
+    mockRestoreBackup.mockResolvedValue(staged);
+    const { result } = renderRestoreHook();
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.runRestore('file-legacy', { allowUnsignedLegacySql: true });
+    });
+
+    expect(mockRestoreBackup).toHaveBeenCalledWith('file-legacy', {
+      allowUnsignedLegacySql: true,
+    });
+    expect(outcome).toEqual({ outcome: 'manual-restart', status: staged });
+  });
+
   it('completes a portable restore without a restart and refreshes all data', async () => {
+    /** @type {import('../generated/api/models/RestoreResult').RestoreResult} */
     const portable = {
       restoreId: null,
       state: 'POST_START_VALIDATED',

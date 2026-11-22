@@ -669,7 +669,14 @@ class BackupServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/drive/root:/Documents", "/drive/root:/bookie/backups/archive"})
+    @ValueSource(
+        strings = {
+          "/drive/root:/Documents",
+          "/drive/root:/bookie/backups/archive",
+          "/drive/root:/Scans/backups",
+          "/drive/root:/Photos/items/bookie/backups",
+          "/drive/root:/Apps/Bookie/receipts/backups"
+        })
     void rejectsItemsOutsideTheBackupFolders(String parentPath) {
       oneDrive.items.put(
           "file-1",
@@ -681,6 +688,48 @@ class BackupServiceTest {
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("not a backup");
       verifyNoInteractions(shadowRestoreService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+          "/drive/root:/Bookie/Backups",
+          "/drives/drive-1/items/bookie/backups",
+          "/drive/root:/Apps/Bookie/backups",
+          "/drive/root:/Apps/Bookie/backups/pre-migration"
+        })
+    void acceptsCaseVariantLegacyAndAppFolderBackupPaths(String parentPath) throws Exception {
+      oneDrive.items.put(
+          "file-ok",
+          new StoredFile(
+              OneDriveItem.builder().id("file-ok").name("x.sql").parentPath(parentPath).build(),
+              "SELECT 1;".getBytes()));
+      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
+      when(shadowRestoreService.stage(anyString(), anyString(), anyLong(), any()))
+          .thenReturn(journal(RestoreState.VALIDATED));
+
+      RestoreResult result = service("h2").restore("file-ok", true);
+
+      assertThat(result.state()).isEqualTo(RestoreState.VALIDATED);
+    }
+
+    @Test
+    void acceptsAppFolderBackups() throws Exception {
+      oneDrive.items.put(
+          "app-1",
+          new StoredFile(
+              OneDriveItem.builder()
+                  .id("app-1")
+                  .name("bookie-a.sql")
+                  .size(6)
+                  .parentPath("/drive/root:/Apps/Bookie/backups")
+                  .build(),
+              "script".getBytes(StandardCharsets.UTF_8)));
+      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
+      when(shadowRestoreService.stage(eq("app-1"), eq("bookie-a.sql"), eq(6L), any()))
+          .thenReturn(journal(RestoreState.VALIDATED));
+
+      assertThat(service("h2").restore("app-1", true).state()).isEqualTo(RestoreState.VALIDATED);
     }
 
     @Test
@@ -699,7 +748,7 @@ class BackupServiceTest {
       when(shadowRestoreService.stage(eq("file-1"), eq("bookie-a.sql"), eq(6L), any()))
           .thenReturn(journal(RestoreState.VALIDATED));
 
-      assertThat(service("h2").restore("file-1").state()).isEqualTo(RestoreState.VALIDATED);
+      assertThat(service("h2").restore("file-1", true).state()).isEqualTo(RestoreState.VALIDATED);
     }
 
     @Test
@@ -716,7 +765,7 @@ class BackupServiceTest {
       String id = put("bookie/backups", "bookie-a.sql", 2048);
       when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
 
-      assertThatThrownBy(() -> service("h2").restore(id))
+      assertThatThrownBy(() -> service("h2").restore(id, true))
           .isInstanceOf(IOException.class)
           .hasMessageContaining("safety cap");
     }
@@ -737,19 +786,32 @@ class BackupServiceTest {
       String id = put("bookie/backups", "bookie-a.sql", 10);
       when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
 
-      assertThatThrownBy(() -> service("sqlserver").restore(id))
+      assertThatThrownBy(() -> service("sqlserver").restore(id, true))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("only be restored into the local H2 database");
     }
 
     @Test
-    void stagesLegacyScriptsInAShadowH2Database() throws Exception {
+    void rejectsUnsignedLegacyScriptsWithoutExplicitConfirmationBeforeDownloading()
+        throws Exception {
+      String id = oneDrive.put("bookie/backups", "bookie-a.sql", null, 6, "script");
+      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
+
+      Throwable thrown = catchThrowable(() -> service("h2").restore(id, false));
+
+      assertThat(conflict(thrown).getReason()).contains("unencrypted and unsigned");
+      assertThat(oneDrive.openStreams).isEmpty();
+      verify(shadowRestoreService, never()).stage(anyString(), anyString(), anyLong(), any());
+    }
+
+    @Test
+    void stagesLegacyScriptsInAShadowH2DatabaseWhenConfirmed() throws Exception {
       String id = oneDrive.put("bookie/backups", "bookie-a.sql", null, 6, "script");
       when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
       when(shadowRestoreService.stage(eq(id), eq("bookie-a.sql"), eq(6L), any()))
           .thenReturn(journal(RestoreState.VALIDATED));
 
-      RestoreResult result = service("h2").restore(id);
+      RestoreResult result = service("h2").restore(id, true);
 
       assertThat(result.state()).isEqualTo(RestoreState.VALIDATED);
       assertThat(result.restartRequired()).isTrue();
@@ -762,7 +824,7 @@ class BackupServiceTest {
       when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
       oneDrive.nullDownloads = true;
 
-      assertThatThrownBy(() -> service("h2").restore(id))
+      assertThatThrownBy(() -> service("h2").restore(id, true))
           .isInstanceOf(IOException.class)
           .hasMessageContaining("Could not download");
       verify(shadowRestoreService, never()).stage(anyString(), anyString(), anyLong(), any());
@@ -776,7 +838,7 @@ class BackupServiceTest {
           .when(shadowRestoreService)
           .stage(anyString(), anyString(), anyLong(), any());
 
-      assertThatThrownBy(() -> service("h2").restore(id)).hasMessage("pending restore");
+      assertThatThrownBy(() -> service("h2").restore(id, true)).hasMessage("pending restore");
       assertThat(oneDrive.openStreams).allMatch(stream -> stream.closed);
     }
 
@@ -1060,6 +1122,13 @@ class BackupServiceTest {
           .map(StoredFile::item)
           .filter(item -> item.parentPath().equals("/drive/root:/" + folderPath))
           .toList();
+    }
+
+    @Override
+    public boolean isAppFolderItem(OneDriveItem item) {
+      return item != null
+          && item.parentPath() != null
+          && item.parentPath().startsWith("/drive/root:/Apps/Bookie");
     }
 
     @Override

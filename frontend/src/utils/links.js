@@ -1,4 +1,4 @@
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 /**
  * Opens an external URL (e.g. a OneDrive receipt link) in the user's default system browser.
@@ -27,18 +27,42 @@ export async function openExternalUrl(url) {
  * callback renders a standalone status page instead of redirecting to Vite (:5173). In plain
  * browser mode, navigates directly to `/api/outlook/connect`.
  *
- * @param {(path: string) => Promise<string>} resolveApiUrl
- * @param {{ replace?: boolean }} [options]
+ * @param {(path: string) => Promise<string> | string} resolveApiUrl
+ * @param {{ replace?: boolean, includeWholeDriveRead?: boolean }} [options]
  */
-export async function openOutlookConnect(resolveApiUrl, { replace = false } = {}) {
+export async function openOutlookConnect(
+  resolveApiUrl,
+  { replace = false, includeWholeDriveRead = false } = {}
+) {
+  const params = new window.URLSearchParams();
   if (isTauri()) {
-    const url = await resolveApiUrl('/api/outlook/connect?client=desktop');
+    params.set('client', 'desktop');
+  }
+  if (includeWholeDriveRead) {
+    params.set('includeWholeDriveRead', 'true');
+  }
+  const query = params.toString();
+  const relativePath = query ? `/api/outlook/connect?${query}` : '/api/outlook/connect';
+  if (isTauri()) {
+    let url = await resolveApiUrl(relativePath);
+    if (url.startsWith('/')) {
+      let origin = 'http://localhost:48763';
+      try {
+        const backendUrl = await invoke('get_backend_url');
+        if (typeof backendUrl === 'string' && backendUrl.trim()) {
+          origin = backendUrl.replace(/\/+$/, '');
+        }
+      } catch {
+        // Fall back to default local backend port when get_backend_url is unavailable.
+      }
+      url = `${origin}${url}`;
+    }
     await openExternalUrl(url);
     return;
   }
   if (replace) {
-    window.location.replace('/api/outlook/connect');
+    window.location.replace(relativePath);
   } else {
-    window.location.assign('/api/outlook/connect');
+    window.location.assign(relativePath);
   }
 }

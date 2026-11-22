@@ -23,7 +23,7 @@ flowchart TB
     WebView --> Query
   end
 
-  subgraph Backend["Spring Boot 4.1 modular monolith · Java 21 · :48763"]
+  subgraph Backend["Spring Boot 4.2 modular monolith · Java 21 · :48763"]
     API["REST controllers<br/>/api catalog, reports, intake sources<br/>/api/v2 transactions + inbox"]
     Catalog["Catalog<br/>household, activity, property, counterparty,<br/>neutral category, report policy"]
     Ledger["Ledger<br/>financial transactions"]
@@ -52,7 +52,7 @@ flowchart TB
   end
 
   subgraph External["External services"]
-    Graph["Microsoft Graph<br/>Outlook + OneDrive"]
+    Graph["Microsoft Graph<br/>Outlook + OneDrive AppFolder<br/>(+ optional Files.Read)"]
     AI["LLM provider<br/>GitHub Copilot SDK"]
   end
 

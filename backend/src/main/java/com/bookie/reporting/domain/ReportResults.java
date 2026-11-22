@@ -57,4 +57,33 @@ public final class ReportResults {
       activities = List.copyOf(activities);
     }
   }
+
+  @Builder
+  public record TaxSummaryActivity(
+      FinancialActivity activity,
+      BigDecimal totalIncome,
+      BigDecimal totalExpenses,
+      BigDecimal netIncome,
+      List<CategoryTotal> incomeCategories,
+      List<CategoryTotal> expenseCategories) {
+
+    public TaxSummaryActivity {
+      incomeCategories = List.copyOf(incomeCategories);
+      expenseCategories = List.copyOf(expenseCategories);
+    }
+  }
+
+  @Builder
+  public record TaxSummary(
+      com.bookie.catalog.reportpolicy.domain.ReportingProfileKey profile,
+      int year,
+      BigDecimal totalIncome,
+      BigDecimal totalExpenses,
+      BigDecimal netIncome,
+      List<TaxSummaryActivity> activities) {
+
+    public TaxSummary {
+      activities = List.copyOf(activities);
+    }
+  }
 }

@@ -28,6 +28,11 @@ import {
   ScheduleEReportResponseFromJSON,
   ScheduleEReportResponseToJSON,
 } from '../models/ScheduleEReportResponse';
+import {
+  type TaxSummaryReportResponse,
+  TaxSummaryReportResponseFromJSON,
+  TaxSummaryReportResponseToJSON,
+} from '../models/TaxSummaryReportResponse';
 
 export interface GetCashflowReportRequest {
   from: string;
@@ -37,6 +42,13 @@ export interface GetCashflowReportRequest {
 }
 
 export interface GetScheduleEReportRequest {
+  year: number;
+  ownerId?: number;
+  activityId?: number;
+}
+
+export interface GetTaxSummaryReportRequest {
+  profile: GetTaxSummaryReportProfileEnum;
   year: number;
   ownerId?: number;
   activityId?: number;
@@ -182,4 +194,90 @@ export class ReportControllerApi extends runtime.BaseAPI {
     const response = await this.getScheduleEReportRaw(requestParameters, initOverrides);
     return await response.value();
   }
+
+  /**
+   * Creates request options for getTaxSummaryReport without sending the request
+   */
+  async getTaxSummaryReportRequestOpts(
+    requestParameters: GetTaxSummaryReportRequest
+  ): Promise<runtime.RequestOpts> {
+    if (requestParameters['profile'] == null) {
+      throw new runtime.RequiredError(
+        'profile',
+        'Required parameter "profile" was null or undefined when calling getTaxSummaryReport().'
+      );
+    }
+
+    if (requestParameters['year'] == null) {
+      throw new runtime.RequiredError(
+        'year',
+        'Required parameter "year" was null or undefined when calling getTaxSummaryReport().'
+      );
+    }
+
+    const queryParameters: any = {};
+
+    if (requestParameters['profile'] != null) {
+      queryParameters['profile'] = requestParameters['profile'];
+    }
+
+    if (requestParameters['year'] != null) {
+      queryParameters['year'] = requestParameters['year'];
+    }
+
+    if (requestParameters['ownerId'] != null) {
+      queryParameters['ownerId'] = requestParameters['ownerId'];
+    }
+
+    if (requestParameters['activityId'] != null) {
+      queryParameters['activityId'] = requestParameters['activityId'];
+    }
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/reports/tax-summary`;
+
+    return {
+      path: urlPath,
+      method: 'GET',
+      headers: headerParameters,
+      query: queryParameters,
+    };
+  }
+
+  /**
+   */
+  async getTaxSummaryReportRaw(
+    requestParameters: GetTaxSummaryReportRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<TaxSummaryReportResponse>> {
+    const requestOptions = await this.getTaxSummaryReportRequestOpts(requestParameters);
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      TaxSummaryReportResponseFromJSON(jsonValue)
+    );
+  }
+
+  /**
+   */
+  async getTaxSummaryReport(
+    requestParameters: GetTaxSummaryReportRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<TaxSummaryReportResponse> {
+    const response = await this.getTaxSummaryReportRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
 }
+
+/**
+ * @export
+ */
+export const GetTaxSummaryReportProfileEnum = {
+  ScheduleE: 'SCHEDULE_E',
+  ScheduleC: 'SCHEDULE_C',
+  W2: 'W2',
+  None: 'NONE',
+} as const;
+export type GetTaxSummaryReportProfileEnum =
+  (typeof GetTaxSummaryReportProfileEnum)[keyof typeof GetTaxSummaryReportProfileEnum];

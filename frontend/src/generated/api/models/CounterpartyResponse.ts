@@ -21,6 +21,18 @@ import { mapValues } from '../runtime';
 export interface CounterpartyResponse {
   /**
    *
+   * @type {Set<string>}
+   * @memberof CounterpartyResponse
+   */
+  accounts?: Set<string>;
+  /**
+   *
+   * @type {Array<string>}
+   * @memberof CounterpartyResponse
+   */
+  aliases?: Array<string>;
+  /**
+   *
    * @type {number}
    * @memberof CounterpartyResponse
    */
@@ -37,18 +49,6 @@ export interface CounterpartyResponse {
    * @memberof CounterpartyResponse
    */
   type?: CounterpartyResponseTypeEnum;
-  /**
-   *
-   * @type {Array<string>}
-   * @memberof CounterpartyResponse
-   */
-  aliases?: Array<string>;
-  /**
-   *
-   * @type {Set<string>}
-   * @memberof CounterpartyResponse
-   */
-  accounts?: Set<string>;
 }
 
 /**
@@ -80,11 +80,11 @@ export function CounterpartyResponseFromJSONTyped(
     return json;
   }
   return {
+    accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
+    aliases: json['aliases'] == null ? undefined : json['aliases'],
     id: json['id'] == null ? undefined : json['id'],
     name: json['name'] == null ? undefined : json['name'],
     type: json['type'] == null ? undefined : json['type'],
-    aliases: json['aliases'] == null ? undefined : json['aliases'],
-    accounts: json['accounts'] == null ? undefined : new Set(json['accounts']),
   };
 }
 
@@ -101,10 +101,10 @@ export function CounterpartyResponseToJSONTyped(
   }
 
   return {
+    accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
+    aliases: value['aliases'],
     id: value['id'],
     name: value['name'],
     type: value['type'],
-    aliases: value['aliases'],
-    accounts: value['accounts'] == null ? undefined : Array.from(value['accounts'] as Set<any>),
   };
 }

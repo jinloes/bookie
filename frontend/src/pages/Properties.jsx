@@ -22,6 +22,7 @@ import { notifications } from '@mantine/notifications';
 import { IconPencil, IconTrash, IconX, IconSearch, IconInfoCircle } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSessionState } from '../hooks/useSessionState.js';
+import { useDeleteKeywordRule } from '../hooks/useDeleteKeywordRule.js';
 import {
   getProperties,
   createProperty,
@@ -40,6 +41,7 @@ const EMPTY_FORM = { name: '', address: '', type: 'SINGLE_FAMILY', notes: '', ac
 
 export default function Properties() {
   const queryClient = useQueryClient();
+  const { deleteKeywordRule } = useDeleteKeywordRule('property');
   const {
     data: properties = [],
     isLoading,
@@ -373,11 +375,13 @@ export default function Properties() {
                       items={keywordsByProperty[p.id]}
                       color="gray"
                       variant="dot"
-                      getKey={(k) => k.keyword}
+                      getKey={(k) => k.id ?? k.keyword}
                       getLabel={(k) => k.keyword}
                       getTitle={(k) =>
                         `${k.occurrences} occurrence${k.occurrences !== 1 ? 's' : ''}`
                       }
+                      onRemove={(k) => deleteKeywordRule(k)}
+                      getRemoveLabel={(k) => `Remove keyword ${k.keyword}`}
                     />
                   </Table.Td>
                   <Table.Td>

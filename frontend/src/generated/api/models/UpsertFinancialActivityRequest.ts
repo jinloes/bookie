@@ -21,10 +21,10 @@ import { mapValues } from '../runtime';
 export interface UpsertFinancialActivityRequest {
   /**
    *
-   * @type {string}
+   * @type {boolean}
    * @memberof UpsertFinancialActivityRequest
    */
-  name: string;
+  active?: boolean;
   /**
    *
    * @type {UpsertFinancialActivityRequestActivityTypeEnum}
@@ -33,10 +33,10 @@ export interface UpsertFinancialActivityRequest {
   activityType: UpsertFinancialActivityRequestActivityTypeEnum;
   /**
    *
-   * @type {UpsertFinancialActivityRequestTaxTreatmentEnum}
+   * @type {string}
    * @memberof UpsertFinancialActivityRequest
    */
-  taxTreatment: UpsertFinancialActivityRequestTaxTreatmentEnum;
+  name: string;
   /**
    *
    * @type {number}
@@ -51,10 +51,10 @@ export interface UpsertFinancialActivityRequest {
   propertyId?: number;
   /**
    *
-   * @type {boolean}
+   * @type {UpsertFinancialActivityRequestTaxTreatmentEnum}
    * @memberof UpsertFinancialActivityRequest
    */
-  active?: boolean;
+  taxTreatment: UpsertFinancialActivityRequestTaxTreatmentEnum;
 }
 
 /**
@@ -87,10 +87,10 @@ export type UpsertFinancialActivityRequestTaxTreatmentEnum =
 export function instanceOfUpsertFinancialActivityRequest(
   value: object
 ): value is UpsertFinancialActivityRequest {
-  if (!('name' in value) || value['name'] === undefined) return false;
   if (!('activityType' in value) || value['activityType'] === undefined) return false;
-  if (!('taxTreatment' in value) || value['taxTreatment'] === undefined) return false;
+  if (!('name' in value) || value['name'] === undefined) return false;
   if (!('ownerId' in value) || value['ownerId'] === undefined) return false;
+  if (!('taxTreatment' in value) || value['taxTreatment'] === undefined) return false;
   return true;
 }
 
@@ -106,12 +106,12 @@ export function UpsertFinancialActivityRequestFromJSONTyped(
     return json;
   }
   return {
-    name: json['name'],
+    active: json['active'] == null ? undefined : json['active'],
     activityType: json['activityType'],
-    taxTreatment: json['taxTreatment'],
+    name: json['name'],
     ownerId: json['ownerId'],
     propertyId: json['propertyId'] == null ? undefined : json['propertyId'],
-    active: json['active'] == null ? undefined : json['active'],
+    taxTreatment: json['taxTreatment'],
   };
 }
 
@@ -128,11 +128,11 @@ export function UpsertFinancialActivityRequestToJSONTyped(
   }
 
   return {
-    name: value['name'],
+    active: value['active'],
     activityType: value['activityType'],
-    taxTreatment: value['taxTreatment'],
+    name: value['name'],
     ownerId: value['ownerId'],
     propertyId: value['propertyId'],
-    active: value['active'],
+    taxTreatment: value['taxTreatment'],
   };
 }

@@ -13,6 +13,14 @@ public interface InboxCommands {
 
   void dismiss(Long inboxItemId);
 
+  default BatchInboxResult batchSave(java.util.List<BatchInboxResult.SaveEntry> entries) {
+    throw new UnsupportedOperationException();
+  }
+
+  default BatchInboxResult batchDismiss(java.util.List<Long> ids) {
+    throw new UnsupportedOperationException();
+  }
+
   InboxItem reparse(Long inboxItemId);
 
   VenmoImportResult importVenmo(VenmoImportCommand command);

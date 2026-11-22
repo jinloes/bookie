@@ -2,6 +2,7 @@ package com.bookie.intake.sources;
 
 import com.bookie.intake.sources.OutlookService.FolderInfo;
 import com.bookie.integrations.outlook.OutlookAuthorization;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,7 +16,9 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,8 +52,11 @@ public class OutlookController {
   @ApiResponse(responseCode = "302", description = "Redirects to Microsoft OAuth")
   @GetMapping("/connect")
   public ResponseEntity<Void> connect(
-      @RequestParam(name = "client", required = false) String client) {
-    String authUrl = outlookAuthorization.getAuthorizationUrl("desktop".equals(client));
+      @RequestParam(name = "client", required = false) String client,
+      @RequestParam(name = "includeWholeDriveRead", defaultValue = "false")
+          boolean includeWholeDriveRead) {
+    String authUrl =
+        outlookAuthorization.getAuthorizationUrl("desktop".equals(client), includeWholeDriveRead);
     return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(authUrl)).build();
   }
 
@@ -64,9 +70,13 @@ public class OutlookController {
       @RequestParam(required = false) String error,
       @RequestParam(value = "error_description", required = false) String errorDescription) {
     response.setContentType("text/html; charset=UTF-8");
-    boolean desktop = outlookAuthorization.consumeDesktopClientFlag();
 
     if (error != null) {
+      boolean stateMatched = outlookAuthorization.validateState(state);
+      boolean desktop =
+          stateMatched
+              ? outlookAuthorization.consumeDesktopClientFlag()
+              : outlookAuthorization.isDesktopClient();
       log.error("Outlook authorization failed: {} - {}", error, errorDescription);
       String safeError = OAUTH_ERROR_CODE.matcher(error).matches() ? error : "authorization_failed";
       if (desktop) {
@@ -80,12 +90,22 @@ public class OutlookController {
     }
     if (!outlookAuthorization.validateState(state)) {
       log.warn("OAuth2 state mismatch — possible CSRF attempt");
-      if (desktop) {
+      if (outlookAuthorization.isDesktopClient()) {
         return desktopStatusHtml(
             "Outlook Authorization Failed",
             "Authorization state did not match. Return to Bookie and start Connect Outlook again.");
       }
       return redirectHtml("http://localhost:5173/?outlookError=state_mismatch");
+    }
+    boolean desktop = outlookAuthorization.consumeDesktopClientFlag();
+    if (StringUtils.isBlank(code)) {
+      log.warn("Outlook callback missing authorization code");
+      if (desktop) {
+        return desktopStatusHtml(
+            "Outlook Authorization Failed",
+            "No authorization code was returned. Return to Bookie and try again.");
+      }
+      return redirectHtml("http://localhost:5173/?outlookError=missing_code");
     }
     outlookAuthorization.handleCallback(code);
     if (desktop) {
@@ -94,6 +114,18 @@ public class OutlookController {
           "Authorization succeeded. You can close this browser tab and return to Bookie.");
     }
     return redirectHtml("http://localhost:5173/settings");
+  }
+
+  @Hidden
+  @PostMapping(path = "/callback", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+  @ResponseBody
+  public String callbackFormPost(
+      HttpServletResponse response,
+      @RequestParam(required = false) String code,
+      @RequestParam(required = false) String state,
+      @RequestParam(required = false) String error,
+      @RequestParam(value = "error_description", required = false) String errorDescription) {
+    return callback(response, code, state, error, errorDescription);
   }
 
   static String desktopStatusHtml(String title, String message) {
@@ -142,7 +174,12 @@ public class OutlookController {
   @Operation(operationId = "getOutlookStatus")
   @GetMapping("/status")
   public Map<String, Boolean> status() {
-    return Map.of("connected", outlookAuthorization.isConnected());
+    boolean connected = outlookAuthorization.isConnected();
+    return Map.of(
+        "connected",
+        connected,
+        "hasWholeDriveRead",
+        connected && outlookAuthorization.hasWholeDriveRead());
   }
 
   @Operation(operationId = "getOutlookRentalEmails")

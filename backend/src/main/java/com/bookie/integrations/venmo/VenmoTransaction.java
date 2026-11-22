@@ -6,4 +6,9 @@ import lombok.Builder;
 
 @Builder
 public record VenmoTransaction(
-    String sourceId, String sender, BigDecimal amount, LocalDate date, String description) {}
+    String sourceId,
+    String sender,
+    String recipient,
+    BigDecimal amount,
+    LocalDate date,
+    String description) {}

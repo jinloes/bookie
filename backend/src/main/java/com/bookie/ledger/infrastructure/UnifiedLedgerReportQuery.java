@@ -91,6 +91,52 @@ class UnifiedLedgerReportQuery implements LedgerReportQuery {
         activityTotals(incomeByActivity), categoryTotals(expensesByCategory));
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public LedgerReportData.TaxSummaryTotals taxSummary(LocalDate from, LocalDate to) {
+    List<FinancialTransaction> rows = transactions(from, to);
+    Map<CategoryKey, BigDecimal> incomeByCategory = new LinkedHashMap<>();
+    Map<CategoryKey, BigDecimal> expensesByCategory = new LinkedHashMap<>();
+    Set<Long> activityIds = new LinkedHashSet<>();
+    for (FinancialTransaction transaction : rows) {
+      activityIds.add(transaction.getActivity().getId());
+    }
+    ReportPolicyResolver.ReportPolicyBatchResolver batchResolver =
+        activityIds.isEmpty() ? null : reportPolicyResolver.forPeriod(activityIds, from, to);
+
+    for (FinancialTransaction transaction : rows) {
+      ReportPolicyResolution resolution =
+          batchResolver.resolveNeutral(
+              transaction.getActivity().getId(),
+              transaction.getNeutralCategory(),
+              transaction.getDate());
+      if (resolution instanceof ReportPolicyResolution.Missing missing
+          && missing.component() == ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING) {
+        // Custom or cross-profile categories without a mapping for that activity's profile are
+        // evaluated by ReportService rather than failing the entire period query.
+      } else if (!(resolution instanceof ReportPolicyResolution.Resolved resolved)) {
+        throw new LedgerReportParityException(
+            "Unified ledger report category has no unique effective mapping");
+      } else if (!transaction
+          .getNeutralCategory()
+          .getId()
+          .equals(resolved.neutralCategory().getId())) {
+        throw new LedgerReportParityException(
+            "Unified ledger report category resolution returned a different neutral category");
+      }
+      CategoryKey key =
+          new CategoryKey(
+              transaction.getActivity().getId(), transaction.getNeutralCategory().getId());
+      Map<CategoryKey, BigDecimal> destination =
+          transaction.getDirection() == TransactionDirection.INCOME
+              ? incomeByCategory
+              : expensesByCategory;
+      destination.merge(key, transaction.getAmount(), BigDecimal::add);
+    }
+    return new LedgerReportData.TaxSummaryTotals(
+        categoryTotals(incomeByCategory), categoryTotals(expensesByCategory));
+  }
+
   private List<FinancialTransaction> transactions(LocalDate from, LocalDate to) {
     return transactionRepository.findAllByDateBetweenAndDeletedAtIsNull(from, to, REPORT_ORDER);
   }

@@ -1,15 +1,17 @@
 package com.bookie.integrations.llm;
 
-import com.github.copilot.CopilotClient;
-import com.github.copilot.CopilotSession;
-import com.github.copilot.SystemMessageMode;
-import com.github.copilot.generated.AssistantMessageEvent;
-import com.github.copilot.rpc.BlobAttachment;
-import com.github.copilot.rpc.MessageOptions;
-import com.github.copilot.rpc.PermissionHandler;
-import com.github.copilot.rpc.PermissionRequestResult;
-import com.github.copilot.rpc.SessionConfig;
-import com.github.copilot.rpc.SystemMessageConfig;
+import com.microsoft.copilot.CopilotClient;
+import com.microsoft.copilot.CopilotSession;
+import com.microsoft.copilot.SystemMessageMode;
+import com.microsoft.copilot.generated.AssistantMessageEvent;
+import com.microsoft.copilot.rpc.BlobAttachment;
+import com.microsoft.copilot.rpc.CreateSessionOptions;
+import com.microsoft.copilot.rpc.MessageOptions;
+import com.microsoft.copilot.rpc.PermissionHandler;
+import com.microsoft.copilot.rpc.PermissionRequestResult;
+import com.microsoft.copilot.rpc.SessionPermissionOptions;
+import com.microsoft.copilot.rpc.SessionToolOptions;
+import com.microsoft.copilot.rpc.SystemMessageConfig;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -65,7 +67,7 @@ public class CopilotLlmService implements LlmGateway {
     long start = System.currentTimeMillis();
     try (CopilotSession session =
         copilotClient
-            .createSession(buildSessionConfig(model, systemPrompt))
+            .createSession(buildSessionOptions(model, systemPrompt))
             .get(requestTimeoutMs, TimeUnit.MILLISECONDS)) {
       // Defensive timeout on the returned future in addition to the SDK's internal
       // requestTimeoutMs wait — protects against the AI subprocess hanging without ever
@@ -103,13 +105,13 @@ public class CopilotLlmService implements LlmGateway {
     }
   }
 
-  private SessionConfig buildSessionConfig(String model, String systemPrompt) {
+  private CreateSessionOptions buildSessionOptions(String model, String systemPrompt) {
     // Prompts carry untrusted email and receipt text, so built-in CLI tools, user MCP config
     // discovery, and every permission request are disabled.
-    return new SessionConfig()
+    return new CreateSessionOptions()
         .setModel(model)
-        .setOnPermissionRequest(DENY_ALL)
-        .setAvailableTools(List.of())
+        .setPermissions(new SessionPermissionOptions().setOnRequest(DENY_ALL))
+        .setTools(new SessionToolOptions().setAvailableTools(List.of()))
         .setEnableConfigDiscovery(false)
         .setSystemMessage(
             new SystemMessageConfig().setMode(SystemMessageMode.APPEND).setContent(systemPrompt));

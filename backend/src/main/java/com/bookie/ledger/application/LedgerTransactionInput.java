@@ -25,4 +25,5 @@ public class LedgerTransactionInput {
   String attachmentExternalId;
   String attachmentFileName;
   String attachmentSha256;
+  boolean clearAttachment;
 }

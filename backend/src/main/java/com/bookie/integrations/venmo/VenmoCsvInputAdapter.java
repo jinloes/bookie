@@ -20,6 +20,7 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -33,6 +34,8 @@ public class VenmoCsvInputAdapter implements VenmoInputPort {
       List.of("id", "transaction id", "payment id", "tx id");
   private static final List<String> SENDER_HEADERS =
       List.of("from", "from user", "from username", "sender", "actor");
+  private static final List<String> RECIPIENT_HEADERS =
+      List.of("to", "to user", "to username", "recipient");
   private static final List<String> AMOUNT_HEADERS =
       List.of("amount (total)", "amount", "net amount", "gross amount");
   private static final List<String> DATE_HEADERS =
@@ -67,20 +70,24 @@ public class VenmoCsvInputAdapter implements VenmoInputPort {
                 .setIgnoreEmptyLines(true)
                 .setTrim(true)
                 .setAllowMissingColumnNames(true)
-                .build()
+                .get()
                 .parse(reader)) {
       for (CSVRecord record : parser) {
         totalRows++;
         try {
           LinkedHashMap<String, String> row = normalizedRow(record.toMap());
           String sender = valueFor(row, SENDER_HEADERS);
+          String recipient = valueFor(row, RECIPIENT_HEADERS);
+          BigDecimal amount = parseAmount(valueFor(row, AMOUNT_HEADERS));
           transactions.add(
               VenmoTransaction.builder()
                   .sourceId(valueFor(row, TRANSACTION_ID_HEADERS))
                   .sender(sender)
-                  .amount(parseAmount(valueFor(row, AMOUNT_HEADERS)))
+                  .recipient(recipient)
+                  .amount(amount)
                   .date(parseDate(valueFor(row, DATE_HEADERS)))
-                  .description(buildDescription(valueFor(row, NOTE_HEADERS), sender))
+                  .description(
+                      buildDescription(valueFor(row, NOTE_HEADERS), sender, recipient, amount))
                   .build());
         } catch (RuntimeException e) {
           invalidRows++;
@@ -174,14 +181,22 @@ public class VenmoCsvInputAdapter implements VenmoInputPort {
     throw new IllegalArgumentException("Unsupported date format: " + value);
   }
 
-  private static String buildDescription(String note, String sender) {
+  private static String buildDescription(
+      String note, String sender, String recipient, BigDecimal amount) {
     String cleanedNote = StringUtils.trimToNull(note);
     if (cleanedNote != null) {
       return "Venmo - " + cleanedNote;
     }
+    if (amount != null && amount.signum() < 0) {
+      String cleanedRecipient = StringUtils.trimToNull(recipient);
+      if (cleanedRecipient != null) {
+        return "Venmo payment to " + Strings.CS.removeStart(cleanedRecipient, "@");
+      }
+      return "Venmo payment";
+    }
     String cleanedSender = StringUtils.trimToNull(sender);
     if (cleanedSender != null) {
-      return "Venmo payment from " + StringUtils.removeStart(cleanedSender, "@");
+      return "Venmo payment from " + Strings.CS.removeStart(cleanedSender, "@");
     }
     return "Venmo payment";
   }
