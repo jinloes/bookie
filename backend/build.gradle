@@ -36,7 +36,7 @@ dependencies {
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
 	implementation 'org.flywaydb:flyway-core'
 	implementation 'com.microsoft:copilot-sdk:2.0.1'
-	implementation 'com.microsoft.graph:microsoft-graph:6.74.0'
+	implementation 'com.microsoft.graph:microsoft-graph:6.75.0'
 	implementation 'com.microsoft.azure:msal4j:1.26.1'
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
