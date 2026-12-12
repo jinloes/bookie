@@ -1,9 +1,9 @@
 <component name="ProjectRunConfigurationManager">
-  <configuration name="Tauri Dev" type="js.build_tools.npm" factoryName="npm">
+  <configuration name="Bookie Frontend Dev" type="js.build_tools.npm" factoryName="npm">
     <package-json value="$PROJECT_DIR$/frontend/package.json" />
     <command value="run" />
     <scripts>
-      <script value="dev:tauri:ide" />
+      <script value="dev" />
     </scripts>
     <node-interpreter value="project" />
     <envs />

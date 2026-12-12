@@ -1,44 +1,106 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { MantineProvider, createTheme, Table } from '@mantine/core';
+import { Badge, Button, Card, MantineProvider, Table, Tabs, createTheme } from '@mantine/core';
 import { ModalsProvider } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/500.css';
+import '@fontsource/ibm-plex-sans/600.css';
+import '@fontsource/ibm-plex-sans/700.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-mono/600.css';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 import './index.css';
 import App from './App.jsx';
-import { COLORS } from './designTokens.js';
+import { COLORS, FONTS, PINE_COLORS } from './designTokens.js';
 
 if (import.meta.env.DEV) {
   import('@axe-core/react').then(({ default: axe }) => axe(React, ReactDOM, 1000)).catch(() => {});
 }
 
 const theme = createTheme({
-  primaryColor: 'violet',
-  fontFamily: 'Inter, system-ui, sans-serif',
-  defaultRadius: 'md',
+  primaryColor: 'pine',
+  primaryShade: { light: 7, dark: 5 },
+  autoContrast: true,
+  colors: {
+    pine: PINE_COLORS,
+  },
+  fontFamily: FONTS.SANS,
+  fontFamilyMonospace: FONTS.MONO,
+  headings: {
+    fontFamily: FONTS.SANS,
+    fontWeight: '600',
+  },
+  defaultRadius: 'sm',
   components: {
+    Card: Card.extend({
+      defaultProps: {
+        radius: 'sm',
+      },
+      styles: {
+        root: {
+          backgroundColor: COLORS.SURFACE,
+          borderColor: COLORS.BORDER,
+        },
+      },
+    }),
+    Badge: Badge.extend({
+      styles: {
+        root: {
+          textTransform: 'none',
+          letterSpacing: '0',
+          fontWeight: 500,
+        },
+      },
+    }),
+    Button: Button.extend({
+      styles: {
+        root: {
+          fontWeight: 500,
+          transition:
+            'background-color 140ms cubic-bezier(0.2, 0, 0, 1), transform 120ms cubic-bezier(0.2, 0, 0, 1)',
+        },
+      },
+    }),
+    Tabs: Tabs.extend({
+      styles: {
+        list: {
+          borderBottomColor: COLORS.BORDER,
+        },
+        tab: {
+          fontWeight: 500,
+          color: COLORS.TEXT_MUTED,
+          transition:
+            'color 140ms cubic-bezier(0.2, 0, 0, 1), border-color 140ms cubic-bezier(0.2, 0, 0, 1)',
+        },
+      },
+    }),
     Table: Table.extend({
       defaultProps: {
-        highlightOnHover: true,
+        highlightOnHover: false,
       },
       styles: {
         th: {
-          textTransform: 'uppercase',
-          letterSpacing: '0.05em',
+          textTransform: 'none',
+          letterSpacing: '0',
           fontSize: '0.75rem',
-          fontWeight: 700,
-          color: 'var(--mantine-color-dimmed)',
-          backgroundColor: COLORS.SURFACE_SUBTLE,
+          fontWeight: 600,
+          color: COLORS.TEXT_MUTED,
+          backgroundColor: COLORS.SURFACE,
           paddingTop: 10,
           paddingBottom: 10,
           whiteSpace: 'nowrap',
           borderBottom: `1px solid ${COLORS.BORDER}`,
         },
         td: {
-          fontSize: '0.875rem',
+          fontSize: '0.84375rem',
           verticalAlign: 'middle',
+          borderBottom: `1px solid ${COLORS.BORDER_SUBTLE}`,
+          paddingTop: 10,
+          paddingBottom: 10,
         },
       },
     }),
@@ -63,7 +125,7 @@ const queryClient = new QueryClient({
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
-      <MantineProvider theme={theme}>
+      <MantineProvider theme={theme} defaultColorScheme="auto">
         <Notifications />
         <ModalsProvider>
           <App />

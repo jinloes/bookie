@@ -1,7 +1,8 @@
 import React from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Stack, Tabs, Text, Title } from '@mantine/core';
+import { Stack, Tabs, Title } from '@mantine/core';
 import { IconInbox, IconReceipt, IconReceipt2, IconTrendingUp } from '@tabler/icons-react';
+import { COLORS } from '../designTokens.js';
 import Inbox from './Inbox.jsx';
 import Expenses from './Expenses.jsx';
 import Incomes from './Incomes.jsx';
@@ -23,23 +24,30 @@ export default function Transactions() {
   const active = TABS.find((t) => location.pathname.endsWith(`/${t.value}`))?.value ?? 'review';
 
   return (
-    <Stack gap="lg">
-      <div>
-        <Title order={2}>Transactions</Title>
-        <Text size="sm" c="dimmed">
-          Review incoming items and manage finalized expenses, income, and receipts.
-        </Text>
-      </div>
+    <Stack gap="md">
+      <Stack gap="xs">
+        <Title
+          order={2}
+          style={{
+            fontSize: '1.375rem',
+            fontWeight: 600,
+            letterSpacing: '-0.02em',
+            color: COLORS.TEXT_STRONG,
+          }}
+        >
+          Transactions
+        </Title>
 
-      <Tabs value={active} onChange={(value) => navigate(`/transactions/${value}`)}>
-        <Tabs.List>
-          {TABS.map(({ value, label, icon: Icon }) => (
-            <Tabs.Tab key={value} value={value} leftSection={<Icon size={14} />}>
-              {label}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      </Tabs>
+        <Tabs value={active} onChange={(value) => navigate(`/transactions/${value}`)}>
+          <Tabs.List>
+            {TABS.map(({ value, label, icon: Icon }) => (
+              <Tabs.Tab key={value} value={value} leftSection={<Icon size={14} stroke={1.75} />}>
+                {label}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </Tabs>
+      </Stack>
 
       <Routes>
         <Route index element={<Navigate to="review" replace />} />

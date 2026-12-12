@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Card, Group, SimpleGrid, Skeleton, Text } from '@mantine/core';
 import { IconScale, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react';
+import { COLORS } from '../../designTokens.js';
 import { fmtCurrency } from '../../utils/formatters.js';
 
 function TrendBadge({ changePct, invert }) {
@@ -11,29 +12,27 @@ function TrendBadge({ changePct, invert }) {
   // "Good" direction depends on the metric: rising income/net is good, rising expenses is bad.
   const isGood = invert ? !isUp : isUp;
   const TrendIcon = isUp ? IconTrendingUp : IconTrendingDown;
+  const signalColor = isGood ? COLORS.CREDIT : COLORS.DEBIT;
   return (
     <Group gap={4} wrap="nowrap">
-      <TrendIcon
-        size={12}
-        style={{ color: `var(--mantine-color-${isGood ? 'green' : 'red'}-6)` }}
-      />
-      <Text size="xs" fw={600} c={isGood ? 'green' : 'red'}>
+      <TrendIcon size={12} style={{ color: signalColor }} />
+      <Text size="xs" fw={600} className="bookie-mono-figure" style={{ color: signalColor }}>
         {isUp ? '+' : ''}
         {changePct.toFixed(1)}%
       </Text>
-      <Text size="xs" c="dimmed">
+      <Text size="xs" style={{ color: COLORS.TEXT_MUTED }}>
         vs last month
       </Text>
     </Group>
   );
 }
 
-function Sparkline({ values, color }) {
+function Sparkline({ values, strokeColor }) {
   if (!values || values.length < 2) {
     return null;
   }
-  const width = 100;
-  const height = 28;
+  const width = 96;
+  const height = 26;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const range = max - min || 1;
@@ -45,12 +44,12 @@ function Sparkline({ values, color }) {
     })
     .join(' ');
   return (
-    <svg width={width} height={height} style={{ display: 'block' }}>
+    <svg width={width} height={height} style={{ display: 'block' }} aria-hidden="true">
       <polyline
         points={points}
         fill="none"
-        stroke={`var(--mantine-color-${color}-4)`}
-        strokeWidth={2}
+        stroke={strokeColor}
+        strokeWidth={1.75}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -61,7 +60,8 @@ function Sparkline({ values, color }) {
 function StatCard({
   label,
   value,
-  color,
+  valueColor,
+  sparklineColor,
   icon: Icon,
   loading,
   changePct,
@@ -69,33 +69,26 @@ function StatCard({
   sparklineValues,
 }) {
   return (
-    <Card withBorder p="xl" radius="md">
+    <Card withBorder p="lg" radius="sm">
       <Group justify="space-between" align="flex-start">
         <Box>
           <Group gap={6} mb={10}>
-            <Icon size={14} style={{ color: `var(--mantine-color-${color}-5)` }} />
-            <Text
-              style={{
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                color: 'var(--mantine-color-dimmed)',
-              }}
-            >
+            <Icon size={14} style={{ color: COLORS.TEXT_MUTED }} stroke={1.75} />
+            <Text size="xs" fw={600} style={{ color: COLORS.TEXT_MUTED }}>
               {label}
             </Text>
           </Group>
           {loading ? (
-            <Skeleton height={30} width={120} />
+            <Skeleton height={28} width={120} />
           ) : (
             <Text
+              className="bookie-mono-figure"
               style={{
-                fontSize: '1.875rem',
-                fontWeight: 800,
-                fontVariantNumeric: 'tabular-nums',
-                lineHeight: 1,
-                color: `var(--mantine-color-${color}-7)`,
+                fontSize: '1.625rem',
+                fontWeight: 600,
+                letterSpacing: '-0.02em',
+                lineHeight: 1.1,
+                color: valueColor,
               }}
             >
               {value}
@@ -106,7 +99,7 @@ function StatCard({
           </Box>
         </Box>
         {!loading && sparklineValues && sparklineValues.length >= 2 && (
-          <Sparkline values={sparklineValues} color={color} />
+          <Sparkline values={sparklineValues} strokeColor={sparklineColor} />
         )}
       </Group>
     </Card>
@@ -124,7 +117,8 @@ export function DashboardStatCards({ cashflowReport, loading, trends }) {
       <StatCard
         label="Total Income"
         value={fmtCurrency(totalIncomeVal)}
-        color="green"
+        valueColor={COLORS.CREDIT}
+        sparklineColor={COLORS.CREDIT_BAR}
         icon={IconTrendingUp}
         loading={loading}
         changePct={trends.incomeChangePct}
@@ -133,7 +127,8 @@ export function DashboardStatCards({ cashflowReport, loading, trends }) {
       <StatCard
         label="Total Expenses"
         value={fmtCurrency(totalExpensesVal)}
-        color="red"
+        valueColor={COLORS.DEBIT}
+        sparklineColor={COLORS.DEBIT_BAR}
         icon={IconTrendingDown}
         loading={loading}
         changePct={trends.expensesChangePct}
@@ -143,7 +138,8 @@ export function DashboardStatCards({ cashflowReport, loading, trends }) {
       <StatCard
         label="Net Cashflow"
         value={`${netPositive ? '+' : ''}${fmtCurrency(net)}`}
-        color={netPositive ? 'violet' : 'orange'}
+        valueColor={netPositive ? COLORS.ACCENT_TEXT : COLORS.ATTENTION}
+        sparklineColor={netPositive ? COLORS.ACCENT : COLORS.ATTENTION}
         icon={IconScale}
         loading={loading}
         changePct={trends.netChangePct}

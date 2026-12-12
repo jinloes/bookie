@@ -2,6 +2,7 @@
   <configuration name="Bookie Backend" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
     <module name="backend.main" />
     <option name="SPRING_BOOT_MAIN_CLASS" value="com.bookie.BookieApplication" />
+    <option name="WORKING_DIRECTORY" value="$MODULE_WORKING_DIR$" />
     <method v="2">
       <option name="Make" enabled="true" />
     </method>

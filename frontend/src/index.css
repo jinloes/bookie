@@ -1,3 +1,185 @@
+:root {
+  color-scheme: light dark;
+  --bookie-canvas: light-dark(#f4f6f4, #101412);
+  --bookie-sidebar: light-dark(#eef1ee, #141a17);
+  --bookie-surface: light-dark(#ffffff, #181f1c);
+  --bookie-surface-subtle: light-dark(#f7f9f7, #1e2723);
+  --bookie-surface-hover: light-dark(#f2f6f3, #202b26);
+  --bookie-border: light-dark(#d9e0dc, #29342f);
+  --bookie-border-subtle: light-dark(#e8ede9, #222c28);
+  --bookie-border-strong: light-dark(#bfc9c4, #3b4a43);
+  --bookie-ink: light-dark(#141b18, #ecf1ee);
+  --bookie-ink-muted: light-dark(#4c5a54, #9aa9a2);
+  --bookie-accent: light-dark(#14533c, #3da67e);
+  --bookie-accent-tint: light-dark(#e6f2ec, #193028);
+  --bookie-accent-text: light-dark(#14533c, #5ed1a3);
+  --bookie-credit: light-dark(#156a48, #5ed1a3);
+  --bookie-debit: light-dark(#b4232c, #f28489);
+  --bookie-attention: light-dark(#9a5506, #f0b45a);
+  --bookie-mono: 'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, monospace;
+}
+
 body {
-  background: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-8));
+  background: var(--bookie-canvas);
+  color: var(--bookie-ink);
+  caret-color: var(--bookie-accent);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--bookie-accent-tint);
+  color: var(--bookie-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--bookie-accent);
+  outline-offset: 2px;
+}
+
+/* Subtle themed scrollbars on Chromium/WebView2 & WebKit */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bookie-border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--bookie-border-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Signature element: double-ruled accounting summary strip above ledger tables */
+.bookie-ledger-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  background: var(--bookie-surface-subtle);
+  border-top: 1px solid var(--bookie-border-subtle);
+  border-bottom: 3px double var(--bookie-border-strong);
+}
+
+.bookie-mono-figure {
+  font-family: var(--bookie-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ledger table rows: clickable to inspect/edit with quiet hover-revealed actions */
+.bookie-ledger-row {
+  cursor: pointer;
+  transition: background-color 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.bookie-ledger-row:hover {
+  background-color: var(--bookie-surface-hover);
+}
+
+.bookie-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bookie-ledger-row .bookie-row-actions {
+    opacity: 0.32;
+    transition: opacity 140ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .bookie-ledger-row:hover .bookie-row-actions,
+  .bookie-ledger-row:focus-within .bookie-row-actions {
+    opacity: 1;
+  }
+}
+
+.bookie-row-delete {
+  color: var(--bookie-ink-muted);
+  transition:
+    color 140ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.bookie-row-delete:hover,
+.bookie-row-delete:focus-visible {
+  color: var(--bookie-debit);
+}
+
+/* Sortable ledger column header button */
+.bookie-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: color 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.bookie-sort-btn:hover,
+.bookie-sort-btn:focus-visible {
+  color: var(--bookie-ink);
+}
+
+/* Sentence-case hairline category tag */
+.bookie-category-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--bookie-border);
+  background: var(--bookie-surface-subtle);
+  color: var(--bookie-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Subtle press feedback on primary buttons */
+.mantine-Button-root:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .mantine-Button-root:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --bookie-border: light-dark(#94a39b, #556960);
+    --bookie-border-strong: light-dark(#5e7067, #7b9488);
+    --bookie-ink-muted: light-dark(#2c3833, #c5d3cc);
+  }
 }

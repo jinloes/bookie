@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
 import {
+  ActionIcon,
   Alert,
   AppShell,
   Badge,
@@ -13,18 +14,24 @@ import {
   NavLink as MantineNavLink,
   Stack,
   Text,
+  Tooltip,
+  useComputedColorScheme,
+  useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
 import {
+  IconBook2,
   IconBuilding,
   IconDatabase,
   IconFileAnalytics,
   IconHome,
   IconMail,
+  IconMoon,
   IconArrowsExchange,
   IconRobot,
   IconScale,
   IconSettings,
+  IconSun,
   IconUsers,
   IconBriefcase,
 } from '@tabler/icons-react';
@@ -81,6 +88,7 @@ function TransactionsBadge() {
 const NAV_SECTIONS = [
   {
     key: 'main',
+    label: 'Workspace',
     items: [
       { to: '/', label: 'Dashboard', icon: IconHome, end: true },
       {
@@ -94,7 +102,7 @@ const NAV_SECTIONS = [
   },
   {
     key: 'financial',
-    label: 'Financial',
+    label: 'Intake & Tax',
     items: [
       { to: '/tax-report', label: 'Tax Report', icon: IconFileAnalytics },
       { to: '/emails', label: 'Emails', icon: IconMail },
@@ -111,6 +119,7 @@ const NAV_SECTIONS = [
   },
   {
     key: 'system',
+    label: 'System',
     items: [
       { to: '/agent', label: 'Financial Assistant', icon: IconRobot },
       { to: '/backup', label: 'Backup', icon: IconDatabase },
@@ -121,12 +130,12 @@ const NAV_SECTIONS = [
 
 function BrandLogo() {
   return (
-    <Group gap={8}>
+    <Group gap={9}>
       <Box
         style={{
-          width: 28,
-          height: 28,
-          background: 'var(--mantine-color-violet-6)',
+          width: 26,
+          height: 26,
+          background: COLORS.ACCENT,
           borderRadius: 6,
           display: 'flex',
           alignItems: 'center',
@@ -134,16 +143,36 @@ function BrandLogo() {
           flexShrink: 0,
         }}
       >
-        <IconBuilding size={14} color="white" />
+        <IconBook2 size={15} color="#FFFFFF" stroke={2} />
       </Box>
-      <Text fw={700} size="sm" style={{ letterSpacing: '-0.01em', color: COLORS.TEXT_STRONG }}>
+      <Text fw={600} size="sm" style={{ letterSpacing: '-0.02em', color: COLORS.TEXT_STRONG }}>
         Bookie
       </Text>
     </Group>
   );
 }
 
-function NavItem({ to, label, icon: Icon, end, badge, pathname, onNavigate }) {
+function ColorSchemeToggle() {
+  const { setColorScheme } = useMantineColorScheme();
+  const computedColorScheme = useComputedColorScheme('light', { getInitialValueInEffect: true });
+  const isDark = computedColorScheme === 'dark';
+
+  return (
+    <Tooltip label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
+      <ActionIcon
+        variant="subtle"
+        size="sm"
+        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        onClick={() => setColorScheme(isDark ? 'light' : 'dark')}
+        style={{ color: COLORS.TEXT_MUTED }}
+      >
+        {isDark ? <IconSun size={15} /> : <IconMoon size={15} />}
+      </ActionIcon>
+    </Tooltip>
+  );
+}
+
+function NavItem({ to, label, icon: Icon, end = false, badge = null, pathname, onNavigate }) {
   const isActive = end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
   return (
     <MantineNavLink
@@ -152,9 +181,9 @@ function NavItem({ to, label, icon: Icon, end, badge, pathname, onNavigate }) {
       active={isActive}
       aria-current={isActive ? 'page' : undefined}
       label={label}
-      leftSection={<Icon size={16} />}
+      leftSection={<Icon size={15} stroke={isActive ? 2 : 1.75} />}
       rightSection={badge}
-      color="violet"
+      color="pine"
       variant="light"
       onClick={onNavigate}
       styles={{
@@ -162,10 +191,16 @@ function NavItem({ to, label, icon: Icon, end, badge, pathname, onNavigate }) {
           borderRadius: 6,
           padding: '6px 10px',
           userSelect: 'none',
+          backgroundColor: isActive ? COLORS.ACCENT_TINT : undefined,
+          color: isActive ? COLORS.ACCENT_TEXT : COLORS.TEXT_STRONG,
+          transition: 'background-color 140ms cubic-bezier(0.2, 0, 0, 1)',
         },
         label: {
-          fontSize: 'var(--mantine-font-size-sm)',
+          fontSize: '0.84375rem',
           fontWeight: isActive ? 600 : 400,
+        },
+        section: {
+          color: isActive ? COLORS.ACCENT_TEXT : COLORS.TEXT_MUTED,
         },
       }}
     />
@@ -204,49 +239,54 @@ function AppInner() {
   });
   return (
     <AppShell
-      header={{ height: 52, collapsed: !isMobile }}
-      navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !mobileNavOpened } }}
-      padding="xl"
+      header={{ height: 50, collapsed: !isMobile }}
+      navbar={{ width: 212, breakpoint: 'sm', collapsed: { mobile: !mobileNavOpened } }}
+      padding="lg"
     >
-      <AppShell.Header px="md" style={{ borderBottom: `1px solid ${COLORS.BORDER}` }}>
-        <Group h="100%" gap="sm">
-          <Burger
-            opened={mobileNavOpened}
-            onClick={toggleMobileNav}
-            size="sm"
-            aria-label="Toggle navigation"
-          />
-          <BrandLogo />
+      <AppShell.Header
+        px="md"
+        style={{ background: COLORS.SIDEBAR_BG, borderBottom: `1px solid ${COLORS.BORDER}` }}
+      >
+        <Group h="100%" justify="space-between">
+          <Group gap="sm">
+            <Burger
+              opened={mobileNavOpened}
+              onClick={toggleMobileNav}
+              size="sm"
+              aria-label="Toggle navigation"
+            />
+            <BrandLogo />
+          </Group>
+          <ColorSchemeToggle />
         </Group>
       </AppShell.Header>
 
       <AppShell.Navbar
-        p="md"
+        p="sm"
         style={{
-          background: 'var(--mantine-color-body)',
+          background: COLORS.SIDEBAR_BG,
           borderRight: `1px solid ${COLORS.BORDER}`,
           overflowY: 'auto',
           display: 'flex',
           flexDirection: 'column',
         }}
       >
-        <Box mb="xl" px={10} pt={4} visibleFrom="sm">
+        <Box mb="lg" px={10} pt={6} visibleFrom="sm">
           <BrandLogo />
         </Box>
 
         <Stack gap={0}>
           {NAV_SECTIONS.map((section, si) => (
-            <Box key={section.key} mb={si < NAV_SECTIONS.length - 1 ? 16 : 0}>
+            <Box key={section.key} mb={si < NAV_SECTIONS.length - 1 ? 14 : 0}>
               {section.label && (
                 <Text
                   px={10}
                   mb={4}
                   style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.06em',
-                    color: 'var(--mantine-color-dimmed)',
+                    fontSize: '0.6875rem',
+                    fontWeight: 600,
+                    letterSpacing: '0.02em',
+                    color: COLORS.TEXT_MUTED,
                   }}
                 >
                   {section.label}
@@ -268,20 +308,40 @@ function AppInner() {
 
         <Box style={{ flex: 1 }} />
 
-        <Box px={10} py="xs" style={{ borderTop: `1px solid ${COLORS.BORDER}` }}>
-          <Badge
-            size="xs"
-            color={backendStatus === 'up' ? 'green' : backendStatus === 'down' ? 'red' : 'gray'}
-            variant="light"
-            style={{ width: '100%', justifyContent: 'center' }}
-          >
-            Backend: {backendStatus === 'unknown' ? 'checking...' : backendStatus}
-          </Badge>
-        </Box>
+        <Group
+          justify="space-between"
+          align="center"
+          px={10}
+          pt="xs"
+          mt="sm"
+          style={{ borderTop: `1px solid ${COLORS.BORDER}` }}
+        >
+          {backendStatus === 'up' ? (
+            <Group gap={6} wrap="nowrap">
+              <Box
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: '50%',
+                  background: COLORS.CREDIT,
+                  flexShrink: 0,
+                }}
+              />
+              <Text size="xs" style={{ color: COLORS.TEXT_MUTED }}>
+                Connected
+              </Text>
+            </Group>
+          ) : (
+            <Badge size="xs" color={backendStatus === 'down' ? 'red' : 'gray'} variant="light">
+              Backend: {backendStatus === 'unknown' ? 'checking…' : backendStatus}
+            </Badge>
+          )}
+          <ColorSchemeToggle />
+        </Group>
       </AppShell.Navbar>
 
       <AppShell.Main style={{ background: COLORS.CANVAS_BG }}>
-        <Box maw={1200} mx="auto">
+        <Box maw={1440} mx="auto">
           {outlookStatus.isDisconnected && (
             <Alert color="orange" variant="light" mb="md">
               <Group justify="space-between" align="center" wrap="wrap">

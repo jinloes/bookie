@@ -2,7 +2,13 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Anchor, Box, Card, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
 import { COLORS } from '../../designTokens.js';
-import { fmtCurrency } from '../../utils/formatters.js';
+import { fmtCurrency, fmtDate } from '../../utils/formatters.js';
+
+function formatLedgerDate(iso) {
+  if (!iso) return '—';
+  const formatted = fmtDate(iso);
+  return formatted === 'Invalid Date' ? iso : formatted;
+}
 
 function RecentTransactionsCard({
   title,
@@ -15,13 +21,13 @@ function RecentTransactionsCard({
   amountPrefix,
 }) {
   return (
-    <Card withBorder p="lg" radius="md">
-      <Group justify="space-between" mb="md">
-        <Text fw={600} size="sm">
+    <Card withBorder p="lg" radius="sm">
+      <Group justify="space-between" mb="sm">
+        <Text fw={600} size="sm" style={{ color: COLORS.TEXT_STRONG }}>
           {title}
         </Text>
-        <Anchor component={Link} to={to} size="xs" c="dimmed">
-          View all →
+        <Anchor component={Link} to={to} size="xs" style={{ color: COLORS.ACCENT_TEXT }}>
+          View all
         </Anchor>
       </Group>
       {loading ? (
@@ -42,7 +48,7 @@ function RecentTransactionsCard({
           ))}
         </Stack>
       ) : rows.length === 0 ? (
-        <Text size="sm" c="dimmed">
+        <Text size="sm" style={{ color: COLORS.TEXT_MUTED }}>
           {emptyLabel}{' '}
           <Anchor component={Link} to={to} size="sm">
             {emptyLinkLabel}
@@ -54,20 +60,24 @@ function RecentTransactionsCard({
             <Group
               key={row.id}
               justify="space-between"
+              wrap="nowrap"
+              gap="sm"
               py={8}
               style={{ borderBottom: `1px solid ${COLORS.BORDER_SUBTLE}` }}
             >
-              <Box>
-                <Text size="sm">{row.description}</Text>
-                <Text size="xs" c="dimmed">
-                  {row.date}
+              <Box style={{ minWidth: 0 }}>
+                <Text size="sm" lineClamp={1} style={{ color: COLORS.TEXT_STRONG }}>
+                  {row.description}
+                </Text>
+                <Text size="xs" className="bookie-mono-figure" style={{ color: COLORS.TEXT_MUTED }}>
+                  {formatLedgerDate(row.date)}
                 </Text>
               </Box>
               <Text
                 size="sm"
                 fw={600}
-                c={amountColor}
-                style={{ fontVariantNumeric: 'tabular-nums' }}
+                className="bookie-mono-figure"
+                style={{ color: amountColor, whiteSpace: 'nowrap' }}
               >
                 {amountPrefix}
                 {fmtCurrency(row.amount)}
@@ -89,8 +99,8 @@ export function DashboardRecentLists({ loading, recentIncomes, recentExpenses })
         loading={loading}
         rows={recentIncomes}
         emptyLabel="No income yet."
-        emptyLinkLabel="Add income →"
-        amountColor="green"
+        emptyLinkLabel="Add income"
+        amountColor={COLORS.CREDIT}
         amountPrefix="+"
       />
       <RecentTransactionsCard
@@ -99,8 +109,8 @@ export function DashboardRecentLists({ loading, recentIncomes, recentExpenses })
         loading={loading}
         rows={recentExpenses}
         emptyLabel="No expenses yet."
-        emptyLinkLabel="Add expense →"
-        amountColor="red"
+        emptyLinkLabel="Add expense"
+        amountColor={COLORS.DEBIT}
         amountPrefix="-"
       />
     </SimpleGrid>
