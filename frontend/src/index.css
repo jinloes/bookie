@@ -1,5 +1,4 @@
 :root {
-  color-scheme: light dark;
   --bookie-canvas: light-dark(#f4f6f4, #101412);
   --bookie-sidebar: light-dark(#eef1ee, #141a17);
   --bookie-surface: light-dark(#ffffff, #181f1c);
@@ -19,12 +18,44 @@
   --bookie-mono: 'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, monospace;
 }
 
+:root[data-mantine-color-scheme] {
+  --mantine-color-dimmed: var(--bookie-ink-muted);
+  --mantine-color-placeholder: var(--bookie-ink-muted);
+}
+
+.mantine-Button-root.bookie-primary:not(:disabled, [data-disabled], [data-loading]) {
+  color: var(--bookie-surface);
+  background: var(--bookie-accent);
+}
+
+.mantine-Button-root.bookie-primary:not(:disabled, [data-disabled], [data-loading]):hover {
+  background: var(--bookie-accent-text);
+  text-decoration: underline;
+}
+
 body {
   background: var(--bookie-canvas);
   color: var(--bookie-ink);
   caret-color: var(--bookie-accent);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+h2.mantine-Title-root {
+  color: var(--bookie-ink);
+  letter-spacing: -0.02em;
+}
+
+.mantine-Tabs-root .mantine-Tabs-tab {
+  min-height: 40px;
+  color: var(--bookie-ink-muted);
+  font-weight: 500;
+}
+
+.mantine-Tabs-root .mantine-Tabs-tab[data-active] {
+  color: var(--bookie-accent-text);
+  border-color: var(--bookie-accent);
+  font-weight: 600;
 }
 
 ::selection {

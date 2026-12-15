@@ -79,7 +79,7 @@ function TransactionsBadge() {
   const count = inboxItems.filter((item) => item.state === PENDING_STATUS.READY).length;
   useTrayBadge(count);
   return count > 0 ? (
-    <Badge color="orange" size="xs" circle>
+    <Badge size="md" style={{ color: COLORS.ATTENTION, background: COLORS.SURFACE }}>
       {count}
     </Badge>
   ) : null;
@@ -161,7 +161,7 @@ function ColorSchemeToggle() {
     <Tooltip label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}>
       <ActionIcon
         variant="subtle"
-        size="sm"
+        size="md"
         aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         onClick={() => setColorScheme(isDark ? 'light' : 'dark')}
         style={{ color: COLORS.TEXT_MUTED }}

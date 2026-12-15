@@ -23,6 +23,7 @@ export default function PendingItem({
   activities,
   defaultExpanded = false,
   selected = false,
+  selectionIssue = null,
   onToggleSelect = undefined,
   onDraftChange = undefined,
   onSaved,
@@ -169,8 +170,9 @@ export default function PendingItem({
   const isProcessing = isTransientInboxState(item.state);
 
   return (
-    <Card withBorder p="sm">
+    <Card withBorder p="sm" className="review-item" data-selected={selected || undefined}>
       <PendingItemHeader
+        selectionIssue={selectionIssue}
         item={item}
         expanded={expanded}
         onToggleExpand={() => setExpanded((e) => !e)}
@@ -189,7 +191,8 @@ export default function PendingItem({
       <Collapse expanded={expanded} id={`pending-item-content-${item.id}`}>
         {expanded && (
           <SimpleGrid
-            cols={{ base: 1, md: canShowOriginalEmail || canShowOriginalReceipt ? 2 : 1 }}
+            type="container"
+            cols={{ base: 1, '56.25rem': canShowOriginalEmail || canShowOriginalReceipt ? 2 : 1 }}
             spacing="md"
             mt="sm"
           >

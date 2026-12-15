@@ -117,7 +117,7 @@ export default function Receipts() {
             Receipt sync is paused until Outlook/OneDrive reconnects.
           </Text>
         ) : receiptsQueryError ? (
-          <Text ta="center" c="red" py="xl">
+          <Text role="alert" ta="center" c="var(--bookie-debit)" py="xl">
             {getErrorMessage(receiptsQueryError, 'Could not load receipts.')}
           </Text>
         ) : receipts.length === 0 ? (

@@ -265,7 +265,7 @@ export default function TaxReport() {
           <Text size="xs" c="dimmed" fw={600} tt="uppercase">
             {meta.incomeCard}
           </Text>
-          <Text size="xl" fw={800} c="green">
+          <Text size="xl" fw={600} className="bookie-mono-figure" c="var(--bookie-credit)">
             {fmtCurrency(totalIncome)}
           </Text>
         </Card>
@@ -273,7 +273,7 @@ export default function TaxReport() {
           <Text size="xs" c="dimmed" fw={600} tt="uppercase">
             {meta.expenseCard}
           </Text>
-          <Text size="xl" fw={800} c="red">
+          <Text size="xl" fw={600} className="bookie-mono-figure" c="var(--bookie-debit)">
             {fmtCurrency(totalExpenses)}
           </Text>
         </Card>
@@ -281,7 +281,12 @@ export default function TaxReport() {
           <Text size="xs" c="dimmed" fw={600} tt="uppercase">
             {meta.netCard}
           </Text>
-          <Text size="xl" fw={800} c={Number(netIncome) >= 0 ? 'green' : 'red'}>
+          <Text
+            size="xl"
+            fw={600}
+            className="bookie-mono-figure"
+            c={Number(netIncome) >= 0 ? 'var(--bookie-accent-text)' : 'var(--bookie-attention)'}
+          >
             {fmtCurrency(netIncome)}
           </Text>
         </Card>
@@ -306,13 +311,22 @@ export default function TaxReport() {
                   </Text>
                 </div>
                 <Group gap="lg">
-                  <Text size="sm" c="green">
+                  <Text size="sm" className="bookie-mono-figure" c="var(--bookie-credit)">
                     Income {fmtCurrency(row.totalIncome)}
                   </Text>
-                  <Text size="sm" c="red">
+                  <Text size="sm" className="bookie-mono-figure" c="var(--bookie-debit)">
                     Expenses {fmtCurrency(row.totalExpenses)}
                   </Text>
-                  <Text size="sm" fw={700} c={Number(row.netIncome) >= 0 ? 'green' : 'red'}>
+                  <Text
+                    size="sm"
+                    fw={600}
+                    className="bookie-mono-figure"
+                    c={
+                      Number(row.netIncome) >= 0
+                        ? 'var(--bookie-accent-text)'
+                        : 'var(--bookie-attention)'
+                    }
+                  >
                     Net {fmtCurrency(row.netIncome)}
                   </Text>
                 </Group>
@@ -350,7 +364,11 @@ export default function TaxReport() {
                             </Badge>
                           </Table.Td>
                           <Table.Td>{category.category.label}</Table.Td>
-                          <Table.Td c="green" style={{ textAlign: 'right' }}>
+                          <Table.Td
+                            className="bookie-mono-figure"
+                            c="var(--bookie-credit)"
+                            style={{ textAlign: 'right' }}
+                          >
                             {fmtCurrency(category.total)}
                           </Table.Td>
                         </Table.Tr>
@@ -368,7 +386,11 @@ export default function TaxReport() {
                             </Badge>
                           </Table.Td>
                           <Table.Td>{category.category.label}</Table.Td>
-                          <Table.Td c="red" style={{ textAlign: 'right' }}>
+                          <Table.Td
+                            className="bookie-mono-figure"
+                            c="var(--bookie-debit)"
+                            style={{ textAlign: 'right' }}
+                          >
                             {fmtCurrency(category.total)}
                           </Table.Td>
                         </Table.Tr>

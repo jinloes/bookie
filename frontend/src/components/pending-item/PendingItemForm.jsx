@@ -56,7 +56,10 @@ export function PendingItemForm({
       )}
 
       {item.state === PENDING_STATUS.READY && form && (
-        <Stack gap="sm">
+        <Stack gap="sm" className="review-form">
+          <Text size="sm" fw={600}>
+            {isIncome ? 'Proposed income' : 'Proposed expense'}
+          </Text>
           {error && (
             <Alert icon={<IconAlertCircle size={14} />} color="red" p="xs">
               {error}
@@ -198,6 +201,7 @@ export function PendingItemForm({
                   onChange={(val) => setForm((f) => ({ ...f, payerId: val ? Number(val) : null }))}
                   data={payers.map((p) => ({ value: String(p.id), label: p.name }))}
                   clearable
+                  clearButtonProps={{ 'aria-label': 'Clear counterparty' }}
                   searchable
                   placeholder={
                     form.suggestedPayerName

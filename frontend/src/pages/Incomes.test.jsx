@@ -155,6 +155,18 @@ async function fillIncomeForm(user, scope, values) {
 }
 
 describe('Incomes', () => {
+  it('retries an unavailable ledger instead of reporting zero income', async () => {
+    mockGetTransactions.mockRejectedValueOnce(new Error('Unavailable'));
+    const { user } = renderWithProviders(<Incomes />);
+    expect(await screen.findByText('Could not load income.')).toBeInTheDocument();
+    expect(screen.queryByText(/No income records yet/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('July rent')).toBeInTheDocument();
+    const summary = screen.getByRole('group', { name: 'Income summary' });
+    expect(summary).toHaveTextContent('1 income record');
+    expect(summary).toHaveTextContent('+$1,400.00');
+  });
+
   it('renders only income transactions with their source label, property and payer', async () => {
     renderIncomes();
 

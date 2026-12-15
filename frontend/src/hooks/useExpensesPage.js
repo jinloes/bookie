@@ -282,6 +282,8 @@ export function useExpensesPage() {
 
   return {
     isLoading: ledger.isLoading,
+    loadError: ledger.loadError,
+    retryLoad: ledger.retryLoad,
     pageActions: { openCreateForm, openImportForm: importStatement.open },
     importForm: {
       ...importStatement.importForm,

@@ -45,7 +45,12 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
   );
   const [filterOwnerId, setFilterOwnerId] = useSessionState(`${storagePrefix}.filterOwnerId`, null);
 
-  const { data: transactions = [], isLoading: transactionsLoading } = useQuery({
+  const {
+    data: transactions = [],
+    isLoading: transactionsLoading,
+    error: loadError,
+    refetch: retryLoad,
+  } = useQuery({
     queryKey: queryKeys.transactionsByDirection(direction, filterYear),
     queryFn: () =>
       getTransactions({
@@ -138,6 +143,8 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
 
   return {
     isLoading: transactionsLoading || activitiesLoading,
+    loadError,
+    retryLoad,
     categoriesLoading,
     rows,
     properties,

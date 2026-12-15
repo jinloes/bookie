@@ -5,6 +5,7 @@ A household income and expense tracking desktop app built with Spring Boot, Reac
 ## Contributor Docs
 
 - `PRODUCT.md` for product scope, core user workflows, trust invariants, and non-goals
+- [DESIGN.md](DESIGN.md) for UI standards and paired light/dark examples
 - `AGENTS.md` for coding-agent instructions, style rules, and testing requirements
 - `ARCHITECTURE.md` for the architecture overview, conventions, and environment variables, with
   detailed topic docs under `docs/architecture/`

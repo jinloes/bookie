@@ -69,7 +69,7 @@ export function IncomesTable({ table }) {
     sortBy === column ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
 
   return (
-    <ScrollArea>
+    <ScrollArea viewportProps={{ tabIndex: 0, role: 'region', 'aria-label': 'Income ledger' }}>
       <Table miw={840}>
         <Table.Thead>
           <Table.Tr>

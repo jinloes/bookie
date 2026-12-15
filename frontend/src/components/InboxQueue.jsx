@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { modals } from '@mantine/modals';
-import { Stack, Group, Text, Button, Loader, SegmentedControl, Select } from '@mantine/core';
+import { Alert, Stack, Group, Text, Button, Loader, SegmentedControl, Select } from '@mantine/core';
 import { IconCheck, IconRefresh, IconTrash } from '@tabler/icons-react';
 import { getCounterparties, getFinancialActivities, getProperties } from '../api/index.js';
 import { EMAIL_TYPE, EXPENSE_SOURCE, PENDING_STATUS, isTransientInboxState } from '../constants.js';
@@ -57,10 +57,7 @@ function buildSaveRequestFromItemAndDraft(item, draftEntry, payers) {
   };
 }
 
-function isEligibleForAutoSelectReady(item, draftEntry, activities) {
-  if (item.state !== PENDING_STATUS.READY) {
-    return false;
-  }
+function readySelectionIssue(item, draftEntry, activities) {
   const form = draftEntry?.form;
   const edited = Boolean(draftEntry?.edited);
   const amount = Number(form ? form.amount : item.amount);
@@ -68,18 +65,17 @@ function isEligibleForAutoSelectReady(item, draftEntry, activities) {
   const description = String((form ? form.description : item.description) ?? '').trim();
   const activityId = form ? form.activityId : item.activity?.id;
   const categoryId = form ? form.categoryId : item.category?.neutralCategoryId;
-  if (!(amount > 0) || !date || !description || !activityId || !categoryId) {
-    return false;
-  }
   const activity =
     activities.find((candidate) => String(candidate.id) === String(activityId)) ?? item.activity;
-  if (activity?.needsClassification) {
-    return false;
-  }
+  if (!activityId || activity?.needsClassification) return 'Choose an activity';
+  if (!categoryId) return 'Choose a category';
+  if (!(amount > 0)) return 'Enter a positive amount';
+  if (!date) return 'Enter a date';
+  if (!description) return 'Enter a description';
   if (item.classificationAmbiguous && !edited) {
-    return false;
+    return 'Check the classification';
   }
-  return true;
+  return null;
 }
 
 export default function InboxQueue({ onSaved, toolbarActions = null }) {
@@ -91,7 +87,7 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
   const { batchSave, batchDismiss, batchSaving, batchDismissing } = useBatchInboxActions({
     onSaved,
   });
-  const { data: items = [], isLoading } = useInboxQuery();
+  const { data: items = [], isLoading, error, isFetching } = useInboxQuery();
   const { data: properties = [] } = useQuery({
     queryKey: queryKeys.properties,
     queryFn: getProperties,
@@ -147,13 +143,13 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
     [visibleItems]
   );
 
-  const eligibleReadyIds = useMemo(
-    () =>
-      visibleItems
-        .filter((item) => isEligibleForAutoSelectReady(item, drafts[item.id], activities))
-        .map((item) => item.id),
-    [activities, drafts, visibleItems]
+  const readyItems = visibleItems.filter((item) => item.state === PENDING_STATUS.READY);
+  const selectionIssues = new Map(
+    readyItems.map((item) => [item.id, readySelectionIssue(item, drafts[item.id], activities)])
   );
+  const eligibleReadyIds = readyItems
+    .filter((item) => !selectionIssues.get(item.id))
+    .map((item) => item.id);
 
   const visibleSelectedItems = useMemo(
     () =>
@@ -246,7 +242,7 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
   const hasFilters = statusFilter !== 'ALL' || Boolean(originFilter);
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" className="review-workspace">
       <Group justify="space-between" align="center" wrap="wrap" gap="xs">
         <Group gap="xs" wrap="wrap">
           <SegmentedControl
@@ -264,6 +260,7 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
             size="xs"
             aria-label="Filter queue by source"
             placeholder="All sources"
+            clearButtonProps={{ 'aria-label': 'Clear source' }}
             clearable
             data={ORIGIN_OPTIONS}
             value={originFilter}
@@ -310,43 +307,63 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
             size="xs"
             leftSection={<IconRefresh size={14} />}
             onClick={() => queryClient.invalidateQueries({ queryKey: queryKeys.inbox })}
+            loading={isFetching && Boolean(error)}
           >
             Refresh
           </Button>
         </Group>
       </Group>
-      {visibleItems.length === 0 ? (
-        <Text c="dimmed" size="sm" ta="center" py="xl">
-          {items.length === 0 || !hasFilters
-            ? 'No items in the Review Queue'
-            : 'No items match the current Review Queue filters'}
-        </Text>
-      ) : (
-        visibleItems.map((item) => (
-          <PendingItem
-            key={item.id}
-            item={item}
-            properties={properties}
-            payers={payers}
-            activities={activities}
-            defaultExpanded={item.id === firstReadyId}
-            selected={selectedIds.has(item.id)}
-            onToggleSelect={toggleSelected}
-            onDraftChange={handleDraftChange}
-            onRetried={(id) =>
-              setSelectedIds((prev) => {
-                if (!prev.has(id)) {
-                  return prev;
-                }
-                const next = new Set(prev);
-                next.delete(id);
-                return next;
-              })
-            }
-            onSaved={handleSaved}
-          />
-        ))
+      {error && (
+        <Alert color="red" title="Could not refresh the Review Queue">
+          {items.length > 0 ? 'Showing the last available items. ' : ''}Use Refresh to try again.
+        </Alert>
       )}
+      {visibleItems.length > 0 && (
+        <div className="review-summary">
+          <Text size="sm" fw={600}>
+            Not yet saved
+          </Text>
+          {readyItems.length > 0 && (
+            <Text size="sm" role="status">
+              Ready for review: {readyItems.length}. Eligible for Select ready:{' '}
+              {eligibleReadyIds.length}.
+            </Text>
+          )}
+        </div>
+      )}
+      {visibleItems.length === 0
+        ? !error && (
+            <Text c="dimmed" size="sm" ta="center" py="xl">
+              {items.length === 0 || !hasFilters
+                ? 'No items in the Review Queue'
+                : 'No items match the current Review Queue filters'}
+            </Text>
+          )
+        : visibleItems.map((item) => (
+            <PendingItem
+              key={item.id}
+              item={item}
+              selectionIssue={selectionIssues.get(item.id)}
+              properties={properties}
+              payers={payers}
+              activities={activities}
+              defaultExpanded={item.id === firstReadyId}
+              selected={selectedIds.has(item.id)}
+              onToggleSelect={toggleSelected}
+              onDraftChange={handleDraftChange}
+              onRetried={(id) =>
+                setSelectedIds((prev) => {
+                  if (!prev.has(id)) {
+                    return prev;
+                  }
+                  const next = new Set(prev);
+                  next.delete(id);
+                  return next;
+                })
+              }
+              onSaved={handleSaved}
+            />
+          ))}
     </Stack>
   );
 }

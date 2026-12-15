@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Anchor, Box, Card, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core';
+import { Anchor, Box, Card, Group, Skeleton, Stack, Text } from '@mantine/core';
 import { COLORS } from '../../designTokens.js';
 import { fmtCurrency, fmtDate } from '../../utils/formatters.js';
 
@@ -21,12 +21,18 @@ function RecentTransactionsCard({
   amountPrefix,
 }) {
   return (
-    <Card withBorder p="lg" radius="sm">
+    <Card withBorder p="md">
       <Group justify="space-between" mb="sm">
         <Text fw={600} size="sm" style={{ color: COLORS.TEXT_STRONG }}>
           {title}
         </Text>
-        <Anchor component={Link} to={to} size="xs" style={{ color: COLORS.ACCENT_TEXT }}>
+        <Anchor
+          component={Link}
+          to={to}
+          size="sm"
+          aria-label={`View all ${title.replace('Recent ', '').toLowerCase()}`}
+          style={{ color: COLORS.ACCENT_TEXT }}
+        >
           View all
         </Anchor>
       </Group>
@@ -60,13 +66,13 @@ function RecentTransactionsCard({
             <Group
               key={row.id}
               justify="space-between"
-              wrap="nowrap"
+              wrap="wrap"
               gap="sm"
               py={8}
               style={{ borderBottom: `1px solid ${COLORS.BORDER_SUBTLE}` }}
             >
               <Box style={{ minWidth: 0 }}>
-                <Text size="sm" lineClamp={1} style={{ color: COLORS.TEXT_STRONG }}>
+                <Text size="sm" style={{ color: COLORS.TEXT_STRONG }}>
                   {row.description}
                 </Text>
                 <Text size="xs" className="bookie-mono-figure" style={{ color: COLORS.TEXT_MUTED }}>
@@ -92,7 +98,7 @@ function RecentTransactionsCard({
 
 export function DashboardRecentLists({ loading, recentIncomes, recentExpenses }) {
   return (
-    <SimpleGrid cols={{ base: 1, md: 2 }}>
+    <>
       <RecentTransactionsCard
         title="Recent Income"
         to="/transactions/income"
@@ -113,6 +119,6 @@ export function DashboardRecentLists({ loading, recentIncomes, recentExpenses })
         amountColor={COLORS.DEBIT}
         amountPrefix="-"
       />
-    </SimpleGrid>
+    </>
   );
 }

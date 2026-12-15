@@ -13,7 +13,7 @@ export function ReceiptUploadCard({
   uploadResult,
 }) {
   return (
-    <Card withBorder p="lg" mb="md">
+    <Card withBorder p="md">
       <Group justify="space-between" mb="md">
         <Title order={4}>Upload Receipt</Title>
         <Button variant="default" size="xs" component={Link} to="/settings">
@@ -44,11 +44,13 @@ export function ReceiptUploadCard({
         <FileInput
           label="Receipt file"
           placeholder="Select PDF or image"
+          styles={{ placeholder: { color: 'var(--bookie-ink-muted)' } }}
           accept="application/pdf,image/*"
           value={receiptFile}
           onChange={onFileChange}
           leftSection={<IconReceipt size={16} />}
-          style={{ flex: 1 }}
+          style={{ flex: '1 1 16rem', minWidth: 0 }}
+          clearButtonProps={{ 'aria-label': 'Clear receipt file' }}
           clearable
         />
         <Button

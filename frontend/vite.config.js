@@ -10,6 +10,8 @@ export default defineConfig({
   // Keep the terminal clean when Tauri is managing the dev server
   clearScreen: false,
   build: {
+    // Keep native light-dark(): the fallback transform cannot infer Mantine's dynamic color-scheme.
+    cssTarget: ['chrome123', 'firefox120', 'safari17.5'],
     outDir: 'dist',
     emptyOutDir: true,
   },

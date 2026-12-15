@@ -151,6 +151,16 @@ async function fillExpenseForm(user, scope, values) {
 }
 
 describe('Expenses', () => {
+  it('recovers from a failed ledger load without showing an empty balance', async () => {
+    mockGetTransactions.mockRejectedValueOnce(new Error('Unavailable'));
+    const { user } = renderWithProviders(<Expenses />);
+    expect(await screen.findByText('Could not load expenses.')).toBeInTheDocument();
+    expect(screen.queryByText('No expense records yet')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Plumbing repair')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Expense summary' })).toHaveTextContent('-$125.00');
+  });
+
   it('renders only expense transactions with their resolved property, payer and category', async () => {
     const { user } = renderExpenses();
 
@@ -166,6 +176,7 @@ describe('Expenses', () => {
     const search = screen.getByPlaceholderText('Search expenses…');
     await user.type(search, 'nomatch');
     expect(await screen.findByText('0 of 1 expenses')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Expense summary' })).not.toHaveTextContent('Total');
     expect(screen.getByText('No expenses match the current filters')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /clear filters/i }));

@@ -2,11 +2,11 @@ import React from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Stack, Tabs, Title } from '@mantine/core';
 import { IconInbox, IconReceipt, IconReceipt2, IconTrendingUp } from '@tabler/icons-react';
-import { COLORS } from '../designTokens.js';
 import Inbox from './Inbox.jsx';
 import Expenses from './Expenses.jsx';
 import Incomes from './Incomes.jsx';
 import Receipts from './Receipts.jsx';
+import './transactions.css';
 
 // Unifies the intake → categorize → finalize task flow (previously split across the
 // separate Inbox/Expenses/Income/Receipts nav items) into one tabbed workspace so users
@@ -24,22 +24,12 @@ export default function Transactions() {
   const active = TABS.find((t) => location.pathname.endsWith(`/${t.value}`))?.value ?? 'review';
 
   return (
-    <Stack gap="md">
+    <Stack gap="md" className="transactions-workspace">
       <Stack gap="xs">
-        <Title
-          order={2}
-          style={{
-            fontSize: '1.375rem',
-            fontWeight: 600,
-            letterSpacing: '-0.02em',
-            color: COLORS.TEXT_STRONG,
-          }}
-        >
-          Transactions
-        </Title>
+        <Title order={2}>Transactions</Title>
 
         <Tabs value={active} onChange={(value) => navigate(`/transactions/${value}`)}>
-          <Tabs.List>
+          <Tabs.List aria-label="Transactions">
             {TABS.map(({ value, label, icon: Icon }) => (
               <Tabs.Tab key={value} value={value} leftSection={<Icon size={14} stroke={1.75} />}>
                 {label}

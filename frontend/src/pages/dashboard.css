@@ -1,0 +1,144 @@
+.cashflow-dashboard {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.cashflow-dashboard .mantine-Input-input::placeholder {
+  color: var(--bookie-ink-muted);
+  opacity: 1;
+}
+.cashflow-dashboard .mantine-InputClearButton-root {
+  min-height: 24px;
+  min-width: 24px;
+}
+.cashflow-scroll:focus-visible {
+  outline-offset: -2px;
+}
+.cashflow-dashboard a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--bookie-accent-text);
+  text-underline-offset: 3px;
+}
+.cashflow-filters {
+  display: grid;
+  grid-template-columns: 12rem 1fr 1fr auto;
+  align-items: end;
+  gap: 12px;
+}
+.cashflow-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px 20px;
+}
+.cashflow-side {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.cashflow-queue.mantine-Card-root {
+  border-inline-start: 4px solid var(--bookie-accent);
+}
+.cashflow-totals {
+  container-type: inline-size;
+}
+.cashflow-totals dl {
+  margin: 12px 0 0;
+  padding-bottom: 10px;
+  border-bottom: 3px double var(--bookie-border-strong);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  text-align: right;
+}
+.cashflow-totals dl > div {
+  flex: 1 0 max-content;
+  max-width: 100%;
+}
+.cashflow-totals dt {
+  font-size: 0.8125rem;
+  color: var(--bookie-ink-muted);
+  font-weight: 500;
+}
+.cashflow-totals dd {
+  margin: 3px 0 0 auto;
+  font-weight: 600;
+  font-size: clamp(1rem, 3.3cqi, 1.625rem);
+  letter-spacing: -0.02em;
+}
+.cashflow-scroll {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.cashflow-scroll table {
+  min-width: 34rem;
+}
+.cashflow-scroll td:first-child {
+  min-width: 7ch;
+  max-width: 22ch;
+}
+.cashflow-scroll .bookie-mono-figure {
+  white-space: nowrap;
+}
+.cashflow-scroll :is(th, td):not(:first-child) {
+  text-align: right;
+}
+.cashflow-scroll td .mantine-Group-root {
+  justify-content: space-between;
+}
+.cashflow-trends {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+.cashflow-trends p {
+  grid-column: 1/-1;
+}
+.cashflow-trends div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+@container (width < 62.5rem) {
+  .cashflow-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cashflow-side {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+@container (width < 49rem) {
+  .cashflow-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (width < 36rem) {
+  .cashflow-totals dl {
+    display: block;
+  }
+  .cashflow-totals dl > div {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .cashflow-totals dl > div:last-child {
+    border-top: 1px solid var(--bookie-border);
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+  .cashflow-totals dd {
+    font-size: 1.125rem;
+  }
+}
+@container (width < 27rem) {
+  .cashflow-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

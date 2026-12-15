@@ -207,7 +207,11 @@ export default function Activities() {
                     />
                   </Table.Td>
                   <Table.Td>
-                    <Badge color={activity.active ? 'green' : 'gray'} variant="light">
+                    <Badge
+                      color={activity.active ? 'green' : 'gray'}
+                      variant="light"
+                      c="var(--bookie-ink)"
+                    >
                       {activity.active ? 'Active' : 'Inactive'}
                     </Badge>
                   </Table.Td>
@@ -246,7 +250,11 @@ export default function Activities() {
                 <Table.Tr key={member.id}>
                   <Table.Td fw={500}>{member.name}</Table.Td>
                   <Table.Td>
-                    <Badge color={member.active ? 'green' : 'gray'} variant="light">
+                    <Badge
+                      color={member.active ? 'green' : 'gray'}
+                      variant="light"
+                      c="var(--bookie-ink)"
+                    >
                       {member.active ? 'Active' : 'Inactive'}
                     </Badge>
                   </Table.Td>

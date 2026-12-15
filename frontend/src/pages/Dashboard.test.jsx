@@ -104,6 +104,19 @@ describe('Dashboard', () => {
     expect(screen.getAllByText('$3,000.00').length).toBeGreaterThan(0);
     expect(screen.getAllByText('$2,700.00').length).toBeGreaterThan(0);
     expect(screen.getByText(/2 items are ready to review/i)).toBeInTheDocument();
+    expect(screen.getByText('Saved cashflow')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Review Queue' })).toHaveAttribute(
+      'href',
+      '/transactions/review'
+    );
+    expect(screen.getByRole('link', { name: 'View all expenses' })).toHaveAttribute(
+      'href',
+      '/transactions/expenses'
+    );
+    expect(screen.getByRole('link', { name: 'View all income' })).toHaveAttribute(
+      'href',
+      '/transactions/income'
+    );
     expect(screen.getByRole('button', { name: 'Export cashflow CSV' })).toBeInTheDocument();
   });
 

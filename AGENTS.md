@@ -3,6 +3,7 @@
 This file contains general instructions for coding agents. Tech-stack-specific guidance is in:
 - **Backend (Java/Spring)**: Guidelines in this file
 - **Frontend (React)**: See `frontend/AGENTS.md`
+- **UI changes**: Follow [Bookie's UI style guide](DESIGN.md) for visual, interaction and accessibility standards.
 
 Product scope, user workflows, trust invariants, and non-goals are in `PRODUCT.md` — read it when
 planning, designing, or changing user-facing behavior.

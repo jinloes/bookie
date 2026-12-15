@@ -183,7 +183,7 @@ export function PendingItemSourcePreview({
             </Group>
             {!receiptInlineOpen && (
               <Text size="xs" c="dimmed">
-                Load the receipt side-by-side to verify extracted fields without leaving this form.
+                View the receipt to check the proposed details before saving.
               </Text>
             )}
             {receiptInlineOpen && loadingReceiptContent && <Loader size="sm" />}

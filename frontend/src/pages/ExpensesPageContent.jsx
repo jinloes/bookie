@@ -1,17 +1,20 @@
 import React from 'react';
-import { Box, Button, Card, Group, Stack, Text } from '@mantine/core';
-import { COLORS } from '../designTokens.js';
-import { fmtCurrency } from '../utils/formatters.js';
+import { Box, Button, Card, Group, Stack } from '@mantine/core';
+import { LedgerSummary } from '../components/LedgerSummary.jsx';
 import { ExpensesFilters } from './ExpensesFilters.jsx';
 import { ExpensesForm } from './ExpensesForm.jsx';
 import { ExpensesTable } from './ExpensesTable.jsx';
 import { IncomesImportDrawer } from './IncomesImportDrawer.jsx';
 
-export function ExpensesPageContent({ pageActions, importForm, expenseForm, filters, table }) {
-  const count = table.expenses.length;
-  const totalCount = table.totalCount ?? count;
-  const totalAmount = table.totalAmount ?? 0;
-
+export function ExpensesPageContent({
+  pageActions,
+  importForm,
+  expenseForm,
+  filters,
+  table,
+  loadError,
+  retryLoad,
+}) {
   return (
     <Stack gap="md">
       <ExpensesForm expenseForm={expenseForm} />
@@ -21,7 +24,7 @@ export function ExpensesPageContent({ pageActions, importForm, expenseForm, filt
         <Box px="md" py="sm">
           <Group justify="space-between" align="center" gap="sm" wrap="wrap">
             <ExpensesFilters filters={filters} />
-            <Group gap="xs" wrap="nowrap">
+            <Group gap="xs" wrap="wrap">
               {pageActions.openImportForm && (
                 <Button size="xs" variant="default" onClick={pageActions.openImportForm}>
                   Import statement
@@ -34,30 +37,23 @@ export function ExpensesPageContent({ pageActions, importForm, expenseForm, filt
           </Group>
         </Box>
 
-        <Box className="bookie-ledger-summary">
-          <Text size="xs" fw={500} style={{ color: COLORS.TEXT_MUTED }}>
-            {filters.hasActiveFilters
-              ? `${count} of ${totalCount} expenses`
-              : `${count} expense${count === 1 ? '' : 's'}`}
-          </Text>
-          {count > 0 && (
-            <Group gap={8} align="baseline" wrap="nowrap">
-              <Text size="xs" style={{ color: COLORS.TEXT_MUTED }}>
-                Total
-              </Text>
-              <Text
-                size="sm"
-                fw={600}
-                className="bookie-mono-figure"
-                style={{ color: COLORS.DEBIT }}
-              >
-                -{fmtCurrency(totalAmount)}
-              </Text>
-            </Group>
-          )}
-        </Box>
+        {loadError ? (
+          <Box p="md" role="alert">
+            Could not load expenses. <Button onClick={() => retryLoad()}>Try again</Button>
+          </Box>
+        ) : (
+          <>
+            <LedgerSummary
+              direction="EXPENSE"
+              count={table.expenses.length}
+              totalCount={table.totalCount}
+              totalAmount={table.totalAmount}
+              filtered={filters.hasActiveFilters}
+            />
 
-        <ExpensesTable table={table} />
+            <ExpensesTable table={table} />
+          </>
+        )}
       </Card>
     </Stack>
   );

@@ -150,6 +150,8 @@ export function useIncomesPage() {
 
   return {
     isLoading: ledger.isLoading,
+    loadError: ledger.loadError,
+    retryLoad: ledger.retryLoad,
     pageActions: {
       openCreateForm,
       openImportForm: importStatement.open,

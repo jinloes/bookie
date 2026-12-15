@@ -7,6 +7,7 @@ export function IncomesFilters({ filters }) {
     <Group gap="xs" wrap="wrap">
       <TextInput
         placeholder="Search income…"
+        aria-label="Search income"
         value={filters.text}
         onChange={(event) => filters.setText(event.target.value)}
         leftSection={<IconSearch size={14} />}
@@ -16,6 +17,8 @@ export function IncomesFilters({ filters }) {
       {filters.yearOptions.length > 0 && (
         <Select
           placeholder="All years"
+          aria-label="Year"
+          clearButtonProps={{ 'aria-label': 'Clear year' }}
           data={filters.yearOptions}
           value={filters.year}
           onChange={filters.setYear}
@@ -27,6 +30,8 @@ export function IncomesFilters({ filters }) {
       {filters.activityOptions.length > 0 && (
         <Select
           placeholder="All activities"
+          aria-label="Activity"
+          clearButtonProps={{ 'aria-label': 'Clear activity' }}
           value={filters.activityId}
           onChange={filters.setActivityId}
           data={filters.activityOptions}
@@ -39,6 +44,8 @@ export function IncomesFilters({ filters }) {
       {filters.ownerOptions.length > 0 && (
         <Select
           placeholder="All household members"
+          aria-label="Household member"
+          clearButtonProps={{ 'aria-label': 'Clear household member' }}
           value={filters.ownerId}
           onChange={filters.setOwnerId}
           data={filters.ownerOptions}
@@ -50,6 +57,8 @@ export function IncomesFilters({ filters }) {
       {filters.propertyOptions.length > 0 && (
         <Select
           placeholder="All properties"
+          aria-label="Property"
+          clearButtonProps={{ 'aria-label': 'Clear property' }}
           value={filters.propertyId}
           onChange={filters.setPropertyId}
           data={filters.propertyOptions}

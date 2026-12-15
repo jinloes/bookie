@@ -33,6 +33,10 @@ const theme = createTheme({
   headings: {
     fontFamily: FONTS.SANS,
     fontWeight: '600',
+    sizes: {
+      h2: { fontSize: '1.375rem' },
+      h3: { fontSize: '1.125rem' },
+    },
   },
   defaultRadius: 'sm',
   components: {
@@ -57,6 +61,9 @@ const theme = createTheme({
       },
     }),
     Button: Button.extend({
+      classNames: (_theme, { color, variant = 'filled' }) => ({
+        root: variant === 'filled' && (!color || color === 'pine') ? 'bookie-primary' : '',
+      }),
       styles: {
         root: {
           fontWeight: 500,
@@ -71,8 +78,6 @@ const theme = createTheme({
           borderBottomColor: COLORS.BORDER,
         },
         tab: {
-          fontWeight: 500,
-          color: COLORS.TEXT_MUTED,
           transition:
             'color 140ms cubic-bezier(0.2, 0, 0, 1), border-color 140ms cubic-bezier(0.2, 0, 0, 1)',
         },

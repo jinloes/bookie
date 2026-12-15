@@ -40,6 +40,7 @@ export function PendingItemHeader({
   expanded,
   onToggleExpand,
   selected = false,
+  selectionIssue = null,
   onToggleSelect = undefined,
   isProcessing,
   isIncome,
@@ -53,11 +54,10 @@ export function PendingItemHeader({
   const summaryParts = buildPendingItemSummaryParts(item);
 
   return (
-    <Group justify="space-between" wrap="nowrap" align="flex-start">
+    <Group className="review-item-heading" justify="space-between" gap="sm" align="flex-start">
       {onToggleSelect && !isProcessing && (
         <Checkbox
-          mt={3}
-          size="xs"
+          size="lg"
           checked={selected}
           onChange={() => onToggleSelect(item.id)}
           aria-label={`Select ${item.subject || item.description || item.counterpartyName || `item ${item.id}`}`}
@@ -66,6 +66,7 @@ export function PendingItemHeader({
       <UnstyledButton
         aria-expanded={expanded}
         aria-controls={`pending-item-content-${item.id}`}
+        aria-describedby={selectionIssue ? `selection-issue-${item.id}` : undefined}
         disabled={isProcessing}
         onClick={onToggleExpand}
         style={{ flex: 1, cursor: isProcessing ? 'default' : 'pointer' }}
@@ -80,11 +81,22 @@ export function PendingItemHeader({
           ) : (
             <Loader size={10} color="blue" />
           )}
-          <Stack gap={0}>
+          <Stack gap={0} miw={0}>
             <Text fw={600} size="sm">
               {item.subject || item.description || item.counterpartyName || '(no subject)'}
             </Text>
             {summaryParts.length > 0 && <Text size="xs">{summaryParts.join(' · ')}</Text>}
+            {selectionIssue && (
+              <Text
+                id={`selection-issue-${item.id}`}
+                aria-hidden="true"
+                size="xs"
+                fw={500}
+                c="var(--bookie-attention)"
+              >
+                {selectionIssue} before using Select ready
+              </Text>
+            )}
             {item.createdAt && (
               <Text size="xs" c="dimmed">
                 Queued {fmtDateTime(item.createdAt)}
@@ -99,11 +111,11 @@ export function PendingItemHeader({
             {importedIncomeSourceLabel(item.origin)}
           </Badge>
         )}
-        <Badge color={STATUS_COLORS[item.state]} variant="light" size="sm">
+        <Badge color={STATUS_COLORS[item.state]} variant="light" data-state={item.state}>
           {STATUS_LABELS[item.state]}
         </Badge>
         {item.state === PENDING_STATUS.READY && (
-          <Badge color={isIncome ? 'green' : 'red'} variant="light" size="sm">
+          <Badge color={isIncome ? 'green' : 'red'} variant="light" data-direction={direction}>
             {direction}
           </Badge>
         )}

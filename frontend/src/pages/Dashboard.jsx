@@ -1,5 +1,16 @@
 import React, { useMemo } from 'react';
-import { Anchor, Alert, Button, Card, Group, Select, Stack, Text } from '@mantine/core';
+import {
+  Anchor,
+  Alert,
+  Button,
+  Card,
+  Group,
+  Select,
+  Skeleton,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core';
 import { Link } from 'react-router-dom';
 import { IconAlertCircle, IconDownload, IconInbox } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -28,6 +39,7 @@ import { useSessionState } from '../hooks/useSessionState.js';
 import { DashboardBreakdowns } from '../components/dashboard/DashboardBreakdowns.jsx';
 import { DashboardRecentLists } from '../components/dashboard/DashboardRecentLists.jsx';
 import { DashboardStatCards } from '../components/dashboard/DashboardStatCards.jsx';
+import './dashboard.css';
 
 export { buildMonthlyBreakdown };
 
@@ -41,11 +53,17 @@ export default function Dashboard() {
   const { effectivePeriod, rangeFrom, rangeTo, breakdownYear, periodFilenameSlug, periodOptions } =
     useMemo(() => resolveDashboardPeriod(period, currentYear), [currentYear, period]);
 
-  const { data: inboxItems = [] } = useInboxQuery();
+  const {
+    data: inboxItems = [],
+    error: inboxError,
+    isLoading: inboxLoading,
+    refetch: refreshInbox,
+  } = useInboxQuery();
   const {
     data: activities = [],
     isLoading: activitiesLoading,
     error: activitiesError,
+    refetch: refreshActivities,
   } = useQuery({
     queryKey: queryKeys.financialActivities,
     queryFn: getFinancialActivities,
@@ -54,6 +72,7 @@ export default function Dashboard() {
     data: cashflowReport,
     isLoading: reportLoading,
     error: reportError,
+    refetch: refreshReport,
   } = useCashflowReport(rangeFrom, rangeTo, { ownerId, activityId });
   const transactionsQueryKey =
     effectivePeriod === 'all'
@@ -63,6 +82,7 @@ export default function Dashboard() {
     data: transactions = [],
     isLoading: transactionsLoading,
     error,
+    refetch: refreshTransactions,
   } = useQuery({
     queryKey: transactionsQueryKey,
     queryFn: () =>
@@ -70,11 +90,11 @@ export default function Dashboard() {
         ? getTransactions()
         : getTransactions({ from: rangeFrom, to: rangeTo }),
   });
-  const { data: properties = [] } = useQuery({
+  const { data: properties } = useQuery({
     queryKey: queryKeys.properties,
     queryFn: getProperties,
   });
-  const { data: payers = [] } = useQuery({
+  const { data: payers } = useQuery({
     queryKey: queryKeys.counterparties,
     queryFn: getCounterparties,
   });
@@ -164,9 +184,11 @@ export default function Dashboard() {
   const pendingCount = inboxItems.filter((item) => item.state === PENDING_STATUS.READY).length;
   const setupItems = [
     outlookStatus.status === 'disconnected' ? { label: 'Connect Outlook', to: '/settings' } : null,
-    receiptSettings?.folderBase ? null : { label: 'Set receipt folder', to: '/settings' },
-    properties.length > 0 ? null : { label: 'Create a property', to: '/properties' },
-    payers.length > 0 ? null : { label: 'Add a counterparty', to: '/payers' },
+    receiptSettings && !receiptSettings.folderBase
+      ? { label: 'Set receipt folder', to: '/settings' }
+      : null,
+    properties?.length === 0 ? { label: 'Create a property', to: '/properties' } : null,
+    payers?.length === 0 ? { label: 'Add a counterparty', to: '/payers' } : null,
   ].filter(Boolean);
 
   const handleOwnerChange = (nextOwnerId) => {
@@ -188,14 +210,26 @@ export default function Dashboard() {
 
   if (error || reportError || activitiesError) {
     return (
-      <Alert icon={<IconAlertCircle size={16} />} color="red" title="Error">
+      <Alert icon={<IconAlertCircle size={16} />} color="red" title="Dashboard unavailable">
         {getErrorMessage(error || reportError || activitiesError, 'Could not load dashboard data.')}
+        <Button
+          display="block"
+          mt="sm"
+          onClick={() => {
+            if (error) refreshTransactions();
+            if (reportError) refreshReport();
+            if (activitiesError) refreshActivities();
+          }}
+        >
+          Try again
+        </Button>
       </Alert>
     );
   }
 
   return (
-    <Stack gap="xl">
+    <Stack gap="md" className="cashflow-dashboard">
+      <Title order={2}>Dashboard</Title>
       {setupItems.length > 0 && (
         <Alert icon={<IconInbox size={16} />} color="blue" title="Finish setup" variant="light">
           <Stack gap={4}>
@@ -211,20 +245,8 @@ export default function Dashboard() {
         </Alert>
       )}
 
-      {pendingCount > 0 && (
-        <Alert color="orange" variant="light" title="Pending items ready">
-          <Text size="sm">
-            {pendingCount} item{pendingCount !== 1 ? 's' : ''} are ready to review in the Review
-            Queue tab.{' '}
-            <Anchor component={Link} to="/transactions/review" size="sm">
-              Open Review Queue
-            </Anchor>
-          </Text>
-        </Alert>
-      )}
-
-      <Card withBorder p="lg" radius="md">
-        <Group align="end" wrap="wrap">
+      <Card withBorder p="md">
+        <div className="cashflow-filters">
           <Select
             label="Period"
             aria-label="Period"
@@ -232,7 +254,6 @@ export default function Dashboard() {
             value={effectivePeriod}
             onChange={(value) => setPeriod(value ?? 'this_year')}
             allowDeselect={false}
-            style={{ width: 190 }}
           />
           <Select
             label="Owner"
@@ -243,7 +264,7 @@ export default function Dashboard() {
             clearable
             searchable
             disabled={activitiesLoading}
-            style={{ flex: 1 }}
+            clearButtonProps={{ 'aria-label': 'Clear owner' }}
           />
           <Select
             label="Activity"
@@ -254,7 +275,7 @@ export default function Dashboard() {
             clearable
             searchable
             disabled={activitiesLoading}
-            style={{ flex: 1 }}
+            clearButtonProps={{ 'aria-label': 'Clear activity' }}
           />
           <Button
             variant="light"
@@ -264,23 +285,56 @@ export default function Dashboard() {
           >
             Export cashflow CSV
           </Button>
-        </Group>
+        </div>
       </Card>
 
-      <DashboardStatCards cashflowReport={cashflowReport} loading={reportLoading} trends={trends} />
-
-      <DashboardRecentLists
-        loading={transactionsLoading}
-        recentIncomes={recentIncomes}
-        recentExpenses={recentExpenses}
-      />
-
-      <DashboardBreakdowns
-        breakdownYear={breakdownYear}
-        monthlyData={monthlyData}
-        maxMonthlyValue={trends.maxMonthlyValue}
-        activityBreakdown={activityBreakdown}
-      />
+      <div className="cashflow-layout">
+        <DashboardStatCards cashflowReport={cashflowReport} loading={reportLoading} />
+        <Stack className="cashflow-side" gap="md">
+          {inboxLoading ? (
+            <Skeleton height={100} />
+          ) : inboxError ? (
+            <Alert color="red" title="Could not load the Review Queue">
+              <Button size="xs" onClick={() => refreshInbox()}>
+                Try again
+              </Button>
+            </Alert>
+          ) : (
+            pendingCount > 0 && (
+              <Card withBorder p="md" className="cashflow-queue">
+                <Text size="sm" fw={600}>
+                  Review Queue for the whole household
+                </Text>
+                <Text size="sm" my={6}>
+                  {pendingCount} {pendingCount === 1 ? 'item is' : 'items are'} ready to review. Not
+                  included in cashflow.
+                </Text>
+                <Anchor component={Link} to="/transactions/review" size="sm" fw={600}>
+                  Open Review Queue
+                </Anchor>
+              </Card>
+            )
+          )}
+          <DashboardRecentLists
+            loading={transactionsLoading}
+            recentIncomes={recentIncomes}
+            recentExpenses={recentExpenses}
+          />
+        </Stack>
+        <Stack gap="md" className="cashflow-detail">
+          {transactionsLoading || reportLoading ? (
+            <Skeleton height={280} />
+          ) : (
+            <DashboardBreakdowns
+              breakdownYear={breakdownYear}
+              monthlyData={monthlyData}
+              maxMonthlyValue={trends.maxMonthlyValue}
+              activityBreakdown={activityBreakdown}
+              trends={trends}
+            />
+          )}
+        </Stack>
+      </div>
     </Stack>
   );
 }

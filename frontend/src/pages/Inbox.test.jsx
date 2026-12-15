@@ -59,6 +59,16 @@ beforeEach(() => {
 });
 
 describe('Inbox unified review queue', () => {
+  it('offers a refresh rather than claiming the queue is empty after a failed load', async () => {
+    mockGetInboxItems.mockRejectedValueOnce(new Error('Unavailable'));
+    const { user } = renderWithProviders(<Inbox />);
+    expect(await screen.findByText('Could not refresh the Review Queue')).toBeInTheDocument();
+    expect(screen.queryByText('No items in the Review Queue')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Synthetic tutoring payment')).toBeInTheDocument();
+    expect(mockSaveInboxItem).not.toHaveBeenCalled();
+  });
+
   it('auto-expands the first ready item, persists edits on Save Income, and advances to the next ready item', async () => {
     /** @type {import('../api/index.js').InboxItemResponse} */
     const secondItem = {
@@ -227,6 +237,10 @@ describe('Inbox unified review queue', () => {
     const { user } = renderWithProviders(<Inbox />);
 
     const selectReadyBtn = await screen.findByRole('button', { name: 'Select ready (1)' });
+    expect(
+      screen.getByText('Ready for review: 2. Eligible for Select ready: 1.')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Choose an activity before using Select ready')).toBeInTheDocument();
     await user.click(selectReadyBtn);
 
     const saveSelectedBtn = await screen.findByRole('button', { name: 'Save selected (1)' });

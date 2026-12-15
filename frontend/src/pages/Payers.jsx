@@ -329,6 +329,7 @@ export default function Payers() {
       <Card withBorder p={0}>
         <Group p="md" style={{ borderBottom: `1px solid ${COLORS.BORDER}` }}>
           <TextInput
+            aria-label="Search counterparties"
             placeholder="Search counterparties…"
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}

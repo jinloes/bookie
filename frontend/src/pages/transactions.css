@@ -1,0 +1,131 @@
+.transactions-workspace {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.transactions-workspace .mantine-Input-input::placeholder,
+.transactions-workspace .mantine-InputPlaceholder-placeholder,
+.transactions-workspace .mantine-FileInput-input [data-placeholder] {
+  color: var(--bookie-ink-muted);
+  opacity: 1;
+}
+.transactions-workspace
+  :is(.mantine-ActionIcon-root, .mantine-InputClearButton-root, .bookie-sort-btn) {
+  min-width: 24px;
+  min-height: 24px;
+}
+.transactions-workspace .mantine-Group-root > .mantine-Stack-root {
+  min-width: 0;
+}
+.transactions-workspace .mantine-Anchor-root {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  color: var(--bookie-accent-text);
+}
+.review-workspace > .mantine-Group-root:first-child {
+  padding: 12px 16px;
+  border: 1px solid var(--bookie-border);
+  background: var(--bookie-surface);
+  border-radius: var(--mantine-radius-sm);
+}
+.review-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  color: var(--bookie-ink-muted);
+}
+.review-item[data-selected] {
+  border-color: var(--bookie-accent);
+  box-shadow: inset 3px 0 var(--bookie-accent);
+}
+.review-item-heading > button {
+  min-width: min(60%, 20rem);
+  text-align: start;
+}
+.review-item-heading .mantine-Badge-root,
+.transactions-workspace .mantine-Badge-root {
+  color: var(--bookie-ink-muted);
+  background: var(--bookie-surface-subtle);
+  font-size: 0.75rem;
+  height: 24px;
+}
+.review-item-heading [data-state='READY'],
+.review-item-heading [data-direction='INCOME'] {
+  color: var(--bookie-credit);
+}
+.review-item-heading [data-state='FAILED'],
+.review-item-heading [data-direction='EXPENSE'],
+.review-form .mantine-InputWrapper-required {
+  color: var(--bookie-debit);
+}
+.review-form {
+  container-type: inline-size;
+}
+.review-form
+  :is(.mantine-NumberInput-input, .mantine-Group-root:first-of-type .mantine-Select-input) {
+  min-height: 52px;
+}
+.review-form .mantine-NumberInput-control {
+  min-width: 25px;
+  min-height: 25px;
+}
+.transactions-workspace .bookie-ledger-row .bookie-row-actions {
+  opacity: 1;
+}
+.transactions-workspace .bookie-ledger-summary {
+  padding-inline-end: calc(76px + var(--mantine-spacing-xs));
+}
+.transactions-workspace .bookie-ledger-row td:nth-child(2) {
+  min-width: 10rem;
+}
+.transactions-workspace .bookie-category-tag {
+  white-space: normal;
+}
+.transactions-workspace .mantine-ScrollArea-viewport:focus-visible {
+  outline-offset: -2px;
+}
+.transactions-workspace button[aria-label^='Preview receipt'] {
+  height: auto;
+  min-height: 30px;
+  min-width: 0;
+}
+.transactions-workspace button[aria-label^='Preview receipt'] .mantine-Button-label {
+  white-space: normal;
+  text-align: start;
+}
+@container (width < 53rem) {
+  .transactions-workspace .bookie-ledger-summary {
+    padding-inline-end: 16px;
+  }
+}
+@container (width < 32rem) {
+  .transactions-workspace .mantine-Tabs-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .transactions-workspace .mantine-Tabs-tab {
+    padding-inline: 4px;
+  }
+  .review-workspace .mantine-SegmentedControl-root {
+    width: 100%;
+  }
+  .review-workspace .mantine-SegmentedControl-label {
+    padding-inline: 4px;
+    white-space: normal;
+  }
+  .review-item-heading > button {
+    min-width: calc(100% - 48px);
+  }
+  .review-item-heading > .mantine-Group-root {
+    margin-inline-start: auto;
+    gap: 6px;
+  }
+}
+@container (width < 22rem) {
+  .review-form > .mantine-Group-root > .mantine-InputWrapper-root {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+}

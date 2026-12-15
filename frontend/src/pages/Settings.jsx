@@ -509,7 +509,12 @@ function AppSection() {
               Start Bookie automatically when you log in.
             </Text>
           </div>
-          <Switch checked={launchAtLogin} onChange={(e) => handleToggle(e.currentTarget.checked)} />
+          <Switch
+            aria-label="Launch at login"
+            size="md"
+            checked={launchAtLogin}
+            onChange={(e) => handleToggle(e.currentTarget.checked)}
+          />
         </Group>
       )}
     </Card>
@@ -610,7 +615,7 @@ export default function Settings() {
         </Text>
       </div>
       <Tabs defaultValue="application">
-        <Tabs.List>
+        <Tabs.List aria-label="Settings">
           <Tabs.Tab value="application">Application</Tabs.Tab>
           <Tabs.Tab value="email">Email Sync</Tabs.Tab>
           <Tabs.Tab value="receipts">Receipt Storage</Tabs.Tab>

@@ -69,8 +69,10 @@ For technical architecture, module boundaries, schemas, and API contracts, see
 
 ### 4. Reporting (`Dashboard` & `Tax Report`)
 
-- **Dashboard:** Cashflow summary (income, expenses, net cashflow, period-over-period trends, and
-  per-activity totals) filterable by date range, household member, and activity, with CSV export.
+- **Dashboard:** Saved cashflow (income, expenses, net cashflow, monthly trends, and per-activity
+  totals) filterable by period, household member, and activity, with CSV export. The Review Queue
+  link counts ready proposals across the whole household, independent of those filters. Proposals
+  are excluded from cashflow until saved.
 - **Tax Report:** Annual Schedule E, Schedule C, and W-2 employment summaries grouped by activity
   and income/expense category with report-line labels, filterable by tax year, household member, and
   activity, with CSV export for tax preparation.

@@ -53,7 +53,12 @@ function CategoryBadge({ category }) {
 function BackupKeyCard({ revealedKey, pending, onReveal, onConfirm }) {
   const [saved, setSaved] = useState(false);
   return (
-    <Alert icon={<IconKey size={16} />} color="yellow" title="Save your backup encryption key">
+    <Alert
+      icon={<IconKey size={16} />}
+      color="yellow"
+      title="Save your backup encryption key"
+      styles={{ title: { color: 'var(--bookie-ink)' } }}
+    >
       <Stack gap="sm">
         <Text size="sm">
           Backups are encrypted. Without this key they cannot be restored, so save it in your

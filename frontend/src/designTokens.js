@@ -1,5 +1,5 @@
 // Centralized design tokens for Bookie's Archival Ledger & Deep Pine visual system
-// across light and dark color schemes. Every foreground/surface pair clears WCAG AA (>= 5.5:1).
+// across light and dark color schemes. See DESIGN.md for supported foreground/surface pairs.
 export const FONTS = {
   SANS: "'IBM Plex Sans', 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif",
   MONO: "'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', ui-monospace, monospace",

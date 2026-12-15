@@ -123,7 +123,7 @@ export default function RentalEmails({ onQueued, refreshKey }) {
             label="Hide queued"
             checked={hideQueued}
             onChange={(e) => setHideQueued(e.currentTarget.checked)}
-            size="xs"
+            size="md"
           />
           <Badge variant="light" color="gray">
             {emails.length} email{emails.length !== 1 ? 's' : ''}

@@ -2,6 +2,13 @@
 
 This file contains instructions for coding agents working on the frontend. General instructions are in the root `AGENTS.md`.
 
+## UI changes
+
+Read [DESIGN.md](../DESIGN.md) before changing a visible surface. Reuse the Mantine theme, Bookie tokens
+and shared components. Apply the guide's review checklist to the built UI, including explicit light
+and dark modes opposite to the OS preference. Update the guide and affected gallery examples when a
+shared pattern changes. Do not use production household data in examples.
+
 ## Architecture
 
 The frontend is a **React + Vite** app delivered as a **Tauri 2** desktop application:
@@ -86,4 +93,3 @@ Manage frontend dependencies carefully:
 - Run `npm audit` before committing to check for security vulnerabilities
 - Keep `package.json` versions reasonable and document pinned versions
 - Rust dependencies for the Tauri wrapper live in `src-tauri/Cargo.toml` — keep those minimal too
-

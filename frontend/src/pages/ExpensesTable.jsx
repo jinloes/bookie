@@ -78,7 +78,7 @@ export function ExpensesTable({ table }) {
     sortBy === column ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
 
   return (
-    <ScrollArea>
+    <ScrollArea viewportProps={{ tabIndex: 0, role: 'region', 'aria-label': 'Expenses ledger' }}>
       <Table miw={840}>
         <Table.Thead>
           <Table.Tr>

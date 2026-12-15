@@ -29,7 +29,7 @@ function MetricCard({ label, value, color = 'gray' }) {
       <Text size="xs" c="dimmed" fw={600}>
         {label}
       </Text>
-      <Text size="xl" fw={800} c={color}>
+      <Text size="xl" fw={600} c={color} className="bookie-mono-figure">
         {value}
       </Text>
     </Card>
@@ -127,10 +127,22 @@ export default function Reconciliation() {
       </Group>
 
       <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>
-        <MetricCard label="Unresolved total" value={state.unresolvedCount} color="orange" />
-        <MetricCard label="Pending income" value={pendingIncomeCount} color="blue" />
-        <MetricCard label="Failed parse items" value={state.failedPending.length} color="red" />
-        <MetricCard label="Resolved receipts" value={state.resolvedCount} color="green" />
+        <MetricCard
+          label="Unresolved total"
+          value={state.unresolvedCount}
+          color="var(--bookie-attention)"
+        />
+        <MetricCard label="Pending income" value={pendingIncomeCount} color="var(--bookie-ink)" />
+        <MetricCard
+          label="Failed parse items"
+          value={state.failedPending.length}
+          color="var(--bookie-debit)"
+        />
+        <MetricCard
+          label="Resolved receipts"
+          value={state.resolvedCount}
+          color="var(--bookie-accent-text)"
+        />
       </SimpleGrid>
 
       <Card withBorder>
