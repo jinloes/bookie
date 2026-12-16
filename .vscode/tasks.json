@@ -1,0 +1,22 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Bookie: compile backend",
+      "type": "process",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "command": "./gradlew",
+      "args": ["classes"],
+      "windows": {
+        "command": "powershell.exe",
+        "args": [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          "if (!$env:JAVA_HOME -and !(Get-Command java.exe -ErrorAction SilentlyContinue)) { $jdk = Get-Item \"$HOME\\.gradle\\jdks\\*21*\\bin\\javac.exe\" | Select-Object -First 1; if ($jdk) { $env:JAVA_HOME = $jdk.Directory.Parent.FullName } }; .\\gradlew.bat classes; exit $LASTEXITCODE"
+        ]
+      },
+      "problemMatcher": []
+    }
+  ]
+}

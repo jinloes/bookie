@@ -6,6 +6,13 @@
       "type": "java",
       "request": "launch",
       "mainClass": "com.bookie.BookieApplication",
+      "preLaunchTask": "Bookie: compile backend",
+      "classPaths": [
+        "${workspaceFolder}/backend/build/classes/java/main",
+        "${workspaceFolder}/backend/build/resources/main",
+        "$Runtime",
+        "!${workspaceFolder}/backend/bin/main"
+      ],
       "cwd": "${workspaceFolder}/backend"
     },
     {
@@ -19,7 +26,7 @@
       "name": "Tauri Dev",
       "type": "node-terminal",
       "request": "launch",
-      "command": "npm run dev:tauri",
+      "command": "npm run dev:tauri:ide",
       "cwd": "${workspaceFolder}/frontend"
     }
   ],

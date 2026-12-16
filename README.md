@@ -189,13 +189,17 @@ npm run dev:tauri
 
 Tauri starts the backend and Vite dev server, waits for backend readiness, and opens the app window.
 
-In IntelliJ, the `Bookie` compound run configuration starts `Bookie Backend` (built and
-debuggable from the IDE) alongside `Bookie Tauri Dev`, which runs `npm run dev:tauri:ide`. That script
+In IntelliJ and VS Code, the `Bookie` compound run configuration starts `Bookie Backend` (built and
+debuggable from the IDE) alongside `Bookie Tauri Dev` (VS Code: `Tauri Dev`), which runs `npm run dev:tauri:ide`. That script
 (`scripts/tauri-dev-ide.mjs`) adds `~/.cargo/bin` (and Homebrew's bin directories on macOS) to the
 inherited `PATH`, because IDEs launched outside a login shell often can't find `cargo`. It then
 applies `src-tauri/tauri.ide.conf.json` so Tauri starts only Vite and waits for the IDE's backend,
 instead of launching a second backend via `gradlew bootRun` that would contend for the H2 file lock
 and `build/classes`.
+
+In VS Code, both `Bookie` and `Bookie Web` run Gradle `classes` before launching `Bookie Backend`.
+The debugger uses Gradle's classes and resources instead of `bin/main` so Spring can read request
+parameter names. Restart the launch after backend changes to recompile them.
 
 ### Restoring a backup
 
