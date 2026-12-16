@@ -8,16 +8,20 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+@Slf4j
 @Service
 public class MsalTokenService implements OutlookAuthorization {
 
@@ -33,6 +37,8 @@ public class MsalTokenService implements OutlookAuthorization {
           "Files.Read",
           "User.Read",
           "offline_access");
+  static final String RECONNECT_REQUIRED_REASON =
+      "Outlook reconnection required: permissions have changed";
 
   private static final int TOKEN_EXPIRY_BUFFER_MINUTES = 5;
   private static final String GRAPH_SCOPE_PREFIX = "https://graph.microsoft.com/";
@@ -63,7 +69,7 @@ public class MsalTokenService implements OutlookAuthorization {
     this.clock = clock;
   }
 
-  private static MsalClient buildClient(
+  static MsalClient buildClient(
       OutlookTokenRepository tokenRepository,
       OutlookProperties properties,
       TokenCacheCrypto tokenCacheCrypto) {
@@ -152,8 +158,12 @@ public class MsalTokenService implements OutlookAuthorization {
     if (msalClient == null) {
       return false;
     }
+    IAuthenticationResult cached = cachedToken.get();
+    if (cached != null && tokenExpiresAfter(cached, TOKEN_EXPIRY_BUFFER_MINUTES)) {
+      return true;
+    }
     try {
-      return !msalClient.accounts().isEmpty();
+      return refreshIfAccountPresent(msalClient).isPresent();
     } catch (Exception e) {
       return false;
     }
@@ -164,16 +174,7 @@ public class MsalTokenService implements OutlookAuthorization {
     if (!isConnected()) {
       return false;
     }
-    IAuthenticationResult cached = cachedToken.get();
-    if (cached != null && tokenExpiresAfter(cached, TOKEN_EXPIRY_BUFFER_MINUTES)) {
-      return hasWholeDriveReadScope(cached);
-    }
-    try {
-      refreshAccessToken();
-      return Boolean.TRUE.equals(wholeDriveReadGranted);
-    } catch (Exception e) {
-      return false;
-    }
+    return Boolean.TRUE.equals(wholeDriveReadGranted);
   }
 
   @Override
@@ -188,10 +189,17 @@ public class MsalTokenService implements OutlookAuthorization {
 
   private IAuthenticationResult refreshAccessToken() {
     MsalClient client = requireMsalClient();
+    return refreshIfAccountPresent(client)
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Outlook not connected"));
+  }
+
+  private Optional<IAuthenticationResult> refreshIfAccountPresent(MsalClient client) {
+    Set<IAccount> accounts = Set.of();
     try {
-      Set<IAccount> accounts = client.accounts();
+      accounts = client.accounts();
       if (accounts.isEmpty()) {
-        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Outlook not connected");
+        return Optional.empty();
       }
       IAccount account = accounts.iterator().next();
       Boolean knownReadGrant = wholeDriveReadGranted;
@@ -200,7 +208,7 @@ public class MsalTokenService implements OutlookAuthorization {
           IAuthenticationResult extended = client.acquireSilently(WHOLE_DRIVE_READ_SCOPES, account);
           cachedToken.set(extended);
           wholeDriveReadGranted = hasWholeDriveReadScope(extended);
-          return extended;
+          return Optional.of(extended);
         } catch (Exception extendedFailure) {
           if (!isCausedByInteractionRequired(extendedFailure)) {
             throw extendedFailure;
@@ -212,18 +220,29 @@ public class MsalTokenService implements OutlookAuthorization {
       IAuthenticationResult result = client.acquireSilently(DEFAULT_SCOPES, account);
       cachedToken.set(result);
       wholeDriveReadGranted = hasWholeDriveReadScope(result);
-      return result;
-    } catch (ResponseStatusException e) {
-      throw e;
+      return Optional.of(result);
     } catch (Exception e) {
       if (isCausedByInteractionRequired(e)) {
         cachedToken.set(null);
         wholeDriveReadGranted = null;
-        throw new ResponseStatusException(
-            HttpStatus.UNAUTHORIZED, "Outlook reconnection required: permissions have changed");
+        evictAccounts(client, accounts);
+        log.warn(
+            "Outlook token requires interactive reconnection (permissions changed or revoked);"
+                + " cleared cached account");
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, RECONNECT_REQUIRED_REASON);
       }
       throw new ResponseStatusException(
           HttpStatus.UNAUTHORIZED, "Token refresh failed: " + e.getMessage());
+    }
+  }
+
+  private void evictAccounts(MsalClient client, Set<IAccount> accounts) {
+    for (IAccount account : CollectionUtils.emptyIfNull(accounts)) {
+      try {
+        client.removeAccount(account);
+      } catch (Exception ex) {
+        log.warn("Failed to remove invalidated Outlook account from token cache", ex);
+      }
     }
   }
 
@@ -299,6 +318,11 @@ public class MsalTokenService implements OutlookAuthorization {
     @Override
     public Set<IAccount> accounts() throws Exception {
       return app.getAccounts().get();
+    }
+
+    @Override
+    public void removeAccount(IAccount account) throws Exception {
+      app.removeAccount(account).get();
     }
   }
 }

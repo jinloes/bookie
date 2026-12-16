@@ -175,11 +175,11 @@ public class OutlookController {
   @GetMapping("/status")
   public Map<String, Boolean> status() {
     boolean connected = outlookAuthorization.isConnected();
-    return Map.of(
-        "connected",
-        connected,
-        "hasWholeDriveRead",
-        connected && outlookAuthorization.hasWholeDriveRead());
+    boolean hasWholeDriveRead = connected && outlookAuthorization.hasWholeDriveRead();
+    if (connected && !hasWholeDriveRead) {
+      connected = outlookAuthorization.isConnected();
+    }
+    return Map.of("connected", connected, "hasWholeDriveRead", hasWholeDriveRead);
   }
 
   @Operation(operationId = "getOutlookRentalEmails")

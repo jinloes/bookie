@@ -24,7 +24,10 @@
   and receipt folders live under Graph's `/drives/{drive-id}/special/approot` (`Apps/Bookie`).
   Optional read-only `Files.Read` is requested incrementally (`includeWholeDriveRead=true`) only
   when external `receiptsImportFolders` are configured; post-save filing copies external-folder
-  receipts into `Apps/Bookie` by tax year while leaving the external scanner file untouched.
+  receipts into `Apps/Bookie` by tax year while leaving the external scanner file untouched. Silent
+  token refresh validates cached accounts when no unexpired token is in memory and evicts accounts
+  requiring interactive re-consent (`MsalInteractionRequiredException`) from the persisted MSAL
+  cache while leaving accounts intact across transient refresh errors.
 - Outlook moves first inspect the current parent folder. Being at the destination is success, and a
   missing source triggers only a bounded destination scan before the adapter returns a typed
   outcome. ID translation is batched and rejects partial, duplicate, erroneous, or ambiguous

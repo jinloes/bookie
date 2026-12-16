@@ -180,8 +180,6 @@ class MsalTokenServiceTest {
     @Test
     void callbackExchangesIncrementalScopesUpdatesCachedTokenAndReportsReadGrant()
         throws Exception {
-      IAccount account = mock(IAccount.class);
-      when(msalClient.accounts()).thenReturn(Set.of(account));
       capturePendingState(true, true);
       IAuthenticationResult granted =
           authResult(
@@ -194,8 +192,10 @@ class MsalTokenServiceTest {
 
       service.handleCallback("auth-code");
 
+      assertThat(service.isConnected()).isTrue();
       assertThat(service.getValidAccessToken()).isEqualTo("token-with-read");
       assertThat(service.hasWholeDriveRead()).isTrue();
+      verify(msalClient, never()).accounts();
       verify(msalClient, never()).acquireSilently(any(), any());
     }
 
@@ -246,11 +246,14 @@ class MsalTokenServiceTest {
     }
 
     @Test
-    void clearsCacheAndReturnsUnauthorizedWhenSilentRefreshRequiresInteraction() throws Exception {
+    void clearsCacheEvictsAccountAndReturnsUnauthorizedWhenSilentRefreshRequiresInteraction()
+        throws Exception {
       IAccount account = mock(IAccount.class);
       when(msalClient.accounts()).thenReturn(Set.of(account));
       MsalInteractionRequiredException interaction = mock(MsalInteractionRequiredException.class);
-      when(msalClient.acquireSilently(any(), eq(account))).thenThrow(interaction);
+      java.util.concurrent.ExecutionException wrapped =
+          new java.util.concurrent.ExecutionException("msal failed", interaction);
+      when(msalClient.acquireSilently(any(), eq(account))).thenThrow(wrapped);
 
       assertThatThrownBy(() -> service.getValidAccessToken())
           .isInstanceOfSatisfying(
@@ -259,10 +262,44 @@ class MsalTokenServiceTest {
                 assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
                 assertThat(ex.getReason()).contains("reconnection required");
               });
+
+      verify(msalClient).removeAccount(account);
     }
 
     @Test
-    void mapsNonInteractionRefreshErrorsToUnauthorized() throws Exception {
+    void stillThrowsReconnectRequiredWhenAccountRemovalFails() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      MsalInteractionRequiredException interaction = mock(MsalInteractionRequiredException.class);
+      when(msalClient.acquireSilently(any(), eq(account))).thenThrow(interaction);
+      org.mockito.Mockito.doThrow(new IllegalStateException("cache write failure"))
+          .when(msalClient)
+          .removeAccount(account);
+
+      assertThatThrownBy(() -> service.getValidAccessToken())
+          .isInstanceOfSatisfying(
+              ResponseStatusException.class,
+              ex -> {
+                assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+                assertThat(ex.getReason()).isEqualTo(MsalTokenService.RECONNECT_REQUIRED_REASON);
+              });
+    }
+
+    @Test
+    void returnsNotConnectedWhenNoAccountsAreCached() throws Exception {
+      when(msalClient.accounts()).thenReturn(Set.of());
+
+      assertThatThrownBy(() -> service.getValidAccessToken())
+          .isInstanceOfSatisfying(
+              ResponseStatusException.class,
+              ex -> {
+                assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+                assertThat(ex.getReason()).isEqualTo("Outlook not connected");
+              });
+    }
+
+    @Test
+    void mapsNonInteractionRefreshErrorsToUnauthorizedWithoutEvictingAccount() throws Exception {
       IAccount account = mock(IAccount.class);
       when(msalClient.accounts()).thenReturn(Set.of(account));
       when(msalClient.acquireSilently(any(), eq(account)))
@@ -272,6 +309,130 @@ class MsalTokenServiceTest {
           .isInstanceOfSatisfying(
               ResponseStatusException.class,
               ex -> assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+
+      verify(msalClient, never()).removeAccount(any());
+    }
+  }
+
+  @Nested
+  class ConnectionValidation {
+
+    @Test
+    void returnsFalseWithoutRefreshingWhenNoAccountIsCached() throws Exception {
+      when(msalClient.accounts()).thenReturn(Set.of());
+
+      assertThat(service.isConnected()).isFalse();
+      assertThat(service.hasWholeDriveRead()).isFalse();
+      verify(msalClient, never()).acquireSilently(any(), any());
+    }
+
+    @Test
+    void warmsCachedTokenOnColdStartWhenSilentRefreshSucceeds() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      IAuthenticationResult extended =
+          authResult(
+              "cold-read-token",
+              NOW.plusSeconds(3600),
+              "Mail.ReadWrite Files.ReadWrite.AppFolder Files.Read User.Read");
+      when(msalClient.acquireSilently(MsalTokenService.WHOLE_DRIVE_READ_SCOPES, account))
+          .thenReturn(extended);
+
+      assertThat(service.isConnected()).isTrue();
+      assertThat(service.hasWholeDriveRead()).isTrue();
+      assertThat(service.getValidAccessToken()).isEqualTo("cold-read-token");
+      verify(msalClient).accounts();
+      verify(msalClient).acquireSilently(MsalTokenService.WHOLE_DRIVE_READ_SCOPES, account);
+    }
+
+    @Test
+    void evictsStaleScopeAccountAndReportsDisconnectedOnColdStart() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      MsalInteractionRequiredException interaction = mock(MsalInteractionRequiredException.class);
+      when(msalClient.acquireSilently(any(), eq(account))).thenThrow(interaction);
+
+      assertThat(service.isConnected()).isFalse();
+      verify(msalClient).removeAccount(account);
+    }
+
+    @Test
+    void preservesCachedAccountWhenColdStartRefreshFailsTransiently() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      when(msalClient.acquireSilently(any(), eq(account)))
+          .thenThrow(new MsalServiceException("temporarily unavailable", "503"));
+
+      assertThat(service.isConnected()).isFalse();
+      verify(msalClient, never()).removeAccount(any());
+    }
+
+    @Test
+    void refreshesExpiringCachedTokenDuringConnectionCheck() throws Exception {
+      IAccount account = mock(IAccount.class);
+      when(msalClient.accounts()).thenReturn(Set.of(account));
+      capturePendingState(false, false);
+      IAuthenticationResult expiring =
+          authResult(
+              "expiring-token",
+              NOW.plusSeconds(300),
+              "Mail.ReadWrite Files.ReadWrite.AppFolder User.Read");
+      when(msalClient.acquireByCode(
+              "code-exp", PROPERTIES.redirectUri(), MsalTokenService.DEFAULT_SCOPES))
+          .thenReturn(expiring);
+      service.handleCallback("code-exp");
+
+      MsalInteractionRequiredException interaction = mock(MsalInteractionRequiredException.class);
+      when(msalClient.acquireSilently(MsalTokenService.DEFAULT_SCOPES, account))
+          .thenThrow(interaction);
+
+      assertThat(service.isConnected()).isFalse();
+      verify(msalClient).removeAccount(account);
+    }
+
+    @Test
+    void publicClientAdapterPersistsAccountRemovalThroughTokenCacheAspect() throws Exception {
+      String initialCache =
+          """
+          {
+            "Account": {
+              "uid.utid-login.microsoftonline.com-consumers": {
+                "home_account_id": "uid.utid",
+                "environment": "login.microsoftonline.com",
+                "realm": "consumers",
+                "local_account_id": "uid",
+                "username": "user@example.com",
+                "authority_type": "MSSTS"
+              }
+            },
+            "AccessToken": {},
+            "RefreshToken": {},
+            "IdToken": {},
+            "AppMetadata": {}
+          }
+          """;
+      AtomicReference<OutlookToken> stored =
+          new AtomicReference<>(new OutlookToken(1L, initialCache));
+      OutlookTokenRepository repository = mock(OutlookTokenRepository.class);
+      when(repository.findById(1L)).thenAnswer(inv -> java.util.Optional.ofNullable(stored.get()));
+      when(repository.save(any()))
+          .thenAnswer(inv -> {
+            OutlookToken saved = inv.getArgument(0);
+            stored.set(saved);
+            return saved;
+          });
+      TokenCacheCrypto crypto = mock(TokenCacheCrypto.class);
+      when(crypto.decrypt(anyString())).thenAnswer(inv -> inv.getArgument(0));
+      when(crypto.encrypt(anyString())).thenAnswer(inv -> inv.getArgument(0));
+
+      MsalClient adapter = MsalTokenService.buildClient(repository, PROPERTIES, crypto);
+      Set<IAccount> before = adapter.accounts();
+      assertThat(before).hasSize(1);
+
+      adapter.removeAccount(before.iterator().next());
+
+      assertThat(adapter.accounts()).isEmpty();
+      assertThat(stored.get().getCacheData()).doesNotContain("user@example.com");
     }
   }
 }

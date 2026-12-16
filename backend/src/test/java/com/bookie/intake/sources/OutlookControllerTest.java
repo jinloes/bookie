@@ -111,6 +111,43 @@ class OutlookControllerTest {
           .andExpect(jsonPath("$.connected").value(true))
           .andExpect(jsonPath("$.hasWholeDriveRead").value(true));
     }
+
+    @Test
+    void reportsDisconnectedWithoutCheckingWholeDriveRead() throws Exception {
+      when(outlookAuthorization.isConnected()).thenReturn(false);
+
+      mockMvc
+          .perform(get("/api/outlook/status"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.connected").value(false))
+          .andExpect(jsonPath("$.hasWholeDriveRead").value(false));
+
+      verify(outlookAuthorization, never()).hasWholeDriveRead();
+    }
+
+    @Test
+    void keepsConnectedTrueForAppFolderOnlyConsent() throws Exception {
+      when(outlookAuthorization.isConnected()).thenReturn(true, true);
+      when(outlookAuthorization.hasWholeDriveRead()).thenReturn(false);
+
+      mockMvc
+          .perform(get("/api/outlook/status"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.connected").value(true))
+          .andExpect(jsonPath("$.hasWholeDriveRead").value(false));
+    }
+
+    @Test
+    void reportsDisconnectedWhenWholeDriveReadCheckInvalidatesStaleSession() throws Exception {
+      when(outlookAuthorization.isConnected()).thenReturn(true, false);
+      when(outlookAuthorization.hasWholeDriveRead()).thenReturn(false);
+
+      mockMvc
+          .perform(get("/api/outlook/status"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.connected").value(false))
+          .andExpect(jsonPath("$.hasWholeDriveRead").value(false));
+    }
   }
 
   @Nested

@@ -7,6 +7,8 @@ import com.bookie.datalifecycle.portable.PortableBackupImporter;
 import com.bookie.datalifecycle.restore.RestoreJournal;
 import com.bookie.datalifecycle.restore.RestoreState;
 import com.bookie.datalifecycle.restore.ShadowRestoreService;
+import com.bookie.integrations.IntegrationException;
+import com.bookie.integrations.IntegrationFailureKind;
 import com.bookie.integrations.onedrive.OneDriveItem;
 import com.bookie.integrations.onedrive.OneDrivePort;
 import com.bookie.integrations.outlook.OutlookAuthorization;
@@ -17,9 +19,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import javax.sql.DataSource;
 import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -226,8 +230,27 @@ public class BackupService {
       pruneDailyBackups();
       log.info("{} portable backup completed: {}", trigger, file.name());
     } catch (Exception e) {
+      Optional<String> reconnectReason = reconnectRequiredReason(e);
+      if (reconnectReason.isPresent()) {
+        log.warn("{} portable backup skipped: {}", trigger, reconnectReason.get());
+        return;
+      }
       log.error("{} portable backup failed", trigger, e);
     }
+  }
+
+  private static Optional<String> reconnectRequiredReason(Throwable error) {
+    if (error instanceof ResponseStatusException rse
+        && HttpStatus.UNAUTHORIZED.equals(rse.getStatusCode())) {
+      return Optional.of(
+          StringUtils.defaultIfBlank(rse.getReason(), "Outlook reconnection required"));
+    }
+    if (error instanceof IntegrationException ie
+        && IntegrationFailureKind.RECONNECT_REQUIRED == ie.getKind()) {
+      return Optional.of(
+          StringUtils.defaultIfBlank(ie.getMessage(), "Outlook reconnection required"));
+    }
+    return Optional.empty();
   }
 
   private void requireBackupPreconditions() throws IOException {

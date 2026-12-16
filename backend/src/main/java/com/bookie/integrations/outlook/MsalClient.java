@@ -19,4 +19,6 @@ interface MsalClient {
   IAuthenticationResult acquireSilently(Set<String> scopes, IAccount account) throws Exception;
 
   Set<IAccount> accounts() throws Exception;
+
+  void removeAccount(IAccount account) throws Exception;
 }
