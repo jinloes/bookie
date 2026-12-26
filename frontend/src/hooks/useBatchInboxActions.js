@@ -33,7 +33,6 @@ export function useBatchInboxActions({ onSaved = undefined } = {}) {
       queryClient.invalidateQueries({ queryKey: queryKeys.outlookRentalEmailsAll }),
       queryClient.invalidateQueries({ queryKey: queryKeys.activityKeywords }),
       queryClient.invalidateQueries({ queryKey: queryKeys.counterpartyKeywords }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.propertyKeywords }),
       queryClient.invalidateQueries({ queryKey: ['reports'] }),
     ]);
   };

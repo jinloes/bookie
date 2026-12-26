@@ -162,10 +162,6 @@ public class FinancialTransaction {
     this.deletedAt = deletedAt;
   }
 
-  public void reactivate() {
-    deletedAt = null;
-  }
-
   void initializeAuditFields(LocalDateTime now) {
     if (createdAt == null) {
       createdAt = now;

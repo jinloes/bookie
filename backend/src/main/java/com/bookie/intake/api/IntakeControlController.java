@@ -1,6 +1,6 @@
 package com.bookie.intake.api;
 
-import com.bookie.intake.sources.AutoImportPollingService;
+import com.bookie.intake.sources.AutoImportService;
 import com.bookie.util.BackgroundWorkControl;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
@@ -9,12 +9,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Lets the desktop app start intake work that no longer runs on a timer in on-demand mode. */
+/** Lets the desktop app start intake work, which runs on no timer. */
 @RestController
 @RequiredArgsConstructor
 public class IntakeControlController {
 
-  private final AutoImportPollingService autoImport;
+  private final AutoImportService autoImport;
   private final BackgroundWorkControl workControl;
 
   public record AutoImportRunResponse(int queued) {}

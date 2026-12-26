@@ -195,12 +195,7 @@ The first character must be { and the last must be }:
     String normalizedDate = normalizeDate(result.date(), receivedDate);
     AutomatedIntakeClassificationService.Resolution classification =
         classificationService.resolve(
-            direction,
-            configuredActivityId,
-            resolvedPropertyName,
-            result.keywords(),
-            resolvedPayerName,
-            normalizedDate == null ? null : LocalDate.parse(normalizedDate));
+            direction, configuredActivityId, resolvedPropertyName, result.keywords());
     FinancialActivity activity = classification.activity();
     String activityPropertyName =
         activity.getProperty() != null ? activity.getProperty().getName() : resolvedPropertyName;

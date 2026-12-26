@@ -24,9 +24,6 @@ class ReportingOpenApiContractTest {
         .andExpect(
             jsonPath("$.paths['/api/reports/cashflow'].get.operationId").value("getCashflowReport"))
         .andExpect(
-            jsonPath("$.paths['/api/reports/schedule-e'].get.operationId")
-                .value("getScheduleEReport"))
-        .andExpect(
             jsonPath("$.paths['/api/reports/tax-summary'].get.operationId")
                 .value("getTaxSummaryReport"))
         .andExpect(
@@ -39,9 +36,7 @@ class ReportingOpenApiContractTest {
             jsonPath("$.components.schemas.ActivityCashflowResponse.properties.netCashflow")
                 .exists())
         .andExpect(
-            jsonPath("$.components.schemas.ScheduleEReportResponse.properties.activities").exists())
-        .andExpect(
-            jsonPath("$.components.schemas.ScheduleEActivityResponse.properties.categories")
+            jsonPath("$.components.schemas.TaxSummaryActivityResponse.properties.leftOutCategories")
                 .exists())
         .andExpect(
             jsonPath("$.components.schemas.CategoryTotalResponse.properties.category").exists());

@@ -5,29 +5,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import com.bookie.catalog.activity.application.ActivityCatalog;
-import com.bookie.catalog.activity.domain.ActivityType;
 import com.bookie.catalog.activity.domain.FinancialActivity;
 import com.bookie.catalog.activity.domain.TaxTreatment;
 import com.bookie.catalog.category.application.CategoryCatalog;
 import com.bookie.catalog.category.domain.NeutralCategory;
 import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.catalog.financialcategory.application.FinancialCategoryService.CompatibleCategory;
+import com.bookie.catalog.reportpolicy.application.ReportPolicy;
 import com.bookie.catalog.reportpolicy.application.ReportPolicyParityException;
-import com.bookie.catalog.reportpolicy.application.ReportPolicyResolution;
 import com.bookie.catalog.reportpolicy.application.ReportPolicyResolver;
-import com.bookie.catalog.reportpolicy.application.ReportingProfileResolution;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfile;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfileKey;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,74 +30,43 @@ import org.springframework.web.server.ResponseStatusException;
 @ExtendWith(MockitoExtension.class)
 class FinancialCategoryServiceTest {
 
-  private static final LocalDate EFFECTIVE_ON = LocalDate.of(2026, 6, 15);
-  private static final LocalDate PERIOD_START = LocalDate.of(2026, 1, 1);
-  private static final LocalDate PERIOD_END = LocalDate.of(2026, 12, 31);
+  private static final TransactionDirection INCOME = TransactionDirection.INCOME;
+  private static final TransactionDirection EXPENSE = TransactionDirection.EXPENSE;
 
   @Mock private CategoryCatalog categoryCatalog;
   @Mock private ActivityCatalog activityCatalog;
   @Mock private ReportPolicyResolver reportPolicyResolver;
 
-  private FinancialCategoryService service;
-  private FinancialActivity teaching;
+  @InjectMocks private FinancialCategoryService service;
 
-  @Nested
-  class DefaultFor {
+  private final FinancialActivity teaching = activity(TaxTreatment.W2);
+  private final NeutralCategory wages = category(1L, "WAGES", INCOME);
+  private final NeutralCategory rentalIncome = category(2L, "RENTAL_INCOME", INCOME);
+  private final NeutralCategory educatorExpense = category(3L, "EDUCATOR_EXPENSE", EXPENSE);
 
-    @Test
-    void resolvesTheDefaultCategoryAtTheClockDate() {
-      NeutralCategory category =
-          category(3L, "EMPLOYMENT_OTHER_EXPENSE", TransactionDirection.EXPENSE, true);
-      ReportingProfile w2 = profile(ReportingProfileKey.W2, true);
-      when(reportPolicyResolver.resolveProfile(10L, EFFECTIVE_ON))
-          .thenReturn(new ReportingProfileResolution.Resolved(w2));
-      when(reportPolicyResolver.resolveNeutral(10L, category, EFFECTIVE_ON))
-          .thenReturn(resolved(category, w2, null));
-      when(categoryCatalog.findByKey("EMPLOYMENT_OTHER_EXPENSE")).thenReturn(Optional.of(category));
-
-      assertThat(service.defaultFor(teaching, TransactionDirection.EXPENSE)).isEqualTo(category);
-    }
-
-    @Test
-    void resolvesRentalDefaultCategoryWhenActivityIsScheduleE() {
-      NeutralCategory category = category(4L, "RENTAL_INCOME", TransactionDirection.INCOME, true);
-      ReportingProfile scheduleE = profile(ReportingProfileKey.SCHEDULE_E, true);
-      when(reportPolicyResolver.resolveProfile(10L, EFFECTIVE_ON))
-          .thenReturn(new ReportingProfileResolution.Resolved(scheduleE));
-      when(reportPolicyResolver.resolveNeutral(10L, category, EFFECTIVE_ON))
-          .thenReturn(resolved(category, scheduleE, "Rents received"));
-      when(categoryCatalog.findByKey("RENTAL_INCOME")).thenReturn(Optional.of(category));
-
-      assertThat(service.defaultFor(teaching, TransactionDirection.INCOME)).isEqualTo(category);
-    }
+  private static FinancialActivity activity(TaxTreatment treatment) {
+    return FinancialActivity.builder().id(10L).name("Activity").taxTreatment(treatment).build();
   }
 
-  @BeforeEach
-  void setUp() {
-    service =
-        new FinancialCategoryService(
-            Clock.fixed(Instant.parse("2026-06-15T12:00:00Z"), ZoneOffset.UTC),
-            categoryCatalog,
-            activityCatalog,
-            reportPolicyResolver);
-    teaching =
-        FinancialActivity.builder()
-            .id(10L)
-            .name("Teaching")
-            .activityType(ActivityType.EMPLOYMENT)
-            .taxTreatment(TaxTreatment.W2)
-            .active(true)
-            .build();
+  private static NeutralCategory category(Long id, String key, TransactionDirection direction) {
+    return NeutralCategory.builder()
+        .id(id)
+        .key(key)
+        .label(key)
+        .direction(direction)
+        .active(true)
+        .build();
+  }
+
+  private void policy(TaxTreatment treatment, Map<Long, String> lines) {
+    when(reportPolicyResolver.policyFor(treatment)).thenReturn(new ReportPolicy(treatment, lines));
   }
 
   @Nested
-  class PolicyResolution {
+  class FindCompatible {
 
     @Test
-    void returnsTheActiveCatalogWithoutAnActivityOrDirectionFilter() {
-      NeutralCategory wages = category(1L, "WAGES", TransactionDirection.INCOME, true);
-      NeutralCategory educatorExpense =
-          category(2L, "EDUCATOR_EXPENSE", TransactionDirection.EXPENSE, true);
+    void returnsEveryActiveCategoryWithoutAnActivity() {
       when(categoryCatalog.findAllActive()).thenReturn(List.of(educatorExpense, wages));
 
       assertThat(service.findCompatible(null, null))
@@ -112,114 +76,84 @@ class FinancialCategoryServiceTest {
     }
 
     @Test
-    void returnsOnlyPolicyCompatibleCategoriesForAnActivity() {
-      NeutralCategory wages = category(1L, "WAGES", TransactionDirection.INCOME, true);
-      NeutralCategory rentalIncome =
-          category(2L, "RENTAL_INCOME", TransactionDirection.INCOME, true);
-      ReportingProfile w2 = profile(ReportingProfileKey.W2, true);
+    void returnsTheCategoriesOfTheActivitysTreatmentWithTheirLines() {
       when(activityCatalog.findActiveById(10L)).thenReturn(teaching);
-      when(categoryCatalog.findAllActive()).thenReturn(List.of(rentalIncome, wages));
-      when(reportPolicyResolver.resolveProfile(10L, EFFECTIVE_ON))
-          .thenReturn(new ReportingProfileResolution.Resolved(w2));
-      when(reportPolicyResolver.resolveNeutral(10L, wages, EFFECTIVE_ON))
-          .thenReturn(resolved(wages, w2, null));
-      when(reportPolicyResolver.resolveNeutral(10L, rentalIncome, EFFECTIVE_ON))
-          .thenReturn(
-              new ReportPolicyResolution.Missing(
-                  ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING));
+      when(categoryCatalog.findAllActive())
+          .thenReturn(List.of(rentalIncome, wages, educatorExpense));
+      policy(TaxTreatment.W2, Map.of(1L, "Box 1", 3L, "Schedule 1"));
 
-      assertThat(service.findCompatible(TransactionDirection.INCOME, 10L))
-          .containsExactly(new CompatibleCategory(wages, "W2", null));
-    }
-
-    @Test
-    void failsClosedWhenCategoryInventoryIsAmbiguous() {
-      NeutralCategory wages = category(1L, "WAGES", TransactionDirection.INCOME, true);
-      ReportingProfile w2 = profile(ReportingProfileKey.W2, true);
-      when(activityCatalog.findActiveById(10L)).thenReturn(teaching);
-      when(categoryCatalog.findAllActive()).thenReturn(List.of(wages));
-      when(reportPolicyResolver.resolveProfile(10L, EFFECTIVE_ON))
-          .thenReturn(new ReportingProfileResolution.Resolved(w2));
-      when(reportPolicyResolver.resolveNeutral(10L, wages, EFFECTIVE_ON))
-          .thenReturn(
-              new ReportPolicyResolution.Ambiguous(
-                  ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING, 2));
-
-      assertThatThrownBy(() -> service.findCompatible(TransactionDirection.INCOME, 10L))
-          .isInstanceOf(ReportPolicyParityException.class);
+      assertThat(service.findCompatible(INCOME, 10L))
+          .containsExactly(new CompatibleCategory(wages, "W2", "Box 1"));
     }
   }
 
   @Nested
-  class PolicyPlacement {
+  class Resolve {
 
     @Test
-    void acceptsPolicyPlacementByIdOrKey() {
-      NeutralCategory category = category(4L, "ADVERTISING", TransactionDirection.EXPENSE, true);
-      ReportingProfile w2 = profile(ReportingProfileKey.W2, true);
-      when(categoryCatalog.findById(4L)).thenReturn(Optional.of(category));
-      when(reportPolicyResolver.resolveNeutral(10L, category, EFFECTIVE_ON))
-          .thenReturn(resolved(category, w2, "5"));
+    void acceptsAMatchingCategoryByIdOrKey() {
+      when(categoryCatalog.findById(1L)).thenReturn(Optional.of(wages));
+      when(categoryCatalog.findByKey("WAGES")).thenReturn(Optional.of(wages));
+      policy(TaxTreatment.W2, Map.of(1L, "Box 1"));
 
-      assertThat(service.resolve(4L, null, TransactionDirection.EXPENSE, teaching, EFFECTIVE_ON))
-          .isSameAs(category);
+      assertThat(service.resolve(1L, null, INCOME, teaching)).isSameAs(wages);
+      assertThat(service.resolve(null, "WAGES", INCOME, teaching)).isSameAs(wages);
     }
 
     @Test
-    void rejectsUnmappedCategoryForActivityProfile() {
-      NeutralCategory category = category(4L, "ADVERTISING", TransactionDirection.EXPENSE, true);
-      when(categoryCatalog.findById(4L)).thenReturn(Optional.of(category));
-      when(reportPolicyResolver.resolveNeutral(10L, category, EFFECTIVE_ON))
-          .thenReturn(
-              new ReportPolicyResolution.Missing(
-                  ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING));
+    void rejectsACategoryOfAnotherTreatment() {
+      when(categoryCatalog.findById(2L)).thenReturn(Optional.of(rentalIncome));
+      policy(TaxTreatment.W2, Map.of(1L, "Box 1"));
 
-      assertThatThrownBy(
-              () -> service.resolve(4L, null, TransactionDirection.EXPENSE, teaching, EFFECTIVE_ON))
+      assertThatThrownBy(() -> service.resolve(2L, null, INCOME, teaching))
           .isInstanceOf(ResponseStatusException.class)
-          .hasMessageContaining("does not match");
+          .hasMessageContaining("does not match the selected activity's tax treatment");
     }
 
     @Test
-    void rejectsInactiveMappingOrDirectionMismatch() {
-      NeutralCategory category = category(4L, "ADVERTISING", TransactionDirection.EXPENSE, true);
-      ReportingProfile w2 = profile(ReportingProfileKey.W2, true);
-      when(categoryCatalog.findById(4L)).thenReturn(Optional.of(category));
-      when(reportPolicyResolver.resolveNeutral(10L, category, EFFECTIVE_ON))
-          .thenReturn(new ReportPolicyResolution.Resolved(category, w2, "5", false));
+    void rejectsAnInactiveCategoryOrAnotherDirection() {
+      NeutralCategory inactive = category(4L, "OLD", INCOME);
+      inactive.setActive(false);
+      when(categoryCatalog.findById(1L)).thenReturn(Optional.of(wages));
+      when(categoryCatalog.findById(4L)).thenReturn(Optional.of(inactive));
 
-      assertThatThrownBy(
-              () -> service.resolve(4L, null, TransactionDirection.EXPENSE, teaching, EFFECTIVE_ON))
-          .isInstanceOf(ResponseStatusException.class);
-      assertThatThrownBy(
-              () -> service.resolve(4L, null, TransactionDirection.INCOME, teaching, EFFECTIVE_ON))
-          .isInstanceOf(ResponseStatusException.class);
+      assertThatThrownBy(() -> service.resolve(1L, null, EXPENSE, teaching))
+          .hasMessageContaining("direction does not match");
+      assertThatThrownBy(() -> service.resolve(4L, null, INCOME, teaching))
+          .hasMessageContaining("inactive");
     }
   }
 
-  private NeutralCategory category(
-      Long id, String key, TransactionDirection direction, boolean active) {
-    return NeutralCategory.builder()
-        .id(id)
-        .key(key)
-        .label(key)
-        .direction(direction)
-        .active(active)
-        .system(true)
-        .build();
-  }
+  @Nested
+  class DefaultFor {
 
-  private ReportingProfile profile(ReportingProfileKey key, boolean active) {
-    return ReportingProfile.builder()
-        .id((long) key.ordinal() + 1)
-        .key(key)
-        .label(key.name())
-        .active(active)
-        .build();
-  }
+    @ParameterizedTest
+    @CsvSource({
+      "SCHEDULE_E, INCOME, RENTAL_INCOME",
+      "SCHEDULE_E, EXPENSE, OTHER_EXPENSE",
+      "SCHEDULE_C, INCOME, SERVICE_INCOME",
+      "SCHEDULE_C, EXPENSE, OTHER_EXPENSE",
+      "W2, INCOME, WAGES",
+      "W2, EXPENSE, EMPLOYMENT_OTHER_EXPENSE",
+      "NONE, INCOME, OTHER_INCOME",
+      "NONE, EXPENSE, OTHER_EXPENSE"
+    })
+    void dependsOnTheTreatmentAndDirection(
+        TaxTreatment treatment, TransactionDirection direction, String key) {
+      NeutralCategory category = category(5L, key, direction);
+      when(categoryCatalog.findByKey(key)).thenReturn(Optional.of(category));
+      policy(treatment, Map.of(5L, "Line"));
 
-  private ReportPolicyResolution.Resolved resolved(
-      NeutralCategory category, ReportingProfile profile, String taxLine) {
-    return new ReportPolicyResolution.Resolved(category, profile, taxLine, category.isActive());
+      assertThat(service.defaultFor(activity(treatment), direction)).isSameAs(category);
+    }
+
+    @Test
+    void failsWhenTheDefaultIsNotInTheRules() {
+      when(categoryCatalog.findByKey("WAGES")).thenReturn(Optional.of(wages));
+      policy(TaxTreatment.W2, Map.of(3L, "Schedule 1"));
+
+      assertThatThrownBy(() -> service.defaultFor(teaching, INCOME))
+          .isInstanceOf(ReportPolicyParityException.class);
+    }
   }
 }

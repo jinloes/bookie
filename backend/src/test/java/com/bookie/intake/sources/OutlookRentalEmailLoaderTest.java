@@ -71,7 +71,7 @@ class OutlookRentalEmailLoaderTest {
     }
 
     @Test
-    void paginatesDeduplicatesSortsAndAggregatesAllInboxStates() {
+    void paginatesDeduplicatesAndSortsAndKnowsWhatIsQueued() {
       FolderSetting expandedWithActivity = new FolderSetting("f-act", true, 7L);
       FolderSetting unexpandedRental = new FolderSetting("f-rent", false, null);
       FolderSetting blankSetting = new FolderSetting(" ", true, null);
@@ -142,15 +142,14 @@ class OutlookRentalEmailLoaderTest {
       assertThat(firstPage.emails()).hasSize(10);
       assertThat(firstPage.emails().get(0).id()).isEqualTo("m-11");
       assertThat(firstPage.emails().get(0).activityId()).isEqualTo(7L);
-      assertThat(firstPage.emails().get(0).inboxItemId()).isEqualTo(101L);
-      assertThat(firstPage.emails().get(0).inboxState()).isEqualTo("PROCESSING");
-      assertThat(firstPage.emails().get(1).inboxState()).isEqualTo("FAILED");
-      assertThat(firstPage.emails().get(2).inboxState()).isEqualTo("READY");
-      assertThat(firstPage.emails().get(3).inboxState()).isNull();
       assertThat(secondPage.hasMore()).isFalse();
       assertThat(secondPage.emails())
           .extracting(OutlookEmail::id)
           .containsExactly("m-1", "imm-only");
+      assertThat(loader.listUnqueuedRentalEmails(2026))
+          .extracting(OutlookEmail::id)
+          .hasSize(9)
+          .doesNotContain("m-11", "m-10", "m-9");
     }
 
     @Test
@@ -240,6 +239,7 @@ class OutlookRentalEmailLoaderTest {
       InboxArtifact... artifacts) {
     return InboxItem.builder()
         .id(id)
+        .origin(ExpenseSource.OUTLOOK_EMAIL)
         .sourceId(sourceId)
         .immutableSourceId(immutableSourceId)
         .state(state)

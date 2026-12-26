@@ -1,11 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
-import {
-  deleteActivityKeyword,
-  deleteCounterpartyKeyword,
-  deletePropertyKeyword,
-} from '../api/index.js';
+import { deleteActivityKeyword, deleteCounterpartyKeyword } from '../api/index.js';
 import { queryKeys } from '../queryKeys.js';
 import { getErrorMessage } from '../utils/errors.js';
 
@@ -18,16 +14,12 @@ const RULE_CONFIG = {
     fn: deleteCounterpartyKeyword,
     queryKey: queryKeys.counterpartyKeywords,
   },
-  property: {
-    fn: deletePropertyKeyword,
-    queryKey: queryKeys.propertyKeywords,
-  },
 };
 
 /**
  * Deletes a learned keyword association and invalidates the corresponding keyword query cache.
  *
- * @param {'activity' | 'counterparty' | 'property'} kind
+ * @param {'activity' | 'counterparty'} kind
  */
 export function useDeleteKeywordRule(kind) {
   const queryClient = useQueryClient();

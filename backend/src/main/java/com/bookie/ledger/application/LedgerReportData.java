@@ -36,15 +36,6 @@ public final class LedgerReportData {
     }
   }
 
-  public record ScheduleETotals(
-      List<ActivityTotal> incomeTotals, List<ActivityCategoryTotal> expenseTotals) {
-
-    public ScheduleETotals {
-      incomeTotals = List.copyOf(incomeTotals);
-      expenseTotals = List.copyOf(expenseTotals);
-    }
-  }
-
   public record TaxSummaryTotals(
       List<ActivityCategoryTotal> incomeTotals, List<ActivityCategoryTotal> expenseTotals) {
 

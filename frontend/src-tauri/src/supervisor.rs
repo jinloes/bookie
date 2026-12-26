@@ -1,9 +1,5 @@
 #[cfg(not(debug_assertions))]
-use crate::backend::{
-    start_backend, wait_for_backend, BACKEND_PROCESS, INTENTIONAL_BACKEND_RESTART,
-};
-#[cfg(not(debug_assertions))]
-use std::sync::atomic::Ordering;
+use crate::backend::{start_backend, wait_for_backend, BACKEND_PROCESS};
 #[cfg(not(debug_assertions))]
 use std::time::Duration;
 #[cfg(not(debug_assertions))]
@@ -23,7 +19,6 @@ const MAX_BACKEND_RESTART_ATTEMPTS: u32 = 3;
 #[derive(Debug, PartialEq, Eq)]
 #[cfg_attr(debug_assertions, allow(dead_code))]
 enum SupervisorAction {
-    Idle,
     ResetHealthy,
     Restart,
     GiveUp,
@@ -33,16 +28,9 @@ enum SupervisorAction {
 // Pure decision step for `supervise_backend`, kept outside the release-only cfg so it is unit
 // tested. `gave_up` stops the give-up dialog reappearing on every poll while the backend stays down.
 #[cfg_attr(debug_assertions, allow(dead_code))]
-fn supervisor_action(
-    exited: bool,
-    intentional: bool,
-    attempts: u32,
-    gave_up: bool,
-) -> SupervisorAction {
+fn supervisor_action(exited: bool, attempts: u32, gave_up: bool) -> SupervisorAction {
     if !exited {
         SupervisorAction::ResetHealthy
-    } else if intentional {
-        SupervisorAction::Idle
     } else if gave_up {
         SupervisorAction::AlreadyGaveUp
     } else if attempts >= MAX_BACKEND_RESTART_ATTEMPTS {
@@ -64,9 +52,6 @@ pub(crate) fn supervise_backend(app_handle: AppHandle, data_dir: Option<std::pat
     loop {
         std::thread::sleep(Duration::from_secs(SUPERVISION_POLL_SECS));
 
-        if INTENTIONAL_BACKEND_RESTART.load(Ordering::Acquire) {
-            continue;
-        }
         let exited = {
             let mut guard = BACKEND_PROCESS.lock().unwrap();
             match guard.as_mut() {
@@ -74,10 +59,9 @@ pub(crate) fn supervise_backend(app_handle: AppHandle, data_dir: Option<std::pat
                 None => false,
             }
         };
-        let intentional = INTENTIONAL_BACKEND_RESTART.load(Ordering::Acquire);
 
-        match supervisor_action(exited, intentional, restart_attempts, gave_up) {
-            SupervisorAction::Idle | SupervisorAction::AlreadyGaveUp => continue,
+        match supervisor_action(exited, restart_attempts, gave_up) {
+            SupervisorAction::AlreadyGaveUp => continue,
             SupervisorAction::ResetHealthy => {
                 // backend has been healthy since the last restart; reset backoff
                 restart_attempts = 0;
@@ -131,7 +115,7 @@ mod tests {
     #[test]
     fn supervisor_resets_when_backend_is_healthy() {
         assert_eq!(
-            supervisor_action(false, false, 2, false),
+            supervisor_action(false, 2, false),
             SupervisorAction::ResetHealthy
         );
     }
@@ -139,23 +123,15 @@ mod tests {
     #[test]
     fn supervisor_resets_after_giving_up_once_backend_is_healthy_again() {
         assert_eq!(
-            supervisor_action(false, false, MAX_BACKEND_RESTART_ATTEMPTS, true),
+            supervisor_action(false, MAX_BACKEND_RESTART_ATTEMPTS, true),
             SupervisorAction::ResetHealthy
-        );
-    }
-
-    #[test]
-    fn supervisor_ignores_exit_during_intentional_restart() {
-        assert_eq!(
-            supervisor_action(true, true, 0, false),
-            SupervisorAction::Idle
         );
     }
 
     #[test]
     fn supervisor_restarts_while_attempts_remain() {
         assert_eq!(
-            supervisor_action(true, false, MAX_BACKEND_RESTART_ATTEMPTS - 1, false),
+            supervisor_action(true, MAX_BACKEND_RESTART_ATTEMPTS - 1, false),
             SupervisorAction::Restart
         );
     }
@@ -163,7 +139,7 @@ mod tests {
     #[test]
     fn supervisor_gives_up_when_attempts_are_exhausted() {
         assert_eq!(
-            supervisor_action(true, false, MAX_BACKEND_RESTART_ATTEMPTS, false),
+            supervisor_action(true, MAX_BACKEND_RESTART_ATTEMPTS, false),
             SupervisorAction::GiveUp
         );
     }
@@ -171,7 +147,7 @@ mod tests {
     #[test]
     fn supervisor_does_not_give_up_again_while_backend_stays_down() {
         assert_eq!(
-            supervisor_action(true, false, MAX_BACKEND_RESTART_ATTEMPTS, true),
+            supervisor_action(true, MAX_BACKEND_RESTART_ATTEMPTS, true),
             SupervisorAction::AlreadyGaveUp
         );
     }

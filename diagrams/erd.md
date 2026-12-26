@@ -1,9 +1,7 @@
 # Bookie Entity-Relationship Diagrams
 
 The schema is split into bounded views so the Mermaid diagrams remain readable. These diagrams show
-application-owned tables and their important columns and relationships as of Flyway V25 (V20 retired
-the legacy expense, income, pending and payer-mirror tables; V25 retired `financial_categories`,
-`legacy_category_map`, legacy category-history tables, and the embedded JobRunr tables).
+application-owned tables and their important columns and relationships as of Flyway V27.
 
 ## Catalog and Report Policy
 
@@ -56,14 +54,6 @@ erDiagram
     BOOLEAN active
   }
 
-  ACTIVITY_REPORTING_PROFILE_ASSIGNMENTS {
-    BIGINT id PK
-    BIGINT activity_id FK
-    BIGINT reporting_profile_id FK
-    DATE effective_from
-    DATE effective_to
-  }
-
   CATEGORY_REPORTING_MAPPINGS {
     BIGINT id PK
     BIGINT neutral_category_id FK
@@ -91,13 +81,14 @@ erDiagram
   HOUSEHOLD_MEMBERS ||--o{ FINANCIAL_ACTIVITIES : owns
   PROPERTIES o|--o| FINANCIAL_ACTIVITIES : contextualizes
   PROPERTIES ||--o{ PROPERTY_ACCOUNTS : has
-  FINANCIAL_ACTIVITIES ||--o{ ACTIVITY_REPORTING_PROFILE_ASSIGNMENTS : receives
-  REPORTING_PROFILES ||--o{ ACTIVITY_REPORTING_PROFILE_ASSIGNMENTS : assigns
   NEUTRAL_CATEGORIES ||--o{ CATEGORY_REPORTING_MAPPINGS : classifies
   REPORTING_PROFILES ||--o{ CATEGORY_REPORTING_MAPPINGS : scopes
   COUNTERPARTIES ||--o{ COUNTERPARTY_ALIASES : has
   COUNTERPARTIES ||--o{ COUNTERPARTY_ACCOUNTS : has
 ```
+
+`financial_activities.tax_treatment` holds the `profile_key` of the activity's reporting profile. It is
+matched by value, not by a foreign key.
 
 V20 renamed `payers`, `payer_aliases` and `payer_accounts` to `counterparties`,
 `counterparty_aliases` and `counterparty_accounts` (column `payer_id` → `counterparty_id`) after
@@ -251,9 +242,7 @@ erDiagram
 `inbox_items` is the only intake table. `neutral_category_id` references `neutral_categories` and
 `selected_counterparty_id` references `counterparties`. `background_jobs` is the single durable
 outbox table: each job references either `inbox_item_id` or `source_external_id` (enforced by
-`ck_background_jobs_subject`), and active claims stamp `lease_owner` and `lease_expires_at`. V22
-dropped the V21 `EVENT_PUBLICATION` registry, and V25 dropped `background_jobs.execution_*` and the
-`jobrunr_*` tables.
+`ck_background_jobs_subject`), and active claims stamp `lease_owner` and `lease_expires_at`.
 
 ## Classification and Integration Settings
 
@@ -322,13 +311,6 @@ erDiagram
     INTEGER occurrences
   }
 
-  EMAIL_KEYWORD_PROPERTY_HISTORY {
-    BIGINT id PK
-    VARCHAR keyword
-    BIGINT property_id FK
-    INTEGER occurrences
-  }
-
   EMAIL_KEYWORD_PAYER_HISTORY {
     BIGINT id PK
     VARCHAR keyword
@@ -343,12 +325,12 @@ erDiagram
   NEUTRAL_CATEGORIES ||--o{ EMAIL_KEYWORD_CLASSIFICATION_HISTORY : categorizes
   COUNTERPARTIES ||--o{ PAYER_PROPERTY_HISTORY : associates
   PROPERTIES ||--o{ PAYER_PROPERTY_HISTORY : associates
-  PROPERTIES ||--o{ EMAIL_KEYWORD_PROPERTY_HISTORY : inferred_from
   COUNTERPARTIES ||--o{ EMAIL_KEYWORD_PAYER_HISTORY : inferred_from
 ```
 
 The history tables keep their `payer_*` table and column names, but their foreign keys follow the
 renamed `counterparties` table. V25 retired `payer_category_history` and
 `email_keyword_category_history` and migrated `email_keyword_classification_history` directly to
-`neutral_category_id`. `outlook_tokens` and `receipt_hashes` stand alone because their identities
+`neutral_category_id`. V27 retired `email_keyword_property_history`: a keyword's property is the
+property of its activity. `outlook_tokens` and `receipt_hashes` stand alone because their identities
 belong to external systems rather than another local table.

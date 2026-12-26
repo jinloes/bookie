@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bookie.datalifecycle.migration.MigrationSnapshotReader.TableDefinition;
 import com.bookie.datalifecycle.migration.MigrationSnapshotReader.TableSnapshot;
-import com.bookie.datalifecycle.portable.DatabaseVendorOperations;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -24,29 +23,20 @@ class MigrationSnapshotReaderTest {
   class DiscoverTables {
 
     @Test
-    void filtersEngineAndNonBookieTablesAndFallsBackToAllColumnsWithoutPrimaryKey()
-        throws Exception {
+    void leavesOutTheMigrationHistoryAndFallsBackToAllColumnsWithoutPrimaryKey() throws Exception {
       try (Connection connection = openDatabase();
           Statement statement = connection.createStatement()) {
         statement.execute("CREATE TABLE properties (id BIGINT PRIMARY KEY, name VARCHAR(64))");
         statement.execute("CREATE TABLE keyless_notes (note VARCHAR(64), rank INT)");
-        statement.execute("CREATE TABLE jobrunr_jobs (id VARCHAR(64) PRIMARY KEY)");
-        statement.execute("CREATE TABLE event_publication (id VARCHAR(64) PRIMARY KEY)");
+        statement.execute("CREATE TABLE flyway_schema_history (installed_rank INT PRIMARY KEY)");
 
-        DatabaseVendorOperations vendor = DatabaseVendorOperations.of(connection);
-        List<TableDefinition> bookieOnly = reader.discoverTables(connection, vendor, false);
-        List<TableDefinition> withEngine = reader.discoverTables(connection, vendor, true);
-
-        assertThat(bookieOnly)
+        List<TableDefinition> tables = reader.discoverTables(connection);
+        assertThat(tables)
             .extracting(TableDefinition::name)
             .containsExactly("KEYLESS_NOTES", "PROPERTIES");
-        assertThat(withEngine)
-            .extracting(TableDefinition::name)
-            .containsExactly("JOBRUNR_JOBS", "KEYLESS_NOTES", "PROPERTIES");
-
-        TableDefinition keyless = bookieOnly.get(0);
+        TableDefinition keyless = tables.get(0);
         assertThat(keyless.identityColumns()).containsExactly("NOTE", "RANK");
-        TableDefinition keyed = bookieOnly.get(1);
+        TableDefinition keyed = tables.get(1);
         assertThat(keyed.identityColumns()).containsExactly("ID");
       }
     }
@@ -77,21 +67,19 @@ class MigrationSnapshotReaderTest {
         statement.execute("INSERT INTO ledger_import_references (id) VALUES (1)");
         statement.execute("INSERT INTO properties (id, name) VALUES (10, 'Oak')");
 
-        DatabaseVendorOperations vendor = DatabaseVendorOperations.of(connection);
-        List<TableDefinition> tables = reader.discoverTables(connection, vendor, false);
+        List<TableDefinition> tables = reader.discoverTables(connection);
 
         TableDefinition attachments =
             tables.stream()
                 .filter(t -> t.name().equals("LEDGER_RECEIPT_ATTACHMENTS"))
                 .findFirst()
                 .orElseThrow();
-        TableSnapshot attachmentSnapshot = reader.hashRows(connection, vendor, attachments);
+        TableSnapshot attachmentSnapshot = reader.hashRows(connection, attachments);
         assertThat(attachmentSnapshot.rowHashes()).hasSize(3);
         assertThat(attachmentSnapshot.preservedColumnHashes().keySet())
             .anyMatch(key -> key.endsWith("#2"));
 
-        SortedMap<String, Long> attachmentRefs =
-            reader.referenceCounts(connection, vendor, attachments);
+        SortedMap<String, Long> attachmentRefs = reader.referenceCounts(connection, attachments);
         assertThat(attachmentRefs)
             .containsEntry("LEDGER_RECEIPT_ATTACHMENTS.SOURCE_ID", 2L)
             .containsEntry("LEDGER_RECEIPT_ATTACHMENTS.RECEIPT_ONE_DRIVE_ID", 3L)
@@ -103,14 +91,14 @@ class MigrationSnapshotReaderTest {
                 .filter(t -> t.name().equals("LEDGER_IMPORT_REFERENCES"))
                 .findFirst()
                 .orElseThrow();
-        assertThat(reader.referenceCounts(connection, vendor, imports))
+        assertThat(reader.referenceCounts(connection, imports))
             .containsExactlyEntriesOf(java.util.Map.of("LEDGER_IMPORT_REFERENCES.*", 1L));
 
         TableDefinition properties =
             tables.stream().filter(t -> t.name().equals("PROPERTIES")).findFirst().orElseThrow();
-        TableSnapshot propSnapshot = reader.hashRows(connection, vendor, properties);
+        TableSnapshot propSnapshot = reader.hashRows(connection, properties);
         assertThat(propSnapshot.rowHashes()).hasSize(1);
-        assertThat(reader.referenceCounts(connection, vendor, properties)).isEmpty();
+        assertThat(reader.referenceCounts(connection, properties)).isEmpty();
       }
     }
   }
@@ -227,8 +215,14 @@ class MigrationSnapshotReaderTest {
     }
   }
 
+  /** H2 with SQL Server's lower-case names and dbo schema, which the reader expects. */
   private static Connection openDatabase() throws SQLException {
-    String url = "jdbc:h2:mem:snapshot_reader_" + UUID.randomUUID().toString().replace("-", "");
-    return DriverManager.getConnection(url, "sa", "");
+    String name = UUID.randomUUID().toString().replace("-", "");
+    return DriverManager.getConnection(
+        "jdbc:h2:mem:"
+            + name
+            + ";DATABASE_TO_LOWER=TRUE;INIT=CREATE SCHEMA IF NOT EXISTS dbo\\;SET SCHEMA dbo",
+        "sa",
+        "");
   }
 }

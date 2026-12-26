@@ -2,9 +2,7 @@ package com.bookie.intake.application;
 
 import com.bookie.intake.domain.BackgroundJob;
 import com.bookie.intake.domain.InboxItem;
-import com.bookie.ledger.domain.ExpenseSource;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,11 +33,6 @@ public class InboxQueryService {
         .findById(id)
         .orElseThrow(
             () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Inbox item not found: " + id));
-  }
-
-  @Transactional(readOnly = true)
-  public Optional<InboxItem> findBySource(ExpenseSource origin, String sourceId) {
-    return inboxItemStore.findBySourceIdentity(origin, sourceId);
   }
 
   @Transactional(readOnly = true)

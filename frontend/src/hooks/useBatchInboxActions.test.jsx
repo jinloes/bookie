@@ -53,7 +53,6 @@ describe('useBatchInboxActions', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.outlookRentalEmailsAll });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.activityKeywords });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.counterpartyKeywords });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.propertyKeywords });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['reports'] });
     expect(onSaved).toHaveBeenCalledWith([1]);
     expect(notifications.show).toHaveBeenCalledWith(

@@ -16,8 +16,6 @@ public interface BackgroundJobStore {
 
   Optional<BackgroundJob> findByIdempotencyKey(String idempotencyKey);
 
-  Optional<BackgroundJob> findLatest(Long inboxItemId, BackgroundJobType type);
-
   List<BackgroundJob> findByInboxItemId(Long inboxItemId);
 
   Optional<BackgroundJob> findForUpdate(Long id);

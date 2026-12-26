@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.collections4.ListUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -18,6 +19,9 @@ import org.springframework.util.CollectionUtils;
 @Component
 @RequiredArgsConstructor
 class JpaLedgerImportReferenceQuery implements LedgerImportReferenceQuery {
+
+  // SQL Server allows at most 2,100 parameters in one query.
+  private static final int IDS_PER_QUERY = 1_000;
 
   private final TransactionImportReferenceRepository importReferenceRepository;
   private final EntityManager entityManager;
@@ -54,6 +58,28 @@ class JpaLedgerImportReferenceQuery implements LedgerImportReferenceQuery {
         .setMaxResults(1)
         .getResultList()
         .isEmpty();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Set<String> findActiveExternalIds(String origin, Collection<String> externalIds) {
+    return ListUtils.partition(List.copyOf(externalIds), IDS_PER_QUERY).stream()
+        .flatMap(ids ->
+            entityManager
+                .createQuery(
+                    """
+                    SELECT reference.externalId
+                    FROM TransactionImportReference reference
+                    WHERE reference.origin = :origin
+                      AND reference.externalId IN :externalIds
+                      AND reference.transaction.deletedAt IS NULL
+                    """,
+                    String.class)
+                .setParameter("origin", origin)
+                .setParameter("externalIds", ids)
+                .getResultList()
+                .stream())
+        .collect(Collectors.toUnmodifiableSet());
   }
 
   @Override

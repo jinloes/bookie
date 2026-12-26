@@ -24,9 +24,8 @@ category. Otherwise Bookie picks the activity's default category and shows a war
 matches, the extracted name is kept.
 
 **Learning:** saving an item records its keywords against the activity and category the user
-confirmed. For expenses with a property, it also records them against the property and
-counterparty. Users can delete a learned keyword on the Properties, Activities and Counterparties
-pages.
+confirmed. For expenses with a property, it also records them against the counterparty. Users can
+delete a learned keyword on the Activities and Counterparties pages.
 
 These steps cover emails and receipts. [Statement imports](statement-import.md) and the
 [assistant](assistant.md) use simpler rules.

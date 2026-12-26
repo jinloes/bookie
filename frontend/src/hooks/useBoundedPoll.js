@@ -11,8 +11,8 @@ export const RECOVERY_DRAIN_THROTTLE_MS = 30 * 1000;
 let lastRecoveryDrainAt = Number.NEGATIVE_INFINITY;
 
 /**
- * Asks the backend to drain intake work whose kickoff may have been lost. Every bounded poll
- * listens for focus, so the module-level throttle keeps one window focus to one request.
+ * Asks the backend to drain intake work whose kickoff may have been lost. Several components can
+ * poll the inbox at once, so the module-level throttle keeps one window focus to one request.
  */
 export function requestRecoveryDrain(now = Date.now()) {
   if (now - lastRecoveryDrainAt < RECOVERY_DRAIN_THROTTLE_MS) {
@@ -36,7 +36,8 @@ const isSseInvalidation = (event) =>
 /**
  * Bounds a database-backed backstop poll so an idle app lets an auto-pausing database sleep.
  * Polling stops once `signature(data)` has not changed for `idleMs`, and resumes (with an
- * immediate refetch) on window focus or an inbox SSE invalidation.
+ * immediate refetch) on an inbox SSE invalidation, or on window focus while the last data still
+ * asked for a poll. Focus does nothing otherwise: each request would wake a paused database.
  *
  * Returns a `refetchInterval` wrapper: pass the interval the poll would otherwise use.
  */
@@ -52,6 +53,7 @@ export function useBoundedPoll({
   const signatureRef = useRef(signature);
   const nowRef = useRef(now);
   const queryKeyRef = useRef(queryKey);
+  const unfinishedRef = useRef(false);
   useEffect(() => {
     signatureRef.current = signature;
     nowRef.current = now;
@@ -65,7 +67,12 @@ export function useBoundedPoll({
 
   useEffect(() => {
     const onFocus = () => {
-      requestRecoveryDrain(nowRef.current());
+      if (!unfinishedRef.current) {
+        return;
+      }
+      if (queryKeyRef.current?.[0] === queryKeys.inbox[0]) {
+        requestRecoveryDrain(nowRef.current());
+      }
       resume();
     };
     window.addEventListener('focus', onFocus);
@@ -89,6 +96,7 @@ export function useBoundedPoll({
   return useCallback(
     (interval) => (query) => {
       const base = typeof interval === 'function' ? interval(query) : interval;
+      unfinishedRef.current = Boolean(base);
       const current = nowRef.current();
       const nextSignature = signatureRef.current(query.state.data);
       if (nextSignature !== lastSignatureRef.current) {

@@ -325,8 +325,7 @@ class InboxItemCreationServiceTest {
       when(inboxItemStore.findById(5L)).thenReturn(Optional.of(item));
       when(activityCatalog.resolveForSuggestedProperty("Main St")).thenReturn(rental);
       NeutralCategory repairs = NeutralCategory.builder().id(11L).build();
-      when(financialCategoryService.resolve(
-              null, "REPAIRS", TransactionDirection.EXPENSE, rental, LocalDate.of(2026, 3, 2)))
+      when(financialCategoryService.resolve(null, "REPAIRS", TransactionDirection.EXPENSE, rental))
           .thenReturn(repairs);
 
       service.markReady(5L, suggestion(EmailType.EXPENSE, null, "REPAIRS"), List.of("acct-9"));
@@ -362,8 +361,7 @@ class InboxItemCreationServiceTest {
       when(inboxItemStore.findById(6L)).thenReturn(Optional.of(item));
       when(activityCatalog.resolveForSuggestedProperty("Main St")).thenReturn(rental);
       NeutralCategory repairs = NeutralCategory.builder().id(11L).build();
-      when(financialCategoryService.resolve(
-              null, "REPAIRS", TransactionDirection.EXPENSE, rental, LocalDate.of(2026, 3, 2)))
+      when(financialCategoryService.resolve(null, "REPAIRS", TransactionDirection.EXPENSE, rental))
           .thenReturn(repairs);
       String sha = "b".repeat(64);
 
@@ -390,10 +388,9 @@ class InboxItemCreationServiceTest {
       when(inboxItemStore.findById(5L)).thenReturn(Optional.of(item));
       when(activityCatalog.findActiveById(42L)).thenReturn(rental);
       when(financialCategoryService.resolve(
-              eq(3L), isNull(), eq(TransactionDirection.INCOME), eq(rental), any()))
+              eq(3L), isNull(), eq(TransactionDirection.INCOME), eq(rental)))
           .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "incompatible"));
-      when(financialCategoryService.defaultFor(
-              rental, TransactionDirection.INCOME, LocalDate.of(2026, 3, 2)))
+      when(financialCategoryService.defaultFor(rental, TransactionDirection.INCOME))
           .thenReturn(defaultCategory);
 
       EmailSuggestion suggestion =
@@ -423,7 +420,7 @@ class InboxItemCreationServiceTest {
       when(inboxItemStore.findById(5L)).thenReturn(Optional.of(item));
       when(activityCatalog.resolveForSuggestedProperty(null)).thenReturn(needsClassification);
       when(financialCategoryService.resolve(
-              null, null, TransactionDirection.EXPENSE, needsClassification, null))
+              null, null, TransactionDirection.EXPENSE, needsClassification))
           .thenReturn(defaultCategory);
 
       service.markReady(

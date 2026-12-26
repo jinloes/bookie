@@ -14,6 +14,8 @@ public interface InboxItemStore {
 
   Optional<InboxItem> findBySourceIdentity(ExpenseSource origin, String sourceId);
 
+  List<InboxItem> findBySourceIdentities(ExpenseSource origin, Collection<String> sourceIds);
+
   List<InboxItem> findAll();
 
   /** Returns items that are neither saved nor dismissed, newest first. */

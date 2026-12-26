@@ -12,8 +12,6 @@ import com.bookie.catalog.activity.domain.TaxTreatment;
 import com.bookie.catalog.household.application.HouseholdCatalog;
 import com.bookie.catalog.household.domain.HouseholdMember;
 import com.bookie.catalog.property.domain.Property;
-import com.bookie.catalog.reportpolicy.application.ReportingProfileAssignmentCatalog;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfileKey;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +30,6 @@ class FinancialActivityServiceTest {
   @Mock private FinancialActivityStore financialActivityStore;
   @Mock private HouseholdCatalog householdCatalog;
   @Mock private PropertyLookup propertyLookup;
-  @Mock private ReportingProfileAssignmentCatalog reportingProfileAssignmentCatalog;
 
   @InjectMocks private FinancialActivityService financialActivityService;
 
@@ -66,7 +63,6 @@ class FinancialActivityServiceTest {
               true));
 
       verify(financialActivityStore).save(captor.capture());
-      verify(reportingProfileAssignmentCatalog).synchronizeCurrent(null, ReportingProfileKey.W2);
       assertThat(captor.getValue().getOwner()).isEqualTo(owner);
       assertThat(captor.getValue().getProperty()).isNull();
       assertThat(captor.getValue().getTaxTreatment()).isEqualTo(TaxTreatment.W2);
@@ -119,7 +115,7 @@ class FinancialActivityServiceTest {
   class Update {
 
     @Test
-    void synchronizesTheEffectiveReportingProfileAfterAnActivityChange() {
+    void changesTheNameTypeAndTaxTreatment() {
       FinancialActivity existing =
           FinancialActivity.builder()
               .id(3L)
@@ -145,9 +141,9 @@ class FinancialActivityServiceTest {
                   null,
                   true));
 
+      assertThat(updated.getName()).isEqualTo("Tutoring");
+      assertThat(updated.getActivityType()).isEqualTo(ActivityType.SELF_EMPLOYMENT);
       assertThat(updated.getTaxTreatment()).isEqualTo(TaxTreatment.SCHEDULE_C);
-      verify(reportingProfileAssignmentCatalog)
-          .synchronizeCurrent(3L, ReportingProfileKey.SCHEDULE_C);
     }
   }
 
@@ -239,8 +235,6 @@ class FinancialActivityServiceTest {
       assertThat(activity.getOwner()).isSameAs(owner);
       assertThat(activity.getProperty()).isSameAs(property);
       assertThat(activity.isActive()).isTrue();
-      verify(reportingProfileAssignmentCatalog)
-          .synchronizeCurrent(null, ReportingProfileKey.SCHEDULE_E);
     }
 
     @Test
@@ -273,7 +267,6 @@ class FinancialActivityServiceTest {
 
       financialActivityService.delete(activity);
 
-      verify(reportingProfileAssignmentCatalog).removeAll(3L);
       verify(financialActivityStore).delete(activity);
     }
   }

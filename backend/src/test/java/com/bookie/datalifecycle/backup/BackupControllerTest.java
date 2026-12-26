@@ -12,10 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bookie.datalifecycle.backup.BackupService.BackupCategory;
 import com.bookie.datalifecycle.backup.BackupService.BackupFile;
 import com.bookie.datalifecycle.backup.BackupService.BackupStatus;
-import com.bookie.datalifecycle.backup.BackupService.PreMigrationResult;
 import com.bookie.datalifecycle.backup.BackupService.RestoreResult;
-import com.bookie.datalifecycle.restore.RestoreRestartCoordinator;
-import com.bookie.datalifecycle.restore.RestoreState;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,7 +36,6 @@ class BackupControllerTest {
 
   @Autowired private MockMvc mockMvc;
   @MockitoBean private BackupService backupService;
-  @MockitoBean private RestoreRestartCoordinator restoreRestartCoordinator;
 
   @Nested
   class CreateBackup {
@@ -92,62 +88,21 @@ class BackupControllerTest {
   class RestoreBackup {
 
     @Test
-    void returnsAPortableRestoreThatNeedsNoRestart() throws Exception {
-      when(backupService.restore("file-1", false))
-          .thenReturn(
-              new RestoreResult(
-                  null, RestoreState.POST_START_VALIDATED, true, true, false, "restored"));
+    void returnsTheOutcome() throws Exception {
+      when(backupService.restore("file-1")).thenReturn(new RestoreResult("restored"));
 
       mockMvc
           .perform(post("/api/backup/restore/file-1"))
           .andExpect(status().isOk())
-          .andExpect(jsonPath("$.state").value("POST_START_VALIDATED"))
-          .andExpect(jsonPath("$.restored").value(true))
-          .andExpect(jsonPath("$.restartRequired").value(false));
-    }
-
-    @Test
-    void returnsAValidatedShadowRestoreThatNeedsARestart() throws Exception {
-      when(backupService.restore("file-123", true))
-          .thenReturn(
-              new RestoreResult(
-                  "restore-123", RestoreState.VALIDATED, false, true, true, "Restart required"));
-
-      mockMvc
-          .perform(post("/api/backup/restore/file-123").param("allowUnsignedLegacySql", "true"))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.restoreId").value("restore-123"))
-          .andExpect(jsonPath("$.state").value("VALIDATED"))
-          .andExpect(jsonPath("$.validated").value(true))
-          .andExpect(jsonPath("$.restartRequired").value(true));
+          .andExpect(jsonPath("$.message").value("restored"));
     }
 
     @Test
     void returnsBadRequestForFilesThatCannotBeRestored() throws Exception {
-      when(backupService.restore("file-9", false))
-          .thenThrow(new IllegalArgumentException("Encrypted .sql copies are kept"));
+      when(backupService.restore("file-9"))
+          .thenThrow(new IllegalArgumentException("Choose a .bookiebak backup"));
 
       mockMvc.perform(post("/api/backup/restore/file-9")).andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void returnsCurrentRestoreStatus() throws Exception {
-      when(backupService.restoreStatus())
-          .thenReturn(
-              new RestoreResult(
-                  "restore-123", RestoreState.POST_START_VALIDATED, true, true, false, "Complete"));
-
-      mockMvc
-          .perform(get("/api/backup/restore/status"))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.state").value("POST_START_VALIDATED"));
-    }
-
-    @Test
-    void acceptsAControlledShutdownAfterStaging() throws Exception {
-      mockMvc.perform(post("/api/backup/restore/shutdown")).andExpect(status().isAccepted());
-
-      verify(restoreRestartCoordinator).requestShutdown();
     }
   }
 
@@ -170,61 +125,16 @@ class BackupControllerTest {
   }
 
   @Nested
-  class MigrationBackups {
+  class Status {
 
     @Test
-    void returnsVendorFreezeAndKeyStatus() throws Exception {
-      when(backupService.status()).thenReturn(new BackupStatus("sqlserver", true, false));
+    void returnsWhetherTheKeyIsConfirmed() throws Exception {
+      when(backupService.status()).thenReturn(new BackupStatus(false));
 
       mockMvc
           .perform(get("/api/backups/status"))
           .andExpect(status().isOk())
-          .andExpect(jsonPath("$.vendor").value("sqlserver"))
-          .andExpect(jsonPath("$.frozen").value(true))
           .andExpect(jsonPath("$.keyConfirmed").value(false));
-    }
-
-    @Test
-    void returnsThePreMigrationUploadsAndLocalDirectory() throws Exception {
-      when(backupService.preMigrationBackup())
-          .thenReturn(
-              new PreMigrationResult(
-                  List.of(
-                      new BackupFile(
-                          "file-5", "b.zip.bookiebak", 10L, "", BackupCategory.PRE_MIGRATION)),
-                  "/data/pre-migration/2026-09-22_19-00-00"));
-
-      mockMvc
-          .perform(post("/api/backups/pre-migration"))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.uploaded[0].category").value("PRE_MIGRATION"))
-          .andExpect(jsonPath("$.localDirectory").value("/data/pre-migration/2026-09-22_19-00-00"));
-    }
-
-    @Test
-    void returnsConflictWhenIntakeWorkDoesNotDrain() throws Exception {
-      when(backupService.preMigrationBackup())
-          .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "did not finish"));
-
-      mockMvc.perform(post("/api/backups/pre-migration")).andExpect(status().isConflict());
-    }
-
-    @Test
-    void returnsTheRollbackBackup() throws Exception {
-      when(backupService.rollbackBackup())
-          .thenReturn(new BackupFile("file-6", "rb.bookiebak", 10L, "", BackupCategory.ROLLBACK));
-
-      mockMvc
-          .perform(post("/api/backups/rollback"))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.category").value("ROLLBACK"));
-    }
-
-    @Test
-    void liftsTheWriteFreeze() throws Exception {
-      mockMvc.perform(delete("/api/backups/freeze")).andExpect(status().isNoContent());
-
-      verify(backupService).liftFreeze();
     }
   }
 

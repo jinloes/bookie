@@ -27,34 +27,10 @@ export interface OutlookEmail {
   activityId?: number;
   /**
    *
-   * @type {number}
-   * @memberof OutlookEmail
-   */
-  expenseId?: number;
-  /**
-   *
    * @type {string}
    * @memberof OutlookEmail
    */
   id?: string;
-  /**
-   *
-   * @type {number}
-   * @memberof OutlookEmail
-   */
-  inboxItemId?: number;
-  /**
-   *
-   * @type {string}
-   * @memberof OutlookEmail
-   */
-  inboxState?: string;
-  /**
-   *
-   * @type {number}
-   * @memberof OutlookEmail
-   */
-  pendingCount?: number;
   /**
    *
    * @type {string}
@@ -98,11 +74,7 @@ export function OutlookEmailFromJSONTyped(json: any, ignoreDiscriminator: boolea
   }
   return {
     activityId: json['activityId'] == null ? undefined : json['activityId'],
-    expenseId: json['expenseId'] == null ? undefined : json['expenseId'],
     id: json['id'] == null ? undefined : json['id'],
-    inboxItemId: json['inboxItemId'] == null ? undefined : json['inboxItemId'],
-    inboxState: json['inboxState'] == null ? undefined : json['inboxState'],
-    pendingCount: json['pendingCount'] == null ? undefined : json['pendingCount'],
     preview: json['preview'] == null ? undefined : json['preview'],
     receivedAt: json['receivedAt'] == null ? undefined : json['receivedAt'],
     sender: json['sender'] == null ? undefined : json['sender'],
@@ -124,11 +96,7 @@ export function OutlookEmailToJSONTyped(
 
   return {
     activityId: value['activityId'],
-    expenseId: value['expenseId'],
     id: value['id'],
-    inboxItemId: value['inboxItemId'],
-    inboxState: value['inboxState'],
-    pendingCount: value['pendingCount'],
     preview: value['preview'],
     receivedAt: value['receivedAt'],
     sender: value['sender'],

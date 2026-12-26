@@ -6,6 +6,9 @@ import java.util.Optional;
 
 public interface CategoryCatalog {
 
+  /** Every category, including inactive ones that old records still use. */
+  List<NeutralCategory> findAll();
+
   List<NeutralCategory> findAllActive();
 
   Optional<NeutralCategory> findById(Long id);

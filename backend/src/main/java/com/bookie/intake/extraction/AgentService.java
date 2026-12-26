@@ -128,8 +128,7 @@ The first character must be { and the last must be }:
         extraction.direction() != null ? extraction.direction() : TransactionDirection.EXPENSE;
     Counterparty counterparty = resolveCounterparty(extraction.counterpartyName());
     AutomatedIntakeClassificationService.Resolution classification =
-        classificationService.resolveFromFreeform(
-            direction, userMessage, extraction.counterpartyName(), date);
+        classificationService.resolveFromFreeform(direction, userMessage);
     FinancialActivity activity = classification.activity();
     NeutralCategory category = classification.category();
     return ProposedTransaction.builder()

@@ -14,7 +14,11 @@ import {
 } from '@mantine/core';
 import { IconCheck, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
-import { getOutlookStatus, getTransactions, listReceipts } from '../api/index.js';
+import {
+  getOutlookStatus,
+  getTransactionsNeedingClassification,
+  listReceipts,
+} from '../api/index.js';
 import { queryKeys } from '../queryKeys.js';
 import { buildReconciliationState } from '../utils/reconciliation.js';
 import { fmtCurrency, fmtDate } from '../utils/formatters.js';
@@ -43,8 +47,8 @@ export default function Reconciliation() {
   });
   const inboxQuery = useInboxQuery();
   const transactionsQuery = useQuery({
-    queryKey: queryKeys.transactions,
-    queryFn: () => getTransactions(),
+    queryKey: queryKeys.transactionsNeedingClassification,
+    queryFn: getTransactionsNeedingClassification,
   });
   const outlookStatusQuery = useQuery({
     queryKey: queryKeys.outlookStatus,

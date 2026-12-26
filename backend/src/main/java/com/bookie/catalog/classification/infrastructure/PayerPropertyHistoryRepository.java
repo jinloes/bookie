@@ -23,6 +23,4 @@ public interface PayerPropertyHistoryRepository extends JpaRepository<PayerPrope
   long countByPayerId(Long payerId);
 
   long countByPropertyId(Long propertyId);
-
-  List<PayerPropertyHistory> findByPayer_NameIgnoreCaseOrderByOccurrencesDesc(String payerName);
 }

@@ -17,6 +17,12 @@ public interface LedgerImportReferenceQuery {
   boolean existsActive(String origin, String externalId);
 
   /**
+   * Returns the subset of {@code externalIds} from which an active transaction was imported from
+   * {@code origin}.
+   */
+  Set<String> findActiveExternalIds(String origin, Collection<String> externalIds);
+
+  /**
    * Returns the active transactions that attach, or were imported from, any of the given external
    * IDs (for example OneDrive item IDs), one entry per matching ID and transaction.
    */

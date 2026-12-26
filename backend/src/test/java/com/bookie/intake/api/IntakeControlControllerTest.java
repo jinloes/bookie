@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.bookie.intake.sources.AutoImportPollingService;
+import com.bookie.intake.sources.AutoImportService;
 import com.bookie.util.BackgroundWorkControl;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ class IntakeControlControllerTest {
 
   @Autowired private MockMvc mockMvc;
 
-  @MockitoBean private AutoImportPollingService autoImport;
+  @MockitoBean private AutoImportService autoImport;
   @MockitoBean private BackgroundWorkControl workControl;
 
   @Nested

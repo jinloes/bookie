@@ -58,64 +58,6 @@ class ReportControllerTest {
   }
 
   @Nested
-  class ScheduleE {
-
-    @Test
-    void usesTheResolvedReportLineWithoutChangingThePayloadShape() throws Exception {
-      HouseholdMember owner = HouseholdMember.builder().id(1L).name("Alex").active(true).build();
-      FinancialActivity activity =
-          FinancialActivity.builder()
-              .id(10L)
-              .name("Oak Street")
-              .activityType(ActivityType.RENTAL)
-              .taxTreatment(TaxTreatment.SCHEDULE_E)
-              .owner(owner)
-              .active(true)
-              .build();
-      NeutralCategory category =
-          NeutralCategory.builder()
-              .id(20L)
-              .key("REPAIRS")
-              .label("Repairs")
-              .direction(TransactionDirection.EXPENSE)
-              .active(true)
-              .system(true)
-              .build();
-      ReportResults.CategoryTotal categoryTotal =
-          ReportResults.CategoryTotal.builder()
-              .category(category)
-              .reportLine("14")
-              .total(new BigDecimal("25.00"))
-              .build();
-      ReportResults.ScheduleEActivity activityTotal =
-          ReportResults.ScheduleEActivity.builder()
-              .activity(activity)
-              .rentalIncome(new BigDecimal("100.00"))
-              .expenses(new BigDecimal("25.00"))
-              .netIncome(new BigDecimal("75.00"))
-              .categories(List.of(categoryTotal))
-              .build();
-      when(reportService.scheduleE(2026, 1L, 10L))
-          .thenReturn(
-              ReportResults.ScheduleE.builder()
-                  .year(2026)
-                  .rentalIncome(new BigDecimal("100.00"))
-                  .expenses(new BigDecimal("25.00"))
-                  .netIncome(new BigDecimal("75.00"))
-                  .activities(List.of(activityTotal))
-                  .build());
-
-      mockMvc
-          .perform(get("/api/reports/schedule-e?year=2026&ownerId=1&activityId=10"))
-          .andExpect(status().isOk())
-          .andExpect(jsonPath("$.year").value(2026))
-          .andExpect(jsonPath("$.activities[0].activity.name").value("Oak Street"))
-          .andExpect(jsonPath("$.activities[0].categories[0].category.taxLine").value("14"))
-          .andExpect(jsonPath("$.netIncome").value(75.0));
-    }
-  }
-
-  @Nested
   class TaxSummary {
 
     @Test
@@ -148,11 +90,10 @@ class ReportControllerTest {
               .active(true)
               .system(true)
               .build();
-      when(reportService.taxSummary(
-              com.bookie.catalog.reportpolicy.domain.ReportingProfileKey.SCHEDULE_C, 2026, 1L, 11L))
+      when(reportService.taxSummary(TaxTreatment.SCHEDULE_C, 2026, 1L, 11L))
           .thenReturn(
               ReportResults.TaxSummary.builder()
-                  .profile(com.bookie.catalog.reportpolicy.domain.ReportingProfileKey.SCHEDULE_C)
+                  .profile(TaxTreatment.SCHEDULE_C)
                   .year(2026)
                   .totalIncome(new BigDecimal("1000.00"))
                   .totalExpenses(new BigDecimal("150.00"))
@@ -178,6 +119,12 @@ class ReportControllerTest {
                                           .reportLine("Line 22")
                                           .total(new BigDecimal("150.00"))
                                           .build()))
+                              .leftOutCategories(
+                                  List.of(
+                                      ReportResults.CategoryTotal.builder()
+                                          .category(expenseCat)
+                                          .total(new BigDecimal("9.00"))
+                                          .build()))
                               .build()))
                   .build());
 
@@ -193,7 +140,11 @@ class ReportControllerTest {
               jsonPath("$.activities[0].incomeCategories[0].category.taxLine")
                   .value("Part I, Line 1"))
           .andExpect(
-              jsonPath("$.activities[0].expenseCategories[0].category.taxLine").value("Line 22"));
+              jsonPath("$.activities[0].expenseCategories[0].category.taxLine").value("Line 22"))
+          .andExpect(jsonPath("$.activities[0].leftOutCategories[0].total").value(9.0))
+          .andExpect(
+              jsonPath("$.activities[0].leftOutCategories[0].category.taxTreatment")
+                  .value(org.hamcrest.Matchers.nullValue()));
     }
   }
 }

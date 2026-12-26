@@ -7,9 +7,8 @@ Queue, so nobody copies amounts out of emails by hand.
 
 ## How it works
 
-1. Auto-import runs shortly after startup and then every 30 minutes. On Azure SQL it runs only at
-   startup and from **Check for new items**. The Emails page shows the same messages, and **Parse**
-   queues one immediately.
+1. Auto-import runs once shortly after startup, and when the user chooses **Check for new items**. The
+   Emails page shows the same messages, and **Send to Review Queue** queues one immediately.
 2. Bookie lists the year's messages in each watched folder. A folder with an activity includes every
    message; a folder without one includes only messages with the Outlook category `Rental`. Until
    settings are saved, it watches Inbox, Rent Expenses and Taxes.
@@ -27,7 +26,7 @@ Queue, so nobody copies amounts out of emails by hand.
 
 | Part | File |
 | --- | --- |
-| Schedule and per-run limit | `intake/sources/AutoImportPollingService.java` |
+| Auto-import and per-run limit | `intake/sources/AutoImportService.java` |
 | Folder scan and saved-message check | `intake/sources/OutlookRentalEmailLoader.java` |
 | One item per attachment | `intake/sources/OutlookEmailIntakeService.java`, `intake/sources/OutlookMessageContentReader.java` |
 | Prompt and field extraction | `intake/extraction/EmailParserService.java` |
@@ -49,8 +48,7 @@ See [automated intake](../architecture/automated-intake.md) for jobs, retries an
 ## Costs and limits
 
 1. **The list rescans the year.** Each request for 10 emails fetches up to 500 messages per folder,
-   100 at a time. While an email on the page is parsing, the page repeats that scan every 4 seconds
-   and again on every inbox event.
+   100 at a time.
 2. **Auto-import rescans too**, even when nothing has changed.
 3. **Older mail can be missed.** Only about the newest 500 matching messages per folder and year are
    read.
@@ -66,9 +64,14 @@ See [automated intake](../architecture/automated-intake.md) for jobs, retries an
 
 | Option | Improves | Cost or risk |
 | --- | --- | --- |
-| Get parse progress from the inbox query instead of reloading the email list | Removes Outlook calls from polling | Small frontend change; the two lists must be matched by message |
 | Cache each year's scan for a short time and clear it after a save | Makes paging fast | New mail appears a little later |
 | Ask Outlook only for changes since the last scan (Graph delta queries) | Makes auto-import cheap and removes the 500 limit | Must store a token per folder; delta supports few filters, so the `Rental` check may have to move into Bookie |
 | Put attachment text first, or give it its own share of the limit | Fixes cost 6 | Changes model input, so recheck extraction on real emails |
 | Download a message once and share it between its attachments | Fewer downloads | Jobs become linked, which complicates retries |
 | Run several parse jobs at once | Clears a backlog faster | More concurrent model calls; the worker's single-thread assumptions need review |
+
+## Decisions
+
+- **2026-12-25: Take queue progress from the inbox, not from the email list.** The page used to repeat the
+  whole Outlook scan every 4 seconds while an email was parsing. Inbox items now carry their Outlook
+  message ID, so the page can match them.

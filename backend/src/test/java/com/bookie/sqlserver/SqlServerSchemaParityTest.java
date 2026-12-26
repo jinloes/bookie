@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,43 +26,41 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * The SQL Server baseline must describe the same schema the H2 migration chain builds, so a
- * portable backup taken on either vendor restores onto the other.
+ * The in-memory H2 schema the unit tests use must describe the same schema the SQL Server
+ * migrations build, or those tests would pass against tables the app does not have.
  *
- * <p>Vendor type differences are normalized to families: every character type becomes {@code
- * STRING(n)} (unbounded types become {@code STRING(MAX)}), {@code BIT} and {@code BOOLEAN} become
- * {@code BOOLEAN}, binary types become {@code BINARY}, and H2 {@code UUID} and SQL Server {@code
+ * <p>Type differences are normalized to families: every character type becomes {@code STRING(n)}
+ * (unbounded types become {@code STRING(MAX)}), {@code BIT} and {@code BOOLEAN} become {@code
+ * BOOLEAN}, binary types become {@code BINARY}, and H2 {@code UUID} and SQL Server {@code
  * UNIQUEIDENTIFIER} become {@code UUID}. H2 {@code ENUM} columns compare as {@code STRING(50)}
- * because the SQL Server baseline stores enum values as {@code NVARCHAR(50)} text. JobRunr tables
- * are excluded: H2 creates them through Flyway, while on SQL Server JobRunr creates its own.
- * Identifier case is ignored.
+ * because SQL Server stores enum values as {@code NVARCHAR(50)} text. Identifier case is ignored.
  */
 @Tag("sqlserver")
 class SqlServerSchemaParityTest {
 
   private static final String HISTORY_TABLE = "FLYWAY_SCHEMA_HISTORY";
-  private static final String JOBRUNR_PREFIX = "JOBRUNR_";
   private static final int UNBOUNDED_THRESHOLD = 1_000_000;
 
+  private static JdbcDataSource h2;
   private static Schema h2Schema;
 
   @BeforeAll
   static void readH2Schema() throws SQLException {
-    JdbcDataSource h2 = new JdbcDataSource();
+    h2 = new JdbcDataSource();
     h2.setURL(
         "jdbc:h2:mem:parity_"
             + UUID.randomUUID().toString().replace("-", "")
             + ";DB_CLOSE_DELAY=-1");
     h2.setUser("sa");
-    Flyway.configure().dataSource(h2).load().migrate();
+    Flyway.configure().dataSource(h2).locations("classpath:db/h2-test").load().migrate();
     h2Schema = Schema.read(h2, "PUBLIC");
   }
 
   @Nested
-  class Baseline {
+  class SqlServerMigrations {
 
     @Test
-    void matchesTheH2MigrationChain() throws SQLException {
+    void buildTheSchemaTheUnitTestsUse() throws SQLException {
       SqlServerTestContainer.Database database = SqlServerTestContainer.createDatabase();
       database.migrate();
 
@@ -69,6 +68,14 @@ class SqlServerSchemaParityTest {
 
       assertThat(h2Schema.tables()).isNotEmpty();
       assertThat(differences(h2Schema, sqlServer)).isEmpty();
+    }
+
+    @Test
+    void insertTheSystemRowsTheUnitTestsUse() throws SQLException {
+      SqlServerTestContainer.Database database = SqlServerTestContainer.createDatabase();
+      database.migrate();
+
+      assertThat(systemRows(h2)).isNotEmpty().isEqualTo(systemRows(database.adminDataSource()));
     }
   }
 
@@ -90,6 +97,39 @@ class SqlServerSchemaParityTest {
       assertThat(differences(h2Schema, sqlServer))
           .anySatisfy(line -> assertThat(line).contains("HOUSEHOLD_MEMBERS").contains("ACTIVE"));
     }
+  }
+
+  private static List<String> systemRows(DataSource source) throws SQLException {
+    List<String> rows = new ArrayList<>();
+    try (Connection connection = source.getConnection();
+        Statement statement = connection.createStatement();
+        ResultSet result =
+            statement.executeQuery(
+                """
+                SELECT 'member', CAST(id AS VARCHAR(20)), name, system_key, '' FROM household_members
+                UNION ALL
+                SELECT 'activity', CAST(id AS VARCHAR(20)), name, system_key, activity_type
+                FROM financial_activities
+                UNION ALL
+                SELECT 'category', CAST(id AS VARCHAR(20)), label, category_key, direction
+                FROM neutral_categories
+                UNION ALL
+                SELECT 'profile', CAST(id AS VARCHAR(20)), label, profile_key, ''
+                FROM reporting_profiles
+                UNION ALL
+                SELECT 'mapping', CAST(neutral_category_id AS VARCHAR(20)), report_line,
+                    CAST(reporting_profile_id AS VARCHAR(20)), ''
+                FROM category_reporting_mappings
+                """)) {
+      while (result.next()) {
+        List<String> row = new ArrayList<>();
+        for (int column = 1; column <= 5; column++) {
+          row.add(result.getString(column));
+        }
+        rows.add(String.join("|", row.stream().map(String::valueOf).toList()));
+      }
+    }
+    return rows.stream().sorted().toList();
   }
 
   private static List<String> differences(Schema expected, Schema actual) {
@@ -144,7 +184,7 @@ class SqlServerSchemaParityTest {
         }
         for (String name : names) {
           String key = upper(name);
-          if (!HISTORY_TABLE.equals(key) && !key.startsWith(JOBRUNR_PREFIX)) {
+          if (!HISTORY_TABLE.equals(key)) {
             tables.put(
                 key,
                 new Table(

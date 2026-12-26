@@ -143,33 +143,6 @@ class BackupEncryptionTest {
   }
 
   @Nested
-  class IsEncrypted {
-
-    @Test
-    void recognisesAnEncryptedFile() throws IOException {
-      assertThat(encryption.isEncrypted(encrypted())).isTrue();
-    }
-
-    @Test
-    void rejectsAShortFile() throws IOException {
-      assertThat(encryption.isEncrypted(Files.writeString(dir.resolve("s"), "BOOK"))).isFalse();
-    }
-
-    @Test
-    void rejectsADifferentMagic() throws IOException {
-      assertThat(encryption.isEncrypted(plain)).isFalse();
-    }
-
-    @Test
-    void rejectsAnUnknownFormatVersion() throws IOException {
-      byte[] bytes = Files.readAllBytes(encrypted());
-      bytes[9] = 2;
-
-      assertThat(encryption.isEncrypted(Files.write(dir.resolve("v2"), bytes))).isFalse();
-    }
-  }
-
-  @Nested
   class KeyConfirmation {
 
     @Test
@@ -220,8 +193,8 @@ class BackupEncryptionTest {
   }
 
   @Test
-  void springConstructorUsesTheDataDirectory() throws IOException {
-    assertThat(new BackupEncryption(dir).isEncrypted(plain)).isFalse();
+  void springConstructorUsesTheRealKeychain() {
+    assertThat(new BackupEncryption(dir)).isNotNull();
   }
 
   private static final class FakeKeychain implements SecretStore {

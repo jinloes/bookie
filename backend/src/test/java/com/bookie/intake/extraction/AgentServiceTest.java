@@ -69,10 +69,7 @@ class AgentServiceTest {
     lenient()
         .when(
             classificationService.resolveFromFreeform(
-                any(TransactionDirection.class),
-                nullable(String.class),
-                nullable(String.class),
-                any(LocalDate.class)))
+                any(TransactionDirection.class), nullable(String.class)))
         .thenReturn(
             new AutomatedIntakeClassificationService.Resolution(
                 needsClassification, otherExpense, true));
@@ -316,8 +313,7 @@ class AgentServiceTest {
 
   private void stubClassification(
       TransactionDirection direction, AutomatedIntakeClassificationService.Resolution resolution) {
-    when(classificationService.resolveFromFreeform(
-            eq(direction), anyString(), nullable(String.class), any(LocalDate.class)))
+    when(classificationService.resolveFromFreeform(eq(direction), anyString()))
         .thenReturn(resolution);
   }
 

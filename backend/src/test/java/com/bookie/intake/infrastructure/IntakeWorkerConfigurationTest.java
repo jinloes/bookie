@@ -3,7 +3,7 @@ package com.bookie.intake.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import com.bookie.intake.application.DurableBackgroundJobWorker;
@@ -29,43 +29,20 @@ class IntakeWorkerConfigurationTest {
       assertThat(settings.allowedTypes())
           .contains(BackgroundJobType.MOVE_OUTLOOK, BackgroundJobType.MOVE_RECEIPT);
       assertThat(settings.leaseSeconds()).isEqualTo(300L);
-      assertThat(settings.initialDelayMillis()).isEqualTo(5000L);
       assertThat(settings.pollIntervalMillis()).isEqualTo(5000L);
       assertThat(settings.maxJobsPerPoll()).isEqualTo(10);
-      assertThat(settings.onDemand()).isFalse();
     }
 
     @ParameterizedTest
     @CsvSource({
       "bookie.intake.worker.lease-seconds,0",
       "bookie.intake.worker.max-jobs-per-poll,0",
-      "bookie.intake.worker.initial-delay-ms,-1",
       "bookie.intake.worker.poll-interval-ms,0"
     })
     void rejectsInvalidBoundsBeforeWorkerConstruction(String key, String value) {
       assertThatThrownBy(() ->
               configuration.intakeWorkerSettings(new MockEnvironment().withProperty(key, value)))
           .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"'',false", "CONTINUOUS,false", "' on_demand ',true", "ON_DEMAND,true"})
-    void parsesTheExecutionMode(String mode, boolean onDemand) {
-      MockEnvironment environment = new MockEnvironment();
-      if (!mode.isEmpty()) {
-        environment.setProperty("bookie.intake.execution-mode", mode);
-      }
-
-      assertThat(configuration.intakeWorkerSettings(environment).onDemand()).isEqualTo(onDemand);
-    }
-
-    @Test
-    void rejectsAnUnknownExecutionMode() {
-      assertThatThrownBy(() ->
-              configuration.intakeWorkerSettings(
-                  new MockEnvironment().withProperty("bookie.intake.execution-mode", "LAZY")))
-          .isInstanceOf(IllegalArgumentException.class)
-          .hasMessageContaining("CONTINUOUS or ON_DEMAND");
     }
 
     @Test
@@ -93,7 +70,7 @@ class IntakeWorkerConfigurationTest {
               worker, jobService, () -> false, settings, java.time.Clock.systemUTC());
       try {
         drainer.onReady();
-        verify(worker, times(1)).ready();
+        verify(worker, timeout(5_000)).runDueJobs();
       } finally {
         drainer.destroy();
       }

@@ -13,6 +13,11 @@ public class CategoryService implements CategoryCatalog {
   private final CategoryStore categoryStore;
 
   @Override
+  public List<NeutralCategory> findAll() {
+    return categoryStore.findAll();
+  }
+
+  @Override
   public List<NeutralCategory> findAllActive() {
     return categoryStore.findAllByActiveTrueOrderByLabelAsc();
   }

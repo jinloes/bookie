@@ -7,8 +7,6 @@ import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.catalog.classification.application.ClassificationHistory;
 import com.bookie.catalog.classification.application.HistoryHint;
 import com.bookie.catalog.financialcategory.application.FinancialCategoryService;
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -26,8 +24,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class AutomatedIntakeClassificationService {
 
-  private final Clock clock;
-
   private final ActivityCatalog activityCatalog;
   private final FinancialCategoryService financialCategoryService;
   private final ClassificationHistory classificationHistory;
@@ -36,24 +32,7 @@ public class AutomatedIntakeClassificationService {
       TransactionDirection direction,
       Long configuredActivityId,
       String suggestedPropertyName,
-      List<String> keywords,
-      String counterpartyName) {
-    return resolve(
-        direction,
-        configuredActivityId,
-        suggestedPropertyName,
-        keywords,
-        counterpartyName,
-        LocalDate.now(clock));
-  }
-
-  public Resolution resolve(
-      TransactionDirection direction,
-      Long configuredActivityId,
-      String suggestedPropertyName,
-      List<String> keywords,
-      String counterpartyName,
-      LocalDate effectiveOn) {
+      List<String> keywords) {
     boolean ambiguous = false;
     FinancialActivity activity;
 
@@ -84,30 +63,20 @@ public class AutomatedIntakeClassificationService {
     if (categoryCandidates.size() == 1) {
       try {
         category =
-            financialCategoryService.resolve(
-                null, categoryCandidates.get(0), direction, activity, effectiveOn);
+            financialCategoryService.resolve(null, categoryCandidates.get(0), direction, activity);
       } catch (ResponseStatusException staleHistory) {
-        category = financialCategoryService.defaultFor(activity, direction, effectiveOn);
+        category = financialCategoryService.defaultFor(activity, direction);
         ambiguous = true;
       }
     } else {
-      category = financialCategoryService.defaultFor(activity, direction, effectiveOn);
+      category = financialCategoryService.defaultFor(activity, direction);
       ambiguous = true;
     }
 
     return new Resolution(activity, category, ambiguous);
   }
 
-  public Resolution resolveFromFreeform(
-      TransactionDirection direction, String userMessage, String counterpartyName) {
-    return resolveFromFreeform(direction, userMessage, counterpartyName, LocalDate.now(clock));
-  }
-
-  public Resolution resolveFromFreeform(
-      TransactionDirection direction,
-      String userMessage,
-      String counterpartyName,
-      LocalDate effectiveOn) {
+  public Resolution resolveFromFreeform(TransactionDirection direction, String userMessage) {
     String normalized = StringUtils.defaultString(userMessage).toLowerCase(Locale.ROOT);
     List<FinancialActivity> matches =
         activityCatalog.findAll().stream()
@@ -117,7 +86,7 @@ public class AutomatedIntakeClassificationService {
             .filter(activity -> normalized.contains(activity.getName().toLowerCase(Locale.ROOT)))
             .toList();
     Long configuredActivityId = matches.size() == 1 ? matches.get(0).getId() : null;
-    return resolve(direction, configuredActivityId, null, List.of(), counterpartyName, effectiveOn);
+    return resolve(direction, configuredActivityId, null, List.of());
   }
 
   private FinancialActivity findActiveActivityByName(String name) {

@@ -1,0 +1,31 @@
+# SQL Server for local development. It listens only on this machine, and its passwords protect
+# nothing: never put real data in it. Delete the volume to start over.
+name: bookie-dev-db
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_SA_PASSWORD: Bookie-dev-1
+    ports:
+      - '127.0.0.1:14333:1433'
+    volumes:
+      - data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Bookie-dev-1 -Q "SELECT 1"
+      interval: 5s
+      retries: 30
+
+  # Creates the database and the app user once SQL Server is ready, then exits.
+  init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./init.sql:/init.sql:ro
+    entrypoint: /opt/mssql-tools18/bin/sqlcmd -C -b -S db -U sa -P Bookie-dev-1 -i /init.sql
+
+volumes:
+  data:

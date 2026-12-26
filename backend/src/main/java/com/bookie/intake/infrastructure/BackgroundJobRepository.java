@@ -30,10 +30,6 @@ interface BackgroundJobRepository extends JpaRepository<BackgroundJob, Long> {
   Optional<BackgroundJob> findByIdempotencyKey(String idempotencyKey);
 
   @EntityGraph(attributePaths = {"inboxItem", "inboxItem.artifacts"})
-  Optional<BackgroundJob> findFirstByInboxItemIdAndTypeOrderByIdDesc(
-      Long inboxItemId, BackgroundJobType type);
-
-  @EntityGraph(attributePaths = {"inboxItem", "inboxItem.artifacts"})
   List<BackgroundJob> findAllByInboxItemIdOrderByCreatedAtAsc(Long inboxItemId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

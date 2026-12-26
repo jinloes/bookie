@@ -9,7 +9,6 @@ import com.bookie.datalifecycle.portable.BackupEncryption;
 import com.bookie.datalifecycle.portable.PortableBackupArchive;
 import com.bookie.datalifecycle.portable.PortableBackupExporter;
 import com.bookie.datalifecycle.portable.PortableBackupImporter;
-import com.bookie.datalifecycle.restore.ShadowRestoreService;
 import com.bookie.integrations.IntegrationException;
 import com.bookie.integrations.IntegrationFailureKind;
 import com.bookie.integrations.onedrive.OneDrivePort;
@@ -23,7 +22,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.stream.Stream;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,14 +44,13 @@ class BackupServiceDailyAuthTest {
 
   @TempDir Path dataDirectory;
 
-  @Mock private DataSource dataSource;
   @Mock private OneDrivePort oneDrive;
   @Mock private OutlookAuthorization outlookAuthorization;
-  @Mock private ShadowRestoreService shadowRestoreService;
   @Mock private PortableBackupExporter exporter;
   @Mock private PortableBackupImporter importer;
   @Mock private PortableBackupArchive archiveFormat;
   @Mock private BackupEncryption encryption;
+  @Mock private PreMigrationBackup preMigrationBackup;
   @Mock private BackgroundWorkControl backgroundWork;
 
   private BackupService backupService;
@@ -80,17 +77,15 @@ class BackupServiceDailyAuthTest {
     backupService =
         BackupService.builder()
             .clock(FIXED_CLOCK)
-            .dataSource(dataSource)
             .oneDrive(oneDrive)
             .outlookAuthorization(outlookAuthorization)
-            .shadowRestoreService(shadowRestoreService)
             .exporter(exporter)
             .importer(importer)
             .archiveFormat(archiveFormat)
             .encryption(encryption)
-            .writeFreeze(new WriteFreeze(dataDirectory))
+            .preMigrationBackup(preMigrationBackup)
+            .writeFreeze(new WriteFreeze())
             .backgroundWork(backgroundWork)
-            .vendor("h2")
             .dataDirectory(dataDirectory)
             .drainTimeout(Duration.ofSeconds(5))
             .build();

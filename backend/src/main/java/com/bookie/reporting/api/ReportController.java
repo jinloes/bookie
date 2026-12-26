@@ -1,5 +1,6 @@
 package com.bookie.reporting.api;
 
+import com.bookie.catalog.activity.domain.TaxTreatment;
 import com.bookie.reporting.application.ReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import java.time.LocalDate;
@@ -28,20 +29,10 @@ public class ReportController {
         reportService.cashflow(from, to, ownerId, activityId));
   }
 
-  @Operation(operationId = "getScheduleEReport")
-  @GetMapping("/schedule-e")
-  public ReportResponses.ScheduleEReportResponse scheduleE(
-      @RequestParam int year,
-      @RequestParam(required = false) Long ownerId,
-      @RequestParam(required = false) Long activityId) {
-    return ReportResponses.ScheduleEReportResponse.from(
-        reportService.scheduleE(year, ownerId, activityId));
-  }
-
   @Operation(operationId = "getTaxSummaryReport")
   @GetMapping("/tax-summary")
   public ReportResponses.TaxSummaryReportResponse taxSummary(
-      @RequestParam com.bookie.catalog.reportpolicy.domain.ReportingProfileKey profile,
+      @RequestParam TaxTreatment profile,
       @RequestParam int year,
       @RequestParam(required = false) Long ownerId,
       @RequestParam(required = false) Long activityId) {

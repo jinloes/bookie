@@ -16,10 +16,6 @@ import com.bookie.catalog.classification.application.HistoryHint;
 import com.bookie.catalog.financialcategory.application.FinancialCategoryService;
 import com.bookie.catalog.household.domain.HouseholdMember;
 import java.io.InputStream;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,10 +41,7 @@ class AutomatedIntakeClassificationServiceTest {
   void setUp() {
     service =
         new AutomatedIntakeClassificationService(
-            Clock.fixed(Instant.parse("2026-09-22T19:00:00Z"), ZoneOffset.UTC),
-            financialActivityService,
-            financialCategoryService,
-            classificationHistory);
+            financialActivityService, financialCategoryService, classificationHistory);
     needsClassification =
         activity(
             999L,
@@ -92,7 +85,6 @@ class AutomatedIntakeClassificationServiceTest {
             .active(true)
             .build();
     List<String> keywords = List.of(keywordFrom(fixture));
-    LocalDate effectiveOn = LocalDate.of(2026, 9, 22);
 
     if (!fixture.classificationAmbiguous()) {
       when(classificationHistory.getFinancialCategoryHints(
@@ -101,18 +93,18 @@ class AutomatedIntakeClassificationServiceTest {
               List.of(
                   new HistoryHint(fixture.categoryKey(), 3, "activity-category-keyword-history")));
       when(financialCategoryService.resolve(
-              null, fixture.categoryKey(), direction, expectedActivity, effectiveOn))
+              null, fixture.categoryKey(), direction, expectedActivity))
           .thenReturn(expectedCategory);
     } else {
       when(classificationHistory.getFinancialCategoryHints(
               expectedActivity.getId(), direction, keywords))
           .thenReturn(List.of());
-      when(financialCategoryService.defaultFor(expectedActivity, direction, effectiveOn))
+      when(financialCategoryService.defaultFor(expectedActivity, direction))
           .thenReturn(expectedCategory);
     }
 
     AutomatedIntakeClassificationService.Resolution resolution =
-        service.resolve(direction, fixture.activityId(), null, keywords, "Synthetic Counterparty");
+        service.resolve(direction, fixture.activityId(), null, keywords);
 
     assertThat(resolution.activity().getName()).isEqualTo(fixture.activityName());
     assertThat(resolution.activity().getOwner().getName()).isEqualTo("Synthetic Household Member");

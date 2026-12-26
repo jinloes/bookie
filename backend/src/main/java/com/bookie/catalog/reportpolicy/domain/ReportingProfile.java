@@ -1,5 +1,6 @@
 package com.bookie.catalog.reportpolicy.domain;
 
+import com.bookie.catalog.activity.domain.TaxTreatment;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -30,7 +31,7 @@ public class ReportingProfile {
   @NotNull
   @Enumerated(EnumType.STRING)
   @Column(name = "profile_key", nullable = false, unique = true)
-  private ReportingProfileKey key;
+  private TaxTreatment key;
 
   @NotBlank
   @Column(nullable = false)

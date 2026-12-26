@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanPostProcessor;
-import org.springframework.context.annotation.Profile;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
  * Environment}, logs or error messages; the URL must request a verified TLS connection.
  */
 @Component
-@Profile("sqlserver")
+// Only the in-memory unit tests turn this off.
+@ConditionalOnProperty(name = "bookie.db.enforce-connection-policy", matchIfMissing = true)
 public class DatabaseConnectionPolicy implements BeanPostProcessor {
 
   static final String SECRET_SERVICE = "com.bookie.sqlserver";
@@ -54,7 +55,7 @@ public class DatabaseConnectionPolicy implements BeanPostProcessor {
   String secureUrl(String url) {
     if (StringUtils.isBlank(url) || !url.toLowerCase(Locale.ROOT).startsWith("jdbc:sqlserver:")) {
       throw new IllegalStateException(
-          "BOOKIE_DB_URL must be a jdbc:sqlserver: URL when BOOKIE_DB_VENDOR=sqlserver");
+          "BOOKIE_DB_URL must be the jdbc:sqlserver: URL of your Azure SQL database (see README.md)");
     }
     boolean allowInsecure =
         environment.getProperty("bookie.db.allow-insecure-tls", Boolean.class, false);
@@ -79,7 +80,7 @@ public class DatabaseConnectionPolicy implements BeanPostProcessor {
   String password(String username) {
     if (StringUtils.isBlank(username)) {
       throw new IllegalStateException(
-          "BOOKIE_DB_USERNAME must be set when BOOKIE_DB_VENDOR=sqlserver");
+          "BOOKIE_DB_USERNAME must be set to the database user (see README.md)");
     }
     if (environment.getProperty("bookie.db.allow-env-password", Boolean.class, false)) {
       String fromEnvironment = environment.getProperty("BOOKIE_DB_PASSWORD");

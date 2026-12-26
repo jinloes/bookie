@@ -16,7 +16,6 @@ vi.mock('../api/index.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     toLedgerRow: actual.toLedgerRow,
-    preservedTransactionSource: actual.preservedTransactionSource,
     getTransactions: vi.fn(),
     getTransactionYears: vi.fn(),
     createTransaction: vi.fn(),

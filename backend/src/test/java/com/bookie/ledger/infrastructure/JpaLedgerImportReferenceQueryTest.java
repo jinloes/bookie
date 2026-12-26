@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -103,6 +104,26 @@ class JpaLedgerImportReferenceQueryTest {
       assertThat(query.existsActive("OUTLOOK_EMAIL", "drive-1")).isFalse();
       assertThat(query.existsActive("RECEIPT", "drive-2")).isFalse();
       assertThat(query.existsActive("RECEIPT", "unknown")).isFalse();
+    }
+  }
+
+  @Nested
+  class FindActiveExternalIds {
+
+    @Test
+    void matchesActiveTransactionsOfTheOriginAcrossSeveralQueries() {
+      persist(TransactionDirection.EXPENSE, "BANK", "row-1", null, null);
+      persist(TransactionDirection.EXPENSE, "BANK", "row-2400", null, null);
+      persist(TransactionDirection.EXPENSE, "VENMO", "row-2", null, null);
+      persist(TransactionDirection.EXPENSE, "BANK", "row-3", null, null)
+          .tombstone(LocalDateTime.now());
+      flushAndClear();
+
+      List<String> ids = IntStream.rangeClosed(1, 2_400).mapToObj(row -> "row-" + row).toList();
+
+      assertThat(query.findActiveExternalIds("BANK", ids))
+          .containsExactlyInAnyOrder("row-1", "row-2400");
+      assertThat(query.findActiveExternalIds("BANK", List.of())).isEmpty();
     }
   }
 

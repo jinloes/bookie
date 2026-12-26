@@ -42,7 +42,6 @@ import com.bookie.integrations.IntegrationException;
 import com.bookie.integrations.IntegrationFailureKind;
 import com.bookie.ledger.domain.ExpenseSource;
 import jakarta.persistence.EntityManager;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -240,16 +239,12 @@ class BackgroundJobDispatchIntegrationTest {
               DurableBackgroundJobWorker.Settings.builder()
                   .enabled(true)
                   .allowedTypes(Set.of(BackgroundJobType.TRANSLATE_OUTLOOK_ID))
-                  .initialDelayMillis(0)
                   .pollIntervalMillis(5000)
                   .maxJobsPerPoll(10)
                   .leaseSeconds(300)
-                  .build(),
-              Clock.systemUTC(),
-              () -> false);
-      worker.ready();
+                  .build());
 
-      worker.relayNow();
+      worker.runDueJobs();
 
       assertThat(load(success).getState()).isEqualTo(BackgroundJobState.COMPLETED);
       assertThat(load(retry).getState()).isEqualTo(BackgroundJobState.AVAILABLE);
@@ -260,7 +255,7 @@ class BackgroundJobDispatchIntegrationTest {
         job.setAvailableAt(LocalDateTime.now().minusSeconds(1));
         store.save(job);
       });
-      worker.relayNow();
+      worker.runDueJobs();
 
       verify(mockDispatcher).execute(argThat(job -> job.getId().equals(retry)));
       verify(mockDispatcher).executeBatch(anyList());
@@ -305,17 +300,13 @@ class BackgroundJobDispatchIntegrationTest {
               DurableBackgroundJobWorker.Settings.builder()
                   .enabled(true)
                   .allowedTypes(Set.of(BackgroundJobType.PARSE_RECEIPT))
-                  .initialDelayMillis(0)
                   .pollIntervalMillis(5000)
                   .maxJobsPerPoll(10)
                   .leaseSeconds(300)
-                  .build(),
-              Clock.systemUTC(),
-              () -> false);
-      worker.ready();
+                  .build());
 
       try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-        Future<?> callback = executor.submit(worker::relayNow);
+        Future<?> callback = executor.submit(worker::runDueJobs);
         try {
           assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
           String oldLease = load(id).getLeaseOwner();

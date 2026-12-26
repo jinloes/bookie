@@ -125,6 +125,12 @@ export interface InboxItemResponse {
    */
   origin?: InboxItemResponseOriginEnum;
   /**
+   * The Outlook message of an email item; attachments share it
+   * @type {string}
+   * @memberof InboxItemResponse
+   */
+  outlookMessageId?: string;
+  /**
    *
    * @type {string}
    * @memberof InboxItemResponse
@@ -283,6 +289,7 @@ export function InboxItemResponseFromJSONTyped(
     id: json['id'] == null ? undefined : json['id'],
     immutableSourceId: json['immutableSourceId'] == null ? undefined : json['immutableSourceId'],
     origin: json['origin'] == null ? undefined : json['origin'],
+    outlookMessageId: json['outlookMessageId'] == null ? undefined : json['outlookMessageId'],
     propertyName: json['propertyName'] == null ? undefined : json['propertyName'],
     proposedCategory: json['proposedCategory'] == null ? undefined : json['proposedCategory'],
     proposedDirection: json['proposedDirection'] == null ? undefined : json['proposedDirection'],
@@ -325,6 +332,7 @@ export function InboxItemResponseToJSONTyped(
     id: value['id'],
     immutableSourceId: value['immutableSourceId'],
     origin: value['origin'],
+    outlookMessageId: value['outlookMessageId'],
     propertyName: value['propertyName'],
     proposedCategory: value['proposedCategory'],
     proposedDirection: value['proposedDirection'],

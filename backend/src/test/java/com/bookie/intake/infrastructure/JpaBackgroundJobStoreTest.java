@@ -48,15 +48,12 @@ class JpaBackgroundJobStoreTest {
           .contains(now.plusMinutes(2));
       store.findById(1L);
       store.findByIdempotencyKey("key");
-      store.findLatest(1L, BackgroundJobType.MOVE_RECEIPT);
       store.findByInboxItemId(1L);
       store.findByState(BackgroundJobState.LEASED);
       store.existsDueOrActiveWork(now, Set.of(BackgroundJobType.MOVE_RECEIPT));
       store.terminalizeActiveForInbox(1L, "DISMISSED", now);
       verify(repository).findById(1L);
       verify(repository).findByIdempotencyKey("key");
-      verify(repository)
-          .findFirstByInboxItemIdAndTypeOrderByIdDesc(1L, BackgroundJobType.MOVE_RECEIPT);
       verify(repository).findAllByInboxItemIdOrderByCreatedAtAsc(1L);
       verify(repository).findAllByStateOrderByIdAsc(BackgroundJobState.LEASED);
       verify(repository).existsDueOrActiveWork(now, Set.of(BackgroundJobType.MOVE_RECEIPT));

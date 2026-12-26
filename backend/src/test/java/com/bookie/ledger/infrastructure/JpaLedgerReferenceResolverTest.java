@@ -2,12 +2,15 @@ package com.bookie.ledger.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.bookie.catalog.activity.domain.TaxTreatment;
+import com.bookie.catalog.reportpolicy.application.ReportPolicy;
+import com.bookie.catalog.reportpolicy.application.ReportPolicyResolver;
 import com.bookie.config.ClockConfiguration;
 import com.bookie.ledger.application.ResolvedTransactionReferences;
-import java.time.LocalDate;
 import java.util.Map;
-import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -19,70 +22,67 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-// Runs the mapping SQL against the Flyway schema; SqlServerLedgerReferenceResolverTest runs it on
-// the T-SQL schema.
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
 @Import(ClockConfiguration.class)
 class JpaLedgerReferenceResolverTest {
 
-  static final String SEEDED_MAPPING_SQL =
-      """
-      SELECT mapping.id, activity.id AS activity_id, mapping.neutral_category_id
-      FROM category_reporting_mappings mapping
-      JOIN activity_reporting_profile_assignments assignment
-        ON assignment.reporting_profile_id = mapping.reporting_profile_id
-      JOIN financial_activities activity ON activity.id = assignment.activity_id
-      WHERE activity.system_key = 'NEEDS_CLASSIFICATION'
-      ORDER BY mapping.id
-      """;
-
-  private static final LocalDate EFFECTIVE_ON = LocalDate.of(2026, 10, 14);
-
   @Autowired private TestEntityManager entityManager;
-  @Autowired private DataSource dataSource;
+  @Autowired private JdbcTemplate jdbcTemplate;
 
-  private JdbcTemplate jdbcTemplate;
   private JpaLedgerReferenceResolver resolver;
-  private Map<String, Object> mapping;
+  private long activityId;
+  private long otherIncomeId;
+  private long wagesId;
 
   @BeforeEach
   void setUp() {
-    jdbcTemplate = new JdbcTemplate(dataSource);
-    resolver = new JpaLedgerReferenceResolver(entityManager.getEntityManager(), jdbcTemplate);
-    mapping = jdbcTemplate.queryForList(SEEDED_MAPPING_SQL).getFirst();
+    activityId = id("financial_activities", "system_key", "NEEDS_CLASSIFICATION");
+    otherIncomeId = id("neutral_categories", "category_key", "OTHER_INCOME");
+    wagesId = id("neutral_categories", "category_key", "WAGES");
+    ReportPolicyResolver reportPolicyResolver = mock(ReportPolicyResolver.class);
+    when(reportPolicyResolver.policyFor(TaxTreatment.NONE))
+        .thenReturn(new ReportPolicy(TaxTreatment.NONE, Map.of(otherIncomeId, "")));
+    resolver =
+        new JpaLedgerReferenceResolver(
+            entityManager.getEntityManager(), jdbcTemplate, reportPolicyResolver);
   }
 
-  private long longValue(String column) {
-    return ((Number) mapping.get(column)).longValue();
+  private long id(String table, String column, String value) {
+    return jdbcTemplate.queryForObject(
+        "SELECT id FROM %s WHERE %s = ?".formatted(table, column), Long.class, value);
+  }
+
+  private void assertRejected(Long activity, Long category, Long counterparty, String reason) {
+    assertThatThrownBy(() -> resolver.resolve(activity, category, counterparty))
+        .isInstanceOfSatisfying(
+            ResponseStatusException.class,
+            e -> {
+              assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+              assertThat(e.getReason()).contains(reason);
+            });
   }
 
   @Nested
   class Resolve {
 
     @Test
-    void resolvesTheActiveMappingForTheActivityProfile() {
-      ResolvedTransactionReferences references =
-          resolver.resolve(
-              longValue("activity_id"), longValue("neutral_category_id"), null, EFFECTIVE_ON);
+    void acceptsACategoryOfTheActivitysTreatment() {
+      ResolvedTransactionReferences references = resolver.resolve(activityId, otherIncomeId, null);
 
-      assertThat(references.activity().getId()).isEqualTo(longValue("activity_id"));
-      assertThat(references.neutralCategory().getId()).isEqualTo(longValue("neutral_category_id"));
+      assertThat(references.activity().getId()).isEqualTo(activityId);
+      assertThat(references.neutralCategory().getId()).isEqualTo(otherIncomeId);
     }
 
     @Test
-    void ignoresAnInactiveMapping() {
-      jdbcTemplate.update(
-          "UPDATE category_reporting_mappings SET active = ? WHERE id = ?", false, longValue("id"));
+    void rejectsACategoryOfAnotherTreatment() {
+      assertRejected(activityId, wagesId, null, "does not match the selected activity's tax");
+    }
 
-      assertThatThrownBy(() ->
-              resolver.resolve(
-                  longValue("activity_id"), longValue("neutral_category_id"), null, EFFECTIVE_ON))
-          .isInstanceOfSatisfying(
-              ResponseStatusException.class,
-              e -> {
-                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-                assertThat(e.getReason()).contains("no unique mapping");
-              });
+    @Test
+    void rejectsMissingReferences() {
+      assertRejected(-1L, otherIncomeId, null, "activity is missing");
+      assertRejected(activityId, -1L, null, "category is missing");
+      assertRejected(activityId, otherIncomeId, -1L, "Counterparty is missing");
     }
   }
 }

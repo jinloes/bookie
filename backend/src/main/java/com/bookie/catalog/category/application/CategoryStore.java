@@ -6,6 +6,8 @@ import java.util.Optional;
 
 public interface CategoryStore {
 
+  List<NeutralCategory> findAll();
+
   List<NeutralCategory> findAllByActiveTrueOrderByLabelAsc();
 
   Optional<NeutralCategory> findById(Long id);

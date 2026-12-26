@@ -2,11 +2,7 @@ package com.bookie.intake.application;
 
 import com.bookie.intake.domain.BackgroundJob;
 import com.bookie.intake.domain.BackgroundJobType;
-import com.bookie.ledger.domain.ExpenseSource;
-import com.bookie.util.WriteFreezeState;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +11,6 @@ import java.util.stream.Collectors;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -26,64 +21,13 @@ public class DurableBackgroundJobWorker {
   private final BackgroundJobService jobService;
   private final IntakeJobDispatcher dispatcher;
   private final Settings settings;
-  private final Clock clock;
-  private final WriteFreezeState writeFreeze;
-  private volatile Instant executionStartsAt;
-
-  public void ready() {
-    executionStartsAt = clock.instant().plusMillis(settings.initialDelayMillis());
-  }
-
-  public void stop() {
-    executionStartsAt = null;
-  }
-
-  /** Continuous outbox polling; in on-demand mode only explicit/triggered drains run passes. */
-  @Scheduled(fixedDelayString = "${bookie.intake.worker.poll-interval-ms:5000}")
-  public synchronized void relay() {
-    Instant startsAt = executionStartsAt;
-    if (settings.onDemand()
-        || startsAt == null
-        || clock.instant().isBefore(startsAt)
-        || writeFreeze.isFrozen()) {
-      return;
-    }
-    executeDueBatch();
-  }
-
-  public synchronized void runAvailableJob(Long jobId) {
-    if (executionStartsAt != null && !writeFreeze.isFrozen()) {
-      executeDueBatch();
-    }
-  }
-
-  /**
-   * One drain pass. Ignores write freeze so pre-migration/rollback drains finish in-flight work.
-   */
-  public synchronized void relayNow() {
-    if (executionStartsAt != null) {
-      executeDueBatch();
-    }
-  }
 
   public boolean hasDueOrBoundWork() {
     return settings.enabled() && jobService.hasDueOrBoundWork(settings.allowedTypes());
   }
 
-  public void runAvailableForInboxItem(Long inboxItemId, BackgroundJobType type) {
-    if (settings.allows(type)) {
-      runAvailableJob(null);
-    }
-  }
-
-  public void runAvailableForSource(
-      ExpenseSource origin, String legacySourceId, BackgroundJobType type) {
-    if (settings.allows(type)) {
-      runAvailableJob(null);
-    }
-  }
-
-  private void executeDueBatch() {
+  /** Claims and runs one batch of due jobs, one job at a time. */
+  public synchronized void runDueJobs() {
     if (!settings.enabled() || settings.allowedTypes().isEmpty()) {
       return;
     }
@@ -156,23 +100,14 @@ public class DurableBackgroundJobWorker {
   public record Settings(
       boolean enabled,
       Set<BackgroundJobType> allowedTypes,
-      long initialDelayMillis,
       long pollIntervalMillis,
       int maxJobsPerPoll,
-      long leaseSeconds,
-      boolean onDemand) {
+      long leaseSeconds) {
     public Settings {
       allowedTypes = Set.copyOf(allowedTypes);
-      if (initialDelayMillis < 0
-          || pollIntervalMillis <= 0
-          || maxJobsPerPoll <= 0
-          || leaseSeconds <= 0) {
+      if (pollIntervalMillis <= 0 || maxJobsPerPoll <= 0 || leaseSeconds <= 0) {
         throw new IllegalArgumentException("Invalid intake worker timing or capacity settings");
       }
-    }
-
-    public boolean allows(BackgroundJobType type) {
-      return enabled && allowedTypes.contains(type);
     }
   }
 }

@@ -14,7 +14,7 @@ Every direct sub-package of `com.bookie` is a Spring Modulith application module
 | `ledger` | `catalog :: *` |
 | `intake` | `catalog :: *`, `ledger :: *`, `integrations`, `integrations :: *`, `util` |
 | `reporting` | `catalog :: *`, `ledger :: *` |
-| `datalifecycle` | `integrations`, `integrations :: *` |
+| `datalifecycle` | `integrations`, `integrations :: *`, `util` |
 | `integrations`, `config`, `util` | none |
 
 In Spring Modulith 2.2, a bare module name admits only that module's base package, `module :: *`
@@ -29,8 +29,8 @@ Named interfaces:
   `counterparty`, `property`, and `reportpolicy`; and `household.domain` (reached through
   `FinancialActivity.getOwner()`).
 - `ledger`: `application` and `domain`.
-- `datalifecycle`: `restore`.
-- `integrations`: `bank`, `documents`, `llm`, `onedrive`, `outlook`, `receipts`, and `venmo`.
+- `datalifecycle`: `portable`.
+- `integrations`: `bank`, `documents`, `llm`, `onedrive`, `outlook`, and `venmo`.
 
 `ModuleBoundaryTest` runs `ApplicationModules.of(BookieApplication.class).verify()`: it fails on any
 dependency that its module's `allowedDependencies` and the target's named interfaces do not admit,
@@ -43,11 +43,11 @@ documentation (PlantUML component and module diagrams plus module canvases) to
 
 Events are plain Spring application events published inside the committing transaction. Durable
 work is never carried by an event: it is a `background_jobs` row written in the same transaction and
-run by the `DurableBackgroundJobWorker` outbox poller.
+run by `DurableBackgroundJobWorker`.
 
-- `InboxItemSaved`, `InboxItemQueued` and `BackgroundJobQueued` (intake-internal) kick the outbox
-  poller from `@Async` `@TransactionalEventListener(AFTER_COMMIT)` listeners; the scheduled poller
-  recovers any lost kick.
+- `InboxItemSaved`, `InboxItemQueued` and `BackgroundJobQueued` (intake-internal) start the job
+  drain from `@Async` `@TransactionalEventListener(AFTER_COMMIT)` listeners; the next drain recovers
+  any lost kick.
 - `TransactionRecorded` (ledger → intake) schedules a manually entered receipt's `MOVE_RECEIPT` job
   inside the ledger's create transaction via intake's synchronous `ReceiptFilingListener`.
 - `PropertyDeleting` and `CounterpartyDeleting` (catalog → catalog/ledger/intake) are synchronous

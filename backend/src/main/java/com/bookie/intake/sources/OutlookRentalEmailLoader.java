@@ -4,7 +4,6 @@ import com.bookie.intake.application.InboxItemStore;
 import com.bookie.intake.domain.InboxArtifact;
 import com.bookie.intake.domain.InboxArtifactType;
 import com.bookie.intake.domain.InboxItem;
-import com.bookie.intake.domain.InboxState;
 import com.bookie.integrations.outlook.OutlookFolder;
 import com.bookie.integrations.outlook.OutlookMailPort;
 import com.bookie.integrations.outlook.OutlookMessage;
@@ -14,7 +13,6 @@ import com.bookie.ledger.application.LedgerImportReferenceQuery;
 import com.bookie.ledger.domain.ExpenseSource;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,8 +41,6 @@ class OutlookRentalEmailLoader {
           + " and categories/any(c:c eq 'Rental')";
   private static final String INTAKE_DATE_FILTER_TEMPLATE =
       "receivedDateTime ge %d-01-01T00:00:00Z" + " and receivedDateTime lt %d-01-01T00:00:00Z";
-  private static final Set<InboxState> TRANSIENT_INBOX_STATES =
-      EnumSet.of(InboxState.RECEIVED, InboxState.QUEUED, InboxState.PROCESSING);
 
   private final OutlookMailPort outlookMail;
   private final LedgerImportReferenceQuery ledgerImportReferenceQuery;
@@ -52,45 +48,19 @@ class OutlookRentalEmailLoader {
   private final InboxItemStore inboxItemStore;
 
   OutlookEmailsPage getRentalEmails(int page, int year) {
-    LoadedRentalEmails loaded = loadRentalEmails(year);
-    List<OutlookEmail> unsaved = loaded.unsaved();
-    Map<String, List<InboxItem>> activeItemsByMessageId = loaded.activeItemsByMessageId();
-
+    List<OutlookEmail> unsaved = loadRentalEmails(year).unsaved();
     int from = page * PAGE_SIZE;
     if (from >= unsaved.size()) {
       return new OutlookEmailsPage(List.of(), page, false);
     }
     int to = Math.min(from + PAGE_SIZE, unsaved.size());
-    List<OutlookEmail> pageItems = unsaved.subList(from, to);
-
-    List<OutlookEmail> enriched =
-        pageItems.stream()
-            .map(email -> {
-              List<InboxItem> inboxItems =
-                  activeItemsByMessageId.getOrDefault(email.id(), List.of());
-              InboxItem inboxItem = inboxItems.stream().findFirst().orElse(null);
-              return OutlookEmail.builder()
-                  .id(email.id())
-                  .subject(email.subject())
-                  .sender(email.sender())
-                  .receivedAt(email.receivedAt())
-                  .preview(email.preview())
-                  .activityId(email.activityId())
-                  .inboxItemId(inboxItem != null ? inboxItem.getId() : null)
-                  .inboxState(aggregateInboxState(inboxItems))
-                  .pendingCount(inboxItems.size())
-                  .build();
-            })
-            .toList();
-
-    return new OutlookEmailsPage(enriched, page, to < unsaved.size());
+    return new OutlookEmailsPage(unsaved.subList(from, to), page, to < unsaved.size());
   }
 
   List<OutlookEmail> listUnqueuedRentalEmails(int year) {
     LoadedRentalEmails loaded = loadRentalEmails(year);
     return loaded.unsaved().stream()
-        .filter(
-            email -> loaded.activeItemsByMessageId().getOrDefault(email.id(), List.of()).isEmpty())
+        .filter(email -> !loaded.queuedMessageIds().contains(email.id()))
         .toList();
   }
 
@@ -121,9 +91,11 @@ class OutlookRentalEmailLoader {
             .toList();
 
     List<String> allEmailIds = allFetched.stream().map(fetched -> fetched.email().id()).toList();
-    Map<String, List<InboxItem>> activeItemsByMessageId =
+    Set<String> queuedMessageIds =
         inboxItemStore.findActiveForOutlookMessages(allEmailIds).stream()
-            .collect(Collectors.groupingBy(OutlookRentalEmailLoader::outlookMessageId));
+            .map(InboxItem::findOutlookMessageId)
+            .flatMap(Optional::stream)
+            .collect(Collectors.toSet());
     // Saving moves the message, which changes its legacy ID, so the ledger holds the pre-move ID.
     // Saved items sharing the stable immutable ID recover that ID.
     Map<String, Set<String>> savedParentIdsByImmutableId =
@@ -138,8 +110,8 @@ class OutlookRentalEmailLoader {
             .collect(
                 Collectors.groupingBy(
                     InboxItem::getImmutableSourceId,
-                    Collectors.mapping(
-                        OutlookRentalEmailLoader::outlookMessageId, Collectors.toSet())));
+                    Collectors.flatMapping(
+                        item -> item.findOutlookMessageId().stream(), Collectors.toSet())));
     Set<String> lookupIds = new LinkedHashSet<>(allEmailIds);
     savedParentIdsByImmutableId.values().forEach(lookupIds::addAll);
     Set<String> savedMessageIds =
@@ -149,12 +121,10 @@ class OutlookRentalEmailLoader {
         allFetched.stream()
             .filter(fetched ->
                 !isSaved(fetched, savedMessageIds, savedParentIdsByImmutableId)
-                    || !activeItemsByMessageId
-                        .getOrDefault(fetched.email().id(), List.of())
-                        .isEmpty())
+                    || queuedMessageIds.contains(fetched.email().id()))
             .map(FetchedEmail::email)
             .toList();
-    return new LoadedRentalEmails(unsaved, activeItemsByMessageId);
+    return new LoadedRentalEmails(unsaved, queuedMessageIds);
   }
 
   private List<FolderContext> resolveConfiguredFolderContexts() {
@@ -253,29 +223,10 @@ class OutlookRentalEmailLoader {
         .receivedAt(Optional.ofNullable(msg.receivedAt()).map(Object::toString).orElse(""))
         .preview(msg.preview())
         .activityId(activityId)
-        .pendingCount(0)
         .build();
   }
 
-  private static String outlookMessageId(InboxItem item) {
-    return outlookArtifact(item).map(InboxArtifact::getExternalId).orElse(item.getSourceId());
-  }
-
-  private static String aggregateInboxState(List<InboxItem> inboxItems) {
-    if (inboxItems.isEmpty()) {
-      return null;
-    }
-    if (inboxItems.stream().anyMatch(item -> TRANSIENT_INBOX_STATES.contains(item.getState()))) {
-      return InboxState.PROCESSING.name();
-    }
-    if (inboxItems.stream().allMatch(item -> item.getState() == InboxState.FAILED)) {
-      return InboxState.FAILED.name();
-    }
-    return InboxState.READY.name();
-  }
-
-  private record LoadedRentalEmails(
-      List<OutlookEmail> unsaved, Map<String, List<InboxItem>> activeItemsByMessageId) {}
+  private record LoadedRentalEmails(List<OutlookEmail> unsaved, Set<String> queuedMessageIds) {}
 
   private record FolderContext(String folderId, Long activityId, boolean rentalOnly) {}
 

@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import com.bookie.datalifecycle.backup.BackupService.BackupCategory;
 import com.bookie.datalifecycle.backup.BackupService.BackupFile;
-import com.bookie.datalifecycle.backup.BackupService.PreMigrationResult;
 import com.bookie.datalifecycle.portable.BackupEncryption;
 import com.bookie.datalifecycle.portable.PortableBackupArchive;
 import com.bookie.datalifecycle.portable.PortableBackupExporter;
@@ -22,21 +21,16 @@ import com.bookie.integrations.onedrive.OneDriveItem;
 import com.bookie.integrations.onedrive.OneDrivePort;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
-import javax.sql.DataSource;
-import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -55,7 +49,6 @@ class BackupStorageOperationsTest {
 
   @TempDir Path tempDir;
 
-  @Mock private DataSource mockDataSource;
   @Mock private OneDrivePort oneDrive;
   @Mock private PortableBackupExporter exporter;
   @Mock private PortableBackupArchive archiveFormat;
@@ -65,21 +58,18 @@ class BackupStorageOperationsTest {
 
   @BeforeEach
   void setUp() {
-    storage = buildStorage(mockDataSource);
+    storage =
+        BackupStorageOperations.builder()
+            .clock(FIXED_CLOCK)
+            .oneDrive(oneDrive)
+            .exporter(exporter)
+            .archiveFormat(archiveFormat)
+            .encryption(encryption)
+            .build();
   }
 
-  private BackupStorageOperations buildStorage(DataSource dataSource) {
-    return BackupStorageOperations.builder()
-        .clock(FIXED_CLOCK)
-        .dataSource(dataSource)
-        .oneDrive(oneDrive)
-        .exporter(exporter)
-        .archiveFormat(archiveFormat)
-        .encryption(encryption)
-        .build();
-  }
-
-  private void stubExportAndEncrypt() throws Exception {
+  private void stubWorkingEncryption() throws Exception {
+    when(encryption.isKeyConfirmed()).thenReturn(true);
     doAnswer(
             inv -> {
               Files.writeString(inv.getArgument(0), "archive-bytes");
@@ -95,11 +85,6 @@ class BackupStorageOperationsTest {
             })
         .when(encryption)
         .encrypt(any(), any());
-  }
-
-  private void stubWorkingEncryption() throws Exception {
-    when(encryption.isKeyConfirmed()).thenReturn(true);
-    stubExportAndEncrypt();
   }
 
   @Nested
@@ -180,7 +165,7 @@ class BackupStorageOperationsTest {
     void rejectsWhenKeyNotConfirmed() throws IOException {
       when(encryption.isKeyConfirmed()).thenReturn(false);
 
-      assertThatThrownBy(() -> storage.portableBackup("bookie/backups", "bookie-"))
+      assertThatThrownBy(() -> storage.portableBackup("bookie-"))
           .isInstanceOf(ResponseStatusException.class)
           .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
           .isEqualTo(HttpStatus.CONFLICT);
@@ -191,91 +176,46 @@ class BackupStorageOperationsTest {
       when(encryption.isKeyConfirmed()).thenReturn(true);
       doThrow(new SQLException("export boom")).when(exporter).export(any());
 
-      assertThatThrownBy(() -> storage.portableBackup("bookie/backups", "bookie-"))
+      assertThatThrownBy(() -> storage.portableBackup("bookie-"))
           .isInstanceOf(IOException.class)
           .hasMessage("Portable export failed");
     }
 
     @Test
-    void uploadsVerifiedPortableAndRollbackBackupsAndDeletesMismatchedReadBack() throws Exception {
+    void uploadsAVerifiedBackupAndDeletesOneWhoseReadBackDiffers() throws Exception {
       stubWorkingEncryption();
-      when(oneDrive.upload(eq("bookie/backups/rollback/rb-2026-09-22_19-00-00.bookiebak"), any()))
-          .thenReturn(
-              OneDriveItem.builder()
-                  .id("up-1")
-                  .name("rb-2026-09-22_19-00-00.bookiebak")
-                  .size(13)
-                  .build());
+      when(oneDrive.upload(eq("bookie/backups/bookie-2026-09-22_19-00-00.bookiebak"), any()))
+          .thenReturn(OneDriveItem.builder().id("up-1").name("ok.bookiebak").size(13).build())
+          .thenReturn(OneDriveItem.builder().id("up-bad").name("bad.bookiebak").build());
       when(oneDrive.download("up-1"))
-          .thenAnswer(
-              inv -> new ByteArrayInputStream("archive-bytes".getBytes(StandardCharsets.UTF_8)));
+          .thenReturn(new ByteArrayInputStream("archive-bytes".getBytes(StandardCharsets.UTF_8)));
 
-      BackupFile rollback = storage.portableBackup("bookie/backups/rollback", "rb-");
-      assertThat(rollback.category()).isEqualTo(BackupCategory.ROLLBACK);
+      assertThat(storage.portableBackup("bookie-").category()).isEqualTo(BackupCategory.PORTABLE);
       verify(archiveFormat).read(any());
 
-      when(oneDrive.upload(eq("bookie/backups/bookie-2026-09-22_19-00-00.bookiebak"), any()))
-          .thenReturn(OneDriveItem.builder().id("up-bad").name("bad.bookiebak").build());
       when(oneDrive.download("up-bad")).thenReturn(null);
       doThrow(new RuntimeException("delete failed")).when(oneDrive).delete("up-bad");
 
-      assertThatThrownBy(() -> storage.portableBackup("bookie/backups", "bookie-"))
+      assertThatThrownBy(() -> storage.portableBackup("bookie-"))
           .isInstanceOf(IOException.class)
           .hasMessageContaining("failed read-back verification");
     }
   }
 
   @Nested
-  class WritePreMigrationBackups {
+  class UploadPreMigrationBackup {
 
     @Test
-    void writesLocalH2CopiesAndUploadsEncryptedCopies() throws Exception {
-      JdbcDataSource h2 = new JdbcDataSource();
-      h2.setURL("jdbc:h2:file:" + tempDir.resolve("h2db").toAbsolutePath());
-      h2.setUser("sa");
-      try (Connection conn = h2.getConnection();
-          Statement stmt = conn.createStatement()) {
-        stmt.execute("CREATE TABLE sample (val VARCHAR(10))");
-        stmt.execute("INSERT INTO sample VALUES ('ok')");
-      }
+    void keepsTheNameAndUsesThePreMigrationFolder() throws Exception {
+      Path waiting = Files.writeString(tempDir.resolve("bookie-before-v27.bookiebak"), "sealed");
+      when(oneDrive.upload(eq("bookie/backups/pre-migration/bookie-before-v27.bookiebak"), any()))
+          .thenReturn(OneDriveItem.builder().id("up-1").build());
+      when(oneDrive.download("up-1"))
+          .thenReturn(new ByteArrayInputStream("sealed".getBytes(StandardCharsets.UTF_8)));
 
-      BackupStorageOperations h2Storage = buildStorage(h2);
-      stubExportAndEncrypt();
-      when(oneDrive.upload(any(), any()))
-          .thenAnswer(inv -> {
-            String path = inv.getArgument(0);
-            byte[] uploadedBytes = ((InputStream) inv.getArgument(1)).readAllBytes();
-            String id = path.endsWith(".zip.bookiebak") ? "id-zip" : "id-sql";
-            when(oneDrive.download(id)).thenReturn(new ByteArrayInputStream(uploadedBytes));
-            return OneDriveItem.builder()
-                .id(id)
-                .name(path.substring(path.lastIndexOf('/') + 1))
-                .build();
-          });
+      storage.uploadPreMigrationBackup(waiting);
 
-      PreMigrationResult result = h2Storage.writePreMigrationBackups(tempDir);
-
-      assertThat(result.uploaded())
-          .extracting(BackupFile::category)
-          .containsOnly(BackupCategory.PRE_MIGRATION);
-      assertThat(Path.of(result.localDirectory()).resolve("bookie-2026-09-22_19-00-00.sql"))
-          .exists();
-    }
-
-    @Test
-    void wrapsJdbcFailureInIllegalStateException() throws Exception {
-      doAnswer(
-              inv -> {
-                Files.writeString(inv.getArgument(0), "archive-bytes");
-                return null;
-              })
-          .when(exporter)
-          .export(any());
-      when(mockDataSource.getConnection()).thenThrow(new SQLException("db closed"));
-
-      assertThatThrownBy(() -> storage.writePreMigrationBackups(tempDir))
-          .isInstanceOf(IllegalStateException.class)
-          .hasMessageContaining("Failed to write database backup");
+      verify(oneDrive).upload(any(), any());
     }
   }
 

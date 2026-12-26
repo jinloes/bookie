@@ -2,10 +2,9 @@ package com.bookie.datalifecycle.migration;
 
 import com.bookie.datalifecycle.migration.MigrationIntegrityManifest.ConstraintCheck;
 import com.bookie.datalifecycle.migration.MigrationIntegrityManifest.FinancialAggregate;
-import com.bookie.datalifecycle.migration.MigrationSnapshotReader.ColumnDefinition;
 import com.bookie.datalifecycle.migration.MigrationSnapshotReader.IndexedColumn;
 import com.bookie.datalifecycle.migration.MigrationSnapshotReader.TableDefinition;
-import com.bookie.datalifecycle.portable.DatabaseVendorOperations;
+import com.bookie.datalifecycle.portable.SqlServerOperations;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
@@ -23,20 +22,22 @@ import org.apache.commons.lang3.StringUtils;
 
 class MigrationDatabaseChecks {
 
-  private static final Set<String> LEGACY_MAPPED_TABLES = Set.of("INCOMES", "EXPENSES");
+  private static final String LEDGER_TABLE = "FINANCIAL_TRANSACTIONS";
 
-  List<ConstraintCheck> uniquenessChecks(
-      Connection connection, DatabaseVendorOperations vendor, List<TableDefinition> tables)
+  List<ConstraintCheck> uniquenessChecks(Connection connection, List<TableDefinition> tables)
       throws SQLException {
-    // Keyed by the indexed columns, not the index name, so the same constraint matches across
-    // vendors that name their indexes differently.
+    // Keyed by the indexed columns, not the index name, which a migration may change.
     Map<String, ConstraintCheck> checks = new TreeMap<>();
     DatabaseMetaData metadata = connection.getMetaData();
     for (TableDefinition table : tables) {
       Map<String, List<IndexedColumn>> indexes = new TreeMap<>();
       try (ResultSet rows =
           metadata.getIndexInfo(
-              null, vendor.schema(), vendor.physicalName(table.name()), true, false)) {
+              null,
+              SqlServerOperations.SCHEMA,
+              SqlServerOperations.physicalName(table.name()),
+              true,
+              false)) {
         while (rows.next()) {
           String index = rows.getString("INDEX_NAME");
           String column = rows.getString("COLUMN_NAME");
@@ -55,16 +56,17 @@ class MigrationDatabaseChecks {
         if (checks.containsKey(name)) {
           continue;
         }
-        String selected = columns.stream().map(vendor::quote).collect(Collectors.joining(", "));
+        String selected =
+            columns.stream().map(SqlServerOperations::quote).collect(Collectors.joining(", "));
         String nonNull =
             columns.stream()
-                .map(column -> vendor.quote(column) + " IS NOT NULL")
+                .map(column -> SqlServerOperations.quote(column) + " IS NOT NULL")
                 .collect(Collectors.joining(" AND "));
         String sql =
             "SELECT COUNT(*) FROM (SELECT "
                 + selected
                 + " FROM "
-                + vendor.qualified(table.name())
+                + SqlServerOperations.qualified(table.name())
                 + " WHERE "
                 + nonNull
                 + " GROUP BY "
@@ -76,8 +78,7 @@ class MigrationDatabaseChecks {
     return List.copyOf(checks.values());
   }
 
-  List<ConstraintCheck> orphanChecks(
-      Connection connection, DatabaseVendorOperations vendor, List<TableDefinition> tables)
+  List<ConstraintCheck> orphanChecks(Connection connection, List<TableDefinition> tables)
       throws SQLException {
     Set<String> knownTables =
         tables.stream().map(TableDefinition::name).collect(Collectors.toSet());
@@ -86,7 +87,8 @@ class MigrationDatabaseChecks {
     for (TableDefinition table : tables) {
       Map<String, ForeignKey> keys = new LinkedHashMap<>();
       try (ResultSet rows =
-          metadata.getImportedKeys(null, vendor.schema(), vendor.physicalName(table.name()))) {
+          metadata.getImportedKeys(
+              null, SqlServerOperations.SCHEMA, SqlServerOperations.physicalName(table.name()))) {
         while (rows.next()) {
           String parentTable = rows.getString("PKTABLE_NAME").toUpperCase(Locale.ROOT);
           if (!knownTables.contains(parentTable)) {
@@ -104,7 +106,7 @@ class MigrationDatabaseChecks {
       }
       for (ForeignKey key : keys.values()) {
         key.columns().sort(Comparator.comparingInt(ForeignKeyColumn::position));
-        // Keyed by columns and parent, not the constraint name, which differs across vendors.
+        // Keyed by columns and parent, not the constraint name, which a migration may change.
         String name =
             table.name()
                 + ".FK("
@@ -120,21 +122,22 @@ class MigrationDatabaseChecks {
             key.columns().stream()
                 .map(column ->
                     "child."
-                        + vendor.quote(column.child())
+                        + SqlServerOperations.quote(column.child())
                         + " = parent."
-                        + vendor.quote(column.parent()))
+                        + SqlServerOperations.quote(column.parent()))
                 .collect(Collectors.joining(" AND "));
         String childPresent =
             key.columns().stream()
-                .map(column -> "child." + vendor.quote(column.child()) + " IS NOT NULL")
+                .map(
+                    column -> "child." + SqlServerOperations.quote(column.child()) + " IS NOT NULL")
                 .collect(Collectors.joining(" AND "));
         String parentMissing =
-            "parent." + vendor.quote(key.columns().getFirst().parent()) + " IS NULL";
+            "parent." + SqlServerOperations.quote(key.columns().getFirst().parent()) + " IS NULL";
         String sql =
             "SELECT COUNT(*) FROM "
-                + vendor.qualified(table.name())
+                + SqlServerOperations.qualified(table.name())
                 + " child LEFT JOIN "
-                + vendor.qualified(key.parentTable())
+                + SqlServerOperations.qualified(key.parentTable())
                 + " parent ON "
                 + join
                 + " WHERE "
@@ -147,108 +150,48 @@ class MigrationDatabaseChecks {
     return List.copyOf(checks.values());
   }
 
-  List<FinancialAggregate> financialAggregates(
-      Connection connection, DatabaseVendorOperations vendor, List<TableDefinition> tables)
+  /** Totals of undeleted transactions by direction, year, activity and category. */
+  List<FinancialAggregate> financialAggregates(Connection connection, List<TableDefinition> tables)
       throws SQLException {
     List<FinancialAggregate> aggregates = new ArrayList<>();
-    boolean hasLegacyCategoryMap =
-        tables.stream().anyMatch(table -> table.name().equals("LEGACY_CATEGORY_MAP"));
-    for (TableDefinition table : tables) {
-      Set<String> columns =
-          table.columns().stream().map(ColumnDefinition::name).collect(Collectors.toSet());
-      String dateColumn =
-          columns.contains("TRANSACTION_DATE")
-              ? "TRANSACTION_DATE"
-              : columns.contains("DATE") ? "DATE" : null;
-      if (!columns.contains("AMOUNT") || dateColumn == null) {
-        continue;
-      }
-      String directionExpression;
-      if (columns.contains("DIRECTION")) {
-        directionExpression = "source_row." + vendor.quote("DIRECTION");
-      } else if (table.name().contains("INCOME")) {
-        directionExpression = "'INCOME'";
-      } else if (table.name().contains("EXPENSE")) {
-        directionExpression = "'EXPENSE'";
-      } else {
-        continue;
-      }
-      String activityExpression =
-          columns.contains("ACTIVITY_ID")
-              ? "source_row." + vendor.quote("ACTIVITY_ID")
-              : "CAST(NULL AS BIGINT)";
-      String categoryExpression = "CAST(NULL AS BIGINT)";
-      String categoryJoin = "";
-      if (columns.contains("NEUTRAL_CATEGORY_ID")) {
-        categoryExpression = "source_row." + vendor.quote("NEUTRAL_CATEGORY_ID");
-      } else if (columns.contains("CATEGORY_ID")) {
-        if (hasLegacyCategoryMap && LEGACY_MAPPED_TABLES.contains(table.name())) {
-          categoryExpression = "category_map." + vendor.quote("NEUTRAL_CATEGORY_ID");
-          categoryJoin =
-              " LEFT JOIN "
-                  + vendor.qualified("LEGACY_CATEGORY_MAP")
-                  + " category_map ON category_map."
-                  + vendor.quote("LEGACY_CATEGORY_ID")
-                  + " = source_row."
-                  + vendor.quote("CATEGORY_ID");
-        } else {
-          categoryExpression = "source_row." + vendor.quote("CATEGORY_ID");
-        }
-      }
-      String dateExpression = "source_row." + vendor.quote(dateColumn);
-      String sql =
-          "SELECT "
-              + directionExpression
-              + " AS direction, YEAR("
-              + dateExpression
-              + ") AS transaction_year, "
-              + activityExpression
-              + ", "
-              + categoryExpression
-              + ", COUNT(*), COALESCE(SUM("
-              + "source_row."
-              + vendor.quote("AMOUNT")
-              + "), 0) FROM "
-              + vendor.qualified(table.name())
-              + " source_row"
-              + categoryJoin
-              + (columns.contains("DELETED_AT")
-                  ? " WHERE source_row." + vendor.quote("DELETED_AT") + " IS NULL"
-                  : "")
-              + " GROUP BY "
-              // SQL Server rejects a constant GROUP BY expression such as 'INCOME'.
-              + (columns.contains("DIRECTION") ? directionExpression + ", " : "")
-              + "YEAR("
-              + dateExpression
-              + ")"
-              + (columns.contains("ACTIVITY_ID") ? ", " + activityExpression : "")
-              + (!categoryExpression.equals("CAST(NULL AS BIGINT)")
-                  ? ", " + categoryExpression
-                  : "");
-      try (var statement = connection.createStatement();
-          ResultSet rows = statement.executeQuery(sql)) {
-        while (rows.next()) {
-          aggregates.add(
-              new FinancialAggregate(
-                  table.name(),
-                  rows.getString(1),
-                  rows.getInt(2),
-                  nullableLong(rows, 3),
-                  nullableLong(rows, 4),
-                  rows.getLong(5),
-                  rows.getBigDecimal(6)));
-        }
+    if (tables.stream().noneMatch(table -> table.name().equals(LEDGER_TABLE))) {
+      return aggregates;
+    }
+    String groups =
+        "%s, YEAR(%s), %s, %s"
+            .formatted(
+                SqlServerOperations.quote("DIRECTION"),
+                SqlServerOperations.quote("TRANSACTION_DATE"),
+                SqlServerOperations.quote("ACTIVITY_ID"),
+                SqlServerOperations.quote("NEUTRAL_CATEGORY_ID"));
+    String sql =
+        "SELECT %s, COUNT(*), SUM(%s) FROM %s WHERE %s IS NULL GROUP BY %s"
+            .formatted(
+                groups,
+                SqlServerOperations.quote("AMOUNT"),
+                SqlServerOperations.qualified(LEDGER_TABLE),
+                SqlServerOperations.quote("DELETED_AT"),
+                groups);
+    try (var statement = connection.createStatement();
+        ResultSet rows = statement.executeQuery(sql)) {
+      while (rows.next()) {
+        aggregates.add(
+            new FinancialAggregate(
+                LEDGER_TABLE,
+                rows.getString(1),
+                rows.getInt(2),
+                rows.getLong(3),
+                rows.getLong(4),
+                rows.getLong(5),
+                rows.getBigDecimal(6)));
       }
     }
     return aggregates.stream()
         .sorted(
-            Comparator.comparing(FinancialAggregate::table)
-                .thenComparing(FinancialAggregate::direction)
+            Comparator.comparing(FinancialAggregate::direction)
                 .thenComparingInt(FinancialAggregate::year)
-                .thenComparing(
-                    FinancialAggregate::activityId, Comparator.nullsFirst(Long::compareTo))
-                .thenComparing(
-                    FinancialAggregate::categoryId, Comparator.nullsFirst(Long::compareTo)))
+                .thenComparing(FinancialAggregate::activityId)
+                .thenComparing(FinancialAggregate::categoryId))
         .toList();
   }
 
@@ -258,11 +201,6 @@ class MigrationDatabaseChecks {
       rows.next();
       return rows.getLong(1);
     }
-  }
-
-  private static Long nullableLong(ResultSet rows, int column) throws SQLException {
-    long value = rows.getLong(column);
-    return rows.wasNull() ? null : value;
   }
 
   private record ForeignKeyColumn(String child, String parent, int position) {}

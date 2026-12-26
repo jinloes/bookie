@@ -10,10 +10,6 @@ public record OutlookMessageIdentity(String legacyId, String immutableId) {
     }
   }
 
-  public static OutlookMessageIdentity unresolved(String messageId) {
-    return new OutlookMessageIdentity(messageId, null);
-  }
-
   public String durableId() {
     return StringUtils.defaultIfBlank(immutableId, legacyId);
   }

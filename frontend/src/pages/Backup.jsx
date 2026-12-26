@@ -22,22 +22,22 @@ import {
   IconAlertCircle,
   IconCheck,
   IconTrash,
-  IconLock,
   IconKey,
 } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { triggerBackup, listBackups, deleteBackup } from '../api/index.js';
+import { useBackupKey } from '../hooks/useBackupKey.js';
 import { useRestoreBackup } from '../hooks/useRestoreBackup.js';
-import { useBackupActions } from '../hooks/useBackupActions.js';
 import { fmtDateTime } from '../utils/formatters.js';
 import { getErrorMessage } from '../utils/errors.js';
 import { queryKeys } from '../queryKeys.js';
 import { TablePageSkeleton } from '../components/PageLoadingSkeleton.jsx';
 
 const CATEGORY_LABELS = {
-  PORTABLE: { label: 'Portable', color: 'blue' },
-  LEGACY: { label: 'Legacy', color: 'gray' },
-  PRE_MIGRATION: { label: 'Pre-migration', color: 'grape' },
+  PORTABLE: { label: 'Backup', color: 'blue' },
+  // Scripts of the retired local database, which Bookie can no longer restore.
+  LEGACY: { label: 'Old format', color: 'gray' },
+  PRE_MIGRATION: { label: 'Before upgrade', color: 'grape' },
   ROLLBACK: { label: 'Rollback', color: 'orange' },
 };
 
@@ -85,7 +85,7 @@ function BackupKeyCard({ revealedKey, pending, onReveal, onConfirm }) {
               <Button
                 size="xs"
                 disabled={!saved}
-                loading={pending === 'confirmKey'}
+                loading={pending === 'confirm'}
                 onClick={onConfirm}
               >
                 Confirm key saved
@@ -94,7 +94,7 @@ function BackupKeyCard({ revealedKey, pending, onReveal, onConfirm }) {
           </>
         ) : (
           <Group>
-            <Button size="xs" variant="light" loading={pending === 'revealKey'} onClick={onReveal}>
+            <Button size="xs" variant="light" loading={pending === 'reveal'} onClick={onReveal}>
               Show backup key
             </Button>
           </Group>
@@ -114,26 +114,13 @@ export default function Backup() {
     queryKey: queryKeys.backups,
     queryFn: listBackups,
   });
-  const { confirmRestore, runRestore, restoringId, isRestoring } = useRestoreBackup();
-  const {
-    status,
-    pending,
-    revealedKey,
-    createPreMigration,
-    prepareRollback,
-    liftFreeze,
-    revealKey,
-    confirmKey,
-  } = useBackupActions();
-  const isSqlServer = status?.vendor === 'sqlserver';
-  const keyConfirmed = status?.keyConfirmed === true;
+  const { unconfirmed, pending, revealedKey, revealKey, confirmKey } = useBackupKey();
   const [backing, setBacking] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [message, setMessage] = useState(null);
   const [actionError, setActionError] = useState(null);
-  const [pendingRestoreId, setPendingRestoreId] = useState(null);
-  const [checkingRestore, setCheckingRestore] = useState(false);
-  const restartPending = pendingRestoreId !== null;
+  const { restore, restoringId } = useRestoreBackup();
+  const isRestoring = restoringId !== null;
 
   const handleBackup = async () => {
     setBacking(true);
@@ -150,60 +137,6 @@ export default function Backup() {
     }
   };
 
-  const runAction = async (action, success, failure) => {
-    setMessage(null);
-    setActionError(null);
-    try {
-      const result = await action();
-      setMessage(success(result));
-    } catch (e) {
-      setActionError(getErrorMessage(e, failure));
-    }
-  };
-
-  const handlePreMigration = () => {
-    modals.openConfirmModal({
-      title: 'Create pre-migration backup',
-      children: (
-        <Text size="sm">
-          Bookie will pause intake, freeze writes and back up every record. Writes stay frozen until
-          you restore a backup or lift the freeze, so nothing changes before you migrate.
-        </Text>
-      ),
-      labels: { confirm: 'Create backup', cancel: 'Cancel' },
-      onConfirm: () =>
-        runAction(
-          createPreMigration,
-          (result) =>
-            `Pre-migration backup verified and uploaded (${result.uploaded.length} files). Local copies: ${result.localDirectory}. Writes are frozen.`,
-          'Pre-migration backup failed. Nothing was recorded as migrated.'
-        ),
-    });
-  };
-
-  const handleRollback = () => {
-    modals.openConfirmModal({
-      title: 'Prepare rollback',
-      children: (
-        <Text size="sm">
-          Bookie will freeze writes and export a verified rollback archive you can restore on the
-          local database. Writes stay frozen until you lift the freeze.
-        </Text>
-      ),
-      labels: { confirm: 'Prepare rollback', cancel: 'Cancel' },
-      confirmProps: { color: 'orange' },
-      onConfirm: () =>
-        runAction(
-          prepareRollback,
-          (result) => `Rollback archive verified and uploaded: ${result.name}. Writes are frozen.`,
-          'Could not prepare the rollback archive.'
-        ),
-    });
-  };
-
-  const handleLiftFreeze = () =>
-    runAction(liftFreeze, () => 'Writes are enabled again.', 'Could not lift the write freeze.');
-
   const handleRevealKey = async () => {
     setActionError(null);
     try {
@@ -213,75 +146,39 @@ export default function Backup() {
     }
   };
 
-  const handleConfirmKey = () =>
-    runAction(
-      confirmKey,
-      () => 'Backup key confirmed. Encrypted backups can now be uploaded.',
-      'Could not confirm the backup key.'
-    );
+  const handleConfirmKey = async () => {
+    setMessage(null);
+    setActionError(null);
+    try {
+      await confirmKey();
+      setMessage('Backup key confirmed. Encrypted backups can now be uploaded.');
+    } catch (e) {
+      setActionError(getErrorMessage(e, 'Could not confirm the backup key.'));
+    }
+  };
 
-  const handleRestore = (fileId, name, category) => {
-    const isLegacy =
-      category === 'LEGACY' || (typeof name === 'string' && !name.endsWith('.bookiebak'));
+  const handleRestore = (fileId, name) => {
     modals.openConfirmModal({
-      title: isLegacy ? 'Restore unsigned legacy backup' : 'Restore backup',
+      title: 'Restore backup',
       children: (
-        <Stack gap="xs">
-          <Text size="sm">
-            Restore from <strong>{name}</strong>? Bookie validates the backup and keeps a safety
-            copy of the current data before replacing it. Older backups may need a backend restart
-            to activate.
-          </Text>
-          {isLegacy && (
-            <Alert color="yellow" variant="light" p="xs">
-              <Text size="xs">
-                This legacy <code>.sql</code> backup is unencrypted and unsigned. Only restore it if
-                you trust the contents of your OneDrive backups folder.
-              </Text>
-            </Alert>
-          )}
-        </Stack>
+        <Text size="sm">
+          Replace all current data with <strong>{name}</strong>? Bookie saves a safety backup of the
+          current data to OneDrive first, and changes nothing if the restore fails.
+        </Text>
       ),
-      labels: { confirm: isLegacy ? 'Trust and restore' : 'Restore', cancel: 'Cancel' },
+      labels: { confirm: 'Restore', cancel: 'Cancel' },
       confirmProps: { color: 'orange' },
       onConfirm: async () => {
         setMessage(null);
         setActionError(null);
         try {
-          const result = await runRestore(
-            fileId,
-            isLegacy ? { allowUnsignedLegacySql: true } : undefined
-          );
-          if (result.outcome === 'manual-restart') {
-            setPendingRestoreId(result.status.restoreId);
-            setMessage(
-              `Backup validated and staged. ${
-                result.message ||
-                'Fully stop and restart Bookie (or the backend process) to activate it.'
-              } The active database has not changed yet. After restarting, check the restore status here.`
-            );
-          } else {
-            setMessage('Database restored and passed integrity validation.');
-          }
+          await restore(fileId);
+          setMessage(`Restored: ${name}`);
         } catch (e) {
           setActionError(getErrorMessage(e, 'Restore failed. Please try again.'));
         }
       },
     });
-  };
-
-  const handleCheckRestore = async () => {
-    setCheckingRestore(true);
-    setActionError(null);
-    try {
-      await confirmRestore(pendingRestoreId);
-      setPendingRestoreId(null);
-      setMessage('Database restored and passed post-start integrity validation.');
-    } catch (e) {
-      setActionError(getErrorMessage(e, 'Could not confirm the restore status.'));
-    } finally {
-      setCheckingRestore(false);
-    }
   };
 
   const handleDelete = (fileId, name) => {
@@ -321,22 +218,21 @@ export default function Backup() {
         <div>
           <Title order={2}>Backups</Title>
           <Text size="sm" c="dimmed">
-            Automatically creates encrypted portable backups on startup and once daily while running
-            (when Outlook is connected and your backup key is confirmed). Use "Backup Now" to create
-            an on-demand backup.
+            Bookie saves an encrypted backup to OneDrive once a day while it runs, and before every
+            database upgrade. This needs Outlook connected and your backup key confirmed.
           </Text>
         </div>
         <Button
           onClick={handleBackup}
           loading={backing}
-          disabled={isRestoring || restartPending || Boolean(status && !keyConfirmed)}
+          disabled={isRestoring || unconfirmed}
           leftSection={<IconCloudUpload size={16} />}
         >
           Backup Now
         </Button>
       </Group>
 
-      {status && !keyConfirmed && (
+      {unconfirmed && (
         <BackupKeyCard
           revealedKey={revealedKey}
           pending={pending}
@@ -345,47 +241,14 @@ export default function Backup() {
         />
       )}
 
-      {status?.frozen && (
-        <Alert icon={<IconLock size={16} />} color="orange" title="Writes are frozen">
-          <Group justify="space-between" align="center">
-            <Text size="sm">
-              Bookie is read-only while a migration or rollback is in progress. Lift the freeze only
-              if you are not migrating now.
-            </Text>
-            <Button
-              size="xs"
-              variant="light"
-              color="orange"
-              loading={pending === 'liftFreeze'}
-              onClick={handleLiftFreeze}
-            >
-              Lift freeze
-            </Button>
-          </Group>
-        </Alert>
-      )}
-
       {message && (
         <Alert
-          icon={restartPending ? <IconAlertCircle size={16} /> : <IconCheck size={16} />}
-          color={restartPending ? 'yellow' : 'green'}
-          withCloseButton={!restartPending}
+          icon={<IconCheck size={16} />}
+          color="green"
+          withCloseButton
           onClose={() => setMessage(null)}
         >
-          <Group justify="space-between" align="center">
-            <Text size="sm">{message}</Text>
-            {restartPending && (
-              <Button
-                size="xs"
-                variant="light"
-                color="yellow"
-                loading={checkingRestore}
-                onClick={handleCheckRestore}
-              >
-                Check Restore Status
-              </Button>
-            )}
-          </Group>
+          <Text size="sm">{message}</Text>
         </Alert>
       )}
       {(actionError || backupsError) && (
@@ -432,23 +295,25 @@ export default function Backup() {
                   </Table.Td>
                   <Table.Td>
                     <Group gap="xs">
-                      <Button
-                        size="sm"
-                        variant="light"
-                        color="orange"
-                        leftSection={<IconCloudDownload size={14} />}
-                        loading={restoringId === b.id}
-                        disabled={isRestoring || restartPending}
-                        onClick={() => handleRestore(b.id, b.name, b.category)}
-                      >
-                        Restore
-                      </Button>
+                      {b.category !== 'LEGACY' && (
+                        <Button
+                          size="sm"
+                          variant="light"
+                          color="orange"
+                          leftSection={<IconCloudDownload size={14} />}
+                          loading={restoringId === b.id}
+                          disabled={isRestoring}
+                          onClick={() => handleRestore(b.id, b.name)}
+                        >
+                          Restore
+                        </Button>
+                      )}
                       <Tooltip label="Delete backup">
                         <ActionIcon
                           variant="subtle"
                           color="red"
                           loading={deleting === b.id}
-                          disabled={isRestoring || restartPending}
+                          disabled={isRestoring}
                           onClick={() => handleDelete(b.id, b.name)}
                           size="lg"
                           aria-label={`Delete backup ${b.name}`}
@@ -464,45 +329,6 @@ export default function Backup() {
           </Table.Tbody>
         </Table>
       </Card>
-
-      {status && (
-        <Card withBorder p="md">
-          <Group justify="space-between" align="center" wrap="wrap" gap="sm">
-            <div>
-              <Text fw={600} size="sm">
-                Database migration & rollback
-              </Text>
-              <Text size="xs" c="dimmed">
-                {isSqlServer
-                  ? 'Freeze writes and export a verified rollback archive before switching back to a local database.'
-                  : 'Pause intake, freeze writes, and verify a portable backup before migrating to Azure SQL.'}
-              </Text>
-            </div>
-            {!isSqlServer ? (
-              <Button
-                size="xs"
-                variant="default"
-                onClick={handlePreMigration}
-                loading={pending === 'preMigration'}
-                disabled={!keyConfirmed || isRestoring || restartPending || status.frozen}
-              >
-                Create pre-migration backup
-              </Button>
-            ) : (
-              <Button
-                size="xs"
-                variant="light"
-                color="orange"
-                onClick={handleRollback}
-                loading={pending === 'rollback'}
-                disabled={!keyConfirmed || isRestoring || restartPending || status.frozen}
-              >
-                Prepare rollback
-              </Button>
-            )}
-          </Group>
-        </Card>
-      )}
     </Stack>
   );
 }

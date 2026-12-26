@@ -20,12 +20,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
+import java.util.Optional;
 import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 
 @Entity
 @EntityListeners(IntakeAuditListener.class)
@@ -44,9 +46,6 @@ public class InboxItem {
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 50)
   private ExpenseSource origin;
-
-  @Column(name = "legacy_source_type", length = 50)
-  private String legacySourceType;
 
   @Column(name = "legacy_source_id")
   private String sourceId;
@@ -147,6 +146,19 @@ public class InboxItem {
   @OrderBy("id ASC")
   @Builder.Default
   private Set<InboxArtifact> artifacts = new LinkedHashSet<>();
+
+  /** The Outlook message an email item came from. One message can have several items. */
+  public Optional<String> findOutlookMessageId() {
+    if (origin != ExpenseSource.OUTLOOK_EMAIL) {
+      return Optional.empty();
+    }
+    return artifacts.stream()
+        .filter(artifact -> artifact.getType() == InboxArtifactType.OUTLOOK_EMAIL)
+        .map(InboxArtifact::getExternalId)
+        .filter(StringUtils::isNotBlank)
+        .findFirst()
+        .or(() -> Optional.ofNullable(sourceId));
+  }
 
   public void addArtifact(InboxArtifact artifact) {
     artifact.setInboxItem(this);

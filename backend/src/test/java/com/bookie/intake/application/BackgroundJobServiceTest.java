@@ -347,14 +347,14 @@ class BackgroundJobServiceTest {
   class ReleaseLeasesAndWorkQueries {
 
     @Test
-    void releaseEngineBindingsReturnsLeasedJobsToAvailable() {
+    void releaseLeasesReturnsLeasedJobsToAvailable() {
       job.setState(BackgroundJobState.LEASED);
       job.setLeaseOwner("worker");
       job.setLeaseExpiresAt(LocalDateTime.now(CLOCK).plusMinutes(5));
       job.setAvailableAt(LocalDateTime.now(CLOCK).minusDays(1));
       when(store.findByState(BackgroundJobState.LEASED)).thenReturn(List.of(job));
 
-      assertThat(service.releaseEngineBindings()).isEqualTo(1);
+      assertThat(service.releaseLeases()).isEqualTo(1);
 
       assertThat(job.getState()).isEqualTo(BackgroundJobState.AVAILABLE);
       assertThat(job.getAvailableAt()).isEqualTo(LocalDateTime.now(CLOCK));

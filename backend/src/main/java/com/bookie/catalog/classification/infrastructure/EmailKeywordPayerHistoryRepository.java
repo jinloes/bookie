@@ -5,7 +5,6 @@ import com.bookie.catalog.counterparty.domain.Counterparty;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
@@ -13,9 +12,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface EmailKeywordPayerHistoryRepository
     extends JpaRepository<EmailKeywordPayerHistory, Long> {
-
-  @Lock(LockModeType.PESSIMISTIC_WRITE)
-  Optional<EmailKeywordPayerHistory> findByKeywordAndPayer(String keyword, Counterparty payer);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   List<EmailKeywordPayerHistory> findByKeywordInAndPayer(

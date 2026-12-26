@@ -65,8 +65,9 @@ export const getTransactionYears = (direction) =>
   direction != null
     ? transactionApi.getTransactionYears({ direction })
     : transactionApi.getTransactionYears();
-/** @param {number|string} id @returns {Promise<TransactionResponse>} */
-export const getTransactionById = (id) => transactionApi.getTransactionById({ id: Number(id) });
+/** @returns {Promise<TransactionResponse[]>} */
+export const getTransactionsNeedingClassification = () =>
+  transactionApi.getTransactionsNeedingClassification();
 /** @param {CreateTransactionRequest} data @returns {Promise<TransactionResponse>} */
 export const createTransaction = (data) =>
   transactionApi.createTransaction({ createTransactionRequest: data });
@@ -109,25 +110,6 @@ export function toLedgerRow(transaction, { properties = [], counterparties = [] 
   };
 }
 
-/**
- * Builds a create/update body that keeps a row's existing source identity and attachment, since
- * an update replaces both with whatever the request carries.
- *
- * @param {ReturnType<typeof toLedgerRow> | null} existing
- */
-export function preservedTransactionSource(existing) {
-  const reference = existing?.importReferences?.[0] ?? null;
-  const attachment = existing?.attachments?.[0] ?? null;
-  return {
-    // Import references store the origin as free text; it is always one of the request enum values.
-    origin: /** @type {CreateTransactionRequest['origin']} */ (reference?.origin ?? undefined),
-    externalId: reference?.externalId ?? undefined,
-    attachmentExternalId: attachment?.externalId ?? undefined,
-    attachmentFileName: attachment?.fileName ?? undefined,
-    attachmentSha256: attachment?.sha256 ?? undefined,
-  };
-}
-
 // Financial activities and household members
 /** @returns {Promise<FinancialActivityResponse[]>} */
 export const getFinancialActivities = () => financialActivityApi.getFinancialActivities();
@@ -151,12 +133,6 @@ export const getCashflowReport = (from, to, ownerId, activityId) =>
   reportApi.getCashflowReport({
     from,
     to,
-    ownerId: ownerId ? Number(ownerId) : undefined,
-    activityId: activityId ? Number(activityId) : undefined,
-  });
-export const getScheduleEReport = (year, ownerId, activityId) =>
-  reportApi.getScheduleEReport({
-    year: Number(year),
     ownerId: ownerId ? Number(ownerId) : undefined,
     activityId: activityId ? Number(activityId) : undefined,
   });
@@ -226,9 +202,6 @@ export const updateProperty = async (id, data) =>
   );
 export const deleteProperty = (id) => propertyApi.deleteProperty({ id: Number(id) });
 export const getPropertyTypes = () => propertyApi.getPropertyTypes();
-export const getPropertyKeywords = () => classificationHistoryApi.getPropertyKeywords();
-export const deletePropertyKeyword = (id) =>
-  classificationHistoryApi.deletePropertyKeyword({ id: Number(id) });
 export const getActivityKeywords = () => classificationHistoryApi.getActivityKeywords();
 export const deleteActivityKeyword = (id) =>
   classificationHistoryApi.deleteActivityKeyword({ id: Number(id) });
@@ -346,21 +319,9 @@ export const submitTransactionToAgent = (message) =>
 // Backup
 export const triggerBackup = () => backupApi.createBackup();
 export const listBackups = () => backupApi.getBackups();
-/**
- * @param {string} fileId
- * @param {{ allowUnsignedLegacySql?: boolean }} [options]
- */
-export const restoreBackup = (fileId, options = {}) =>
-  backupApi.restoreBackup({
-    fileId,
-    ...(options.allowUnsignedLegacySql ? { allowUnsignedLegacySql: true } : {}),
-  });
-export const getRestoreStatus = () => backupApi.getRestoreStatus();
+export const restoreBackup = (fileId) => backupApi.restoreBackup({ fileId });
 export const deleteBackup = (fileId) => backupApi.deleteBackup({ fileId });
 export const getBackupStatus = () => backupApi.getBackupStatus();
-export const createPreMigrationBackup = () => backupApi.createPreMigrationBackup();
-export const createRollbackBackup = () => backupApi.createRollbackBackup();
-export const liftWriteFreeze = () => backupApi.liftWriteFreeze();
 export const revealBackupKey = () => backupApi.revealBackupKey();
 export const confirmBackupKey = () => backupApi.confirmBackupKey();
 

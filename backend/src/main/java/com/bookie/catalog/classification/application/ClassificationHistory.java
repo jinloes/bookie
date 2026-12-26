@@ -16,15 +16,11 @@ public interface ClassificationHistory {
 
   List<CounterpartyKeywordHistory> getAllPayerKeywords();
 
-  List<PropertyKeywordHistory> getAllPropertyKeywords();
-
   List<ActivityKeywordHistory> getAllActivityKeywords();
 
   boolean deleteActivityKeyword(Long id);
 
   boolean deleteCounterpartyKeyword(Long id);
-
-  boolean deletePropertyKeyword(Long id);
 
   List<HistoryHint> getPayerHints(List<String> keywords);
 

@@ -70,8 +70,6 @@ import tools.jackson.databind.ObjectMapper;
       "spring.jpa.hibernate.ddl-auto=validate",
       "bookie.auto-import.enabled=false",
       "bookie.intake.worker.enabled=true",
-      "jobrunr.background-job-server.enabled=true",
-      "bookie.intake.worker.initial-delay-ms=0",
       "bookie.intake.worker.poll-interval-ms=1000"
     })
 @AutoConfigureMockMvc
@@ -246,7 +244,6 @@ class WritePathCharacterizationIntegrationTest {
           .containsExactly(
               "keyword-classification charemail/Characterization email house/REPAIRS_AND_MAINTENANCE x1",
               "keyword-payer charemail/email vendor x1",
-              "keyword-property charemail/email house x1",
               "payer-property email vendor/email house x1");
       assertThat(jobTypes(inboxId))
           .containsExactlyInAnyOrder("MOVE_OUTLOOK", "PARSE_OUTLOOK", "TRANSLATE_OUTLOOK_ID");
@@ -512,12 +509,6 @@ class WritePathCharacterizationIntegrationTest {
             """,
             Long.class,
             house);
-    // New activities are profiled from their creation date; backdate so the fixed 2026 dates
-    // below resolve regardless of when the suite runs.
-    jdbcTemplate.update(
-        "UPDATE activity_reporting_profile_assignments SET effective_from = DATE '2000-01-01'"
-            + " WHERE activity_id = ?",
-        activityId);
     long counterpartyId =
         json(mockMvc.perform(
                 post("/api/counterparties")
@@ -660,7 +651,7 @@ class WritePathCharacterizationIntegrationTest {
 
   private OutlookMessage message(String id, String subject, List<OutlookAttachment> attachments) {
     return new OutlookMessage(
-        OutlookMessageIdentity.unresolved(id),
+        new OutlookMessageIdentity(id, null),
         subject,
         "sender@example.test",
         OffsetDateTime.of(2026, 7, 4, 12, 0, 0, 0, ZoneOffset.UTC),
@@ -799,21 +790,6 @@ class WritePathCharacterizationIntegrationTest {
             """,
             (result, rowNumber) ->
                 "keyword-payer %s/%s x%d"
-                    .formatted(
-                        result.getString(1),
-                        result.getString(2).replace(shortName, ""),
-                        result.getInt(3)),
-            like));
-    rows.addAll(
-        jdbcTemplate.query(
-            """
-            SELECT history.keyword, property.name, history.occurrences
-            FROM email_keyword_property_history history
-            JOIN properties property ON property.id = history.property_id
-            WHERE history.keyword LIKE ?
-            """,
-            (result, rowNumber) ->
-                "keyword-property %s/%s x%d"
                     .formatted(
                         result.getString(1),
                         result.getString(2).replace(shortName, ""),

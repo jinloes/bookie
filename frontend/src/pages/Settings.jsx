@@ -308,7 +308,6 @@ function OutlookSection() {
 
 function ReceiptsSection() {
   const queryClient = useQueryClient();
-  const statusQuery = useOutlookStatus();
   const { data: receiptSettings, isLoading } = useQuery({
     queryKey: queryKeys.receiptSettings,
     queryFn: getReceiptSettings,
@@ -316,6 +315,7 @@ function ReceiptsSection() {
   const [folderBase, setFolderBase] = useState('');
   const [importFolders, setImportFolders] = useState([]);
   const [saving, setSaving] = useState(false);
+  const statusQuery = useOutlookStatus({ awaitsWholeDriveRead: importFolders.length > 0 });
   const prevWholeDriveReadRef = React.useRef(Boolean(statusQuery.hasWholeDriveRead));
 
   useEffect(() => {

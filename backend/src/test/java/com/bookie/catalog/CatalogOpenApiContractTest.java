@@ -41,12 +41,6 @@ class CatalogOpenApiContractTest {
             jsonPath("$.paths['/api/activities/keywords/{id}'].delete.operationId")
                 .value("deleteActivityKeyword"))
         .andExpect(
-            jsonPath("$.paths['/api/properties/keywords'].get.operationId")
-                .value("getPropertyKeywords"))
-        .andExpect(
-            jsonPath("$.paths['/api/properties/keywords/{id}'].delete.operationId")
-                .value("deletePropertyKeyword"))
-        .andExpect(
             jsonPath("$.paths['/api/counterparties'].get.operationId").value("getCounterparties"))
         .andExpect(
             jsonPath("$.paths['/api/counterparties'].post.operationId").value("createCounterparty"))
@@ -102,11 +96,7 @@ class CatalogOpenApiContractTest {
                 .exists())
         .andExpect(
             jsonPath("$.components.schemas.EmailKeywordPayerHistory.properties.payer").exists())
-        .andExpect(
-            jsonPath("$.components.schemas.EmailKeywordPropertyHistory.properties.property")
-                .exists())
         .andExpect(jsonPath("$.components.schemas.CounterpartyKeywordHistory").doesNotExist())
-        .andExpect(jsonPath("$.components.schemas.PropertyKeywordHistory").doesNotExist())
         .andExpect(jsonPath("$.components.schemas.Counterparty").doesNotExist())
         .andExpect(jsonPath("$.components.schemas.Property").doesNotExist());
   }

@@ -1,91 +1,66 @@
 # Migration Safety
 
-Released Flyway migrations are immutable. Every migration listed in
-`src/main/resources/db/migration-checksums.sha256` (currently H2 V1–V21 and the SQL Server V24
-baseline) is frozen; new migrations are
-frozen by a later release procedure. CI runs:
+Released Flyway migrations never change. A user's database has already run them, and restoring an
+older backup rebuilds its schema from the same scripts.
+
+All migrations are in `src/main/resources/db/migration-sqlserver`, starting at the
+`V24__sqlserver_baseline.sql` baseline. CI runs:
 
 ```bash
 python3 scripts/verify_released_migrations.py
 python3 -m unittest scripts/test_verify_released_migrations.py
-./gradlew test spotlessCheck
+./gradlew test sqlServerTest spotlessCheck
 ```
 
-The CI invocation also supplies the pull request or push base SHA. Every migration present in that
-base tree is immutable, so the guard rejects its modification, deletion, or rename even if somebody
-changes the checksum manifest in the same branch. A migration first introduced after the base is
-allowed; if it is added to the checksum manifest, its current bytes must match that checksum and it
-becomes base-frozen after merge.
+The guard checks two things:
+
+- Every migration in `src/main/resources/db/migration-checksums.sha256` (currently V24) must match its
+  checksum. New migrations are added to that file as part of a release.
+- Every migration that exists in the pull request's or push's base commit must be unchanged, even if
+  somebody edits the checksum file in the same branch. So a migration cannot change once it is merged,
+  whether or not it has a checksum yet.
 
 ## Adding a migration
 
 1. Leave every released migration byte-identical.
-2. Add the next unused `V{n}__description.sql` file. From V25 onwards, add the same version to both
-   `db/migration` (H2) and `db/migration-sqlserver` (Azure SQL, which starts at the
-   `V24__sqlserver_baseline.sql` baseline). `verify_released_migrations.py` fails when a version
-   from V25 onwards exists in only one location.
-3. Exercise upgrades from every materially different historical schema in a synthetic fixture.
-4. Capture a pre-migration `MigrationIntegrityManifest`.
-5. Run the migration against a copy or shadow database.
-6. Capture the post-migration manifest and call `MigrationIntegrityVerifier.reconcile`.
-7. Stop on any count, aggregate, reference, canonical-row-hash, uniqueness, or orphan mismatch.
-8. Freeze the new migration only as part of a later release procedure.
+2. Add the next unused `V{n}__description.sql`. Put `GO` alone on a line between batches; nothing else
+   in a script may be a line that says only `GO`.
+3. Do not start or commit a transaction in the script. Restore runs it inside its own transaction and
+   relies on rolling it back.
+4. Check your assumptions in the script. Run every check before the first change, and `THROW` if one
+   fails.
+5. Make the same change in the unit-test schema, `src/test/resources/db/h2-test`, including any system
+   rows the migration adds or changes. `SqlServerSchemaParityTest` fails if the two differ.
+6. If the migration drops a table or rewrites a column, register it in `MigrationReconciler`
+   (`RETIRED_TABLES`, or `REWRITTEN_COLUMNS` under its version). Otherwise restoring an older backup
+   fails, because the data looks lost. Registering a column means only the migration's own checks
+   protect it.
+7. Add a backup made at the previous version to `src/test/resources/fixtures/backups`, and its version
+   to `PortableBackupImporterTest`, so restoring across the new migration is tested.
+8. Run `./gradlew test sqlServerTest`.
 
-Never repair a checksum merely to bypass Flyway validation. A checksum recovery requires a
-separate, schema-verified recovery procedure.
-
-The dual-write compatibility migrations were:
-
-- V11: neutral categories and report policy;
-- V12: normalized counterparties plus a one-to-one legacy payer map;
-- V13: unified financial transactions, normalized attachment/import metadata, and durable
-  income/expense mappings; and
-- V14: durable inbox items, artifacts, legacy pending mappings, and leased background jobs;
-- V15: transaction identity resolution state and evidence snapshots; and
-- V16: JobRunr OSS tables and durable execution bindings.
-
-V12 copies payer, alias, and account values exactly. V13 copies every legacy income/expense and
-reconciles counts, totals, mappings, attachments, and import identities. V14 copies every pending
-income/expense field, alias, and receipt identity, rejects duplicate source identities, and checks
-exact legacy-to-inbox parity before completing. None of V11–V19 modifies or deletes a legacy
-financial or pending row.
-
-V20 (`V20__retire_legacy_flows.sql`) is the irreversible cutover. All prechecks run before any DDL
-and prove that every legacy expense, income, pending item, alias, identity-evidence row and payer
-row is exactly represented in the ledger, inbox and counterparty mirror; only then are the legacy
-tables dropped and `payers*` renamed to `counterparties*`.
-
-V21 (`V21__event_publication_registry.sql`) creates `EVENT_PUBLICATION`, the Spring Modulith JDBC
-event publication registry. V22 (`V22__inbox_less_receipt_moves.sql`) turns its unfinished receipt
-filings into `MOVE_RECEIPT` jobs and drops the table.
-
-Migrations newer than the frozen ones need no manifest entry until a later release procedure freezes
-them. They still cannot change once merged, because CI compares them with the base tree.
+Never repair a checksum merely to get past Flyway validation. That needs a separate, reviewed recovery
+that checks the schema.
 
 ## Integrity manifests
 
-`MigrationIntegrityVerifier` reads through JDBC and emits a versioned, SHA-256-checksummed
-manifest. It contains:
+`MigrationIntegrityVerifier` reads every application table and produces a checksummed manifest with:
 
-- application table counts;
-- direction/year/activity/category row counts and `BigDecimal` totals;
-- import and attachment reference counts;
+- row counts per table;
+- row counts and `BigDecimal` totals by direction, year, activity and category;
+- counts of import and attachment references;
 - uniqueness and foreign-key orphan checks; and
-- canonical per-row and per-column SHA-256 hashes, keyed by table identity metadata.
+- SHA-256 hashes of each row and each column, instead of their values.
 
-The manifest contains hashes rather than raw row values. It is deterministic for an unchanged
-database and can be written as machine-readable JSON with
-`MigrationIntegrityManifestCodec`. Reconciliation is fail-closed: additive tables are allowed,
-but every table, row, and pre-existing column from the pre-migration manifest must remain
-byte-semantically equivalent, except the fixed set of tables V20 and V25 retire. Those may disappear;
-`FLYWAY_SCHEMA_HISTORY` and the transient `EVENT_PUBLICATION` registry are not compared at all;
-the renamed `PAYERS*` tables must match their `COUNTERPARTIES*` successor counts, and legacy income
-plus expense totals per direction and year must equal the active ledger totals afterwards.
-New tables and columns are allowed; reconciliation projects post-migration rows onto the
-pre-migration columns so additive schema changes cannot hide a changed legacy value. A migration
-that deliberately rewrites a column registers it in `MigrationReconciler.REWRITTEN_COLUMNS`
-under its version; that column alone is skipped, and only for upgrades crossing that version, so the
-migration must carry its own postcheck. V23 and V25 currently register columns there.
+The same data always gives the same manifest. `FLYWAY_SCHEMA_HISTORY` is left out. Every backup carries
+one, so changing how values are hashed would make existing backups unrestorable.
 
-`assertFinancialParity` compares legacy and target ledger aggregates without exposing financial row
-contents.
+A restore compares manifests twice:
+
+- **After loading the rows**, every row hash and total must match exactly.
+- **After upgrading an older backup**, every table, row and column from before must still be there and
+  unchanged. New tables and columns are allowed. The only exceptions are what `MigrationReconciler`
+  lists: the tables V25 and V27 drop, and the columns V25, V26 and V27 rewrite or drop. Totals are
+  compared by direction and year.
+
+Any difference fails the restore and rolls it back.

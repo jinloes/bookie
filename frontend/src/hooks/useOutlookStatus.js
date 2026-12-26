@@ -8,9 +8,15 @@ const APP_BOOT_AT = Date.now();
 const DEFAULT_STARTUP_GRACE_MS = 12000;
 
 /**
- * @param {{ refreshKey?: unknown, startupGraceMs?: number }} [options]
+ * @param {{ refreshKey?: unknown, startupGraceMs?: number, awaitsWholeDriveRead?: boolean }} [options]
+ *   `awaitsWholeDriveRead` rechecks on window focus until OneDrive read access is granted, because
+ *   the user grants it in a browser window and then comes back.
  */
-export function useOutlookStatus({ refreshKey, startupGraceMs = DEFAULT_STARTUP_GRACE_MS } = {}) {
+export function useOutlookStatus({
+  refreshKey,
+  startupGraceMs = DEFAULT_STARTUP_GRACE_MS,
+  awaitsWholeDriveRead = false,
+} = {}) {
   const [now, setNow] = useState(() => Date.now());
   const withinStartupGrace = now - APP_BOOT_AT < startupGraceMs;
 
@@ -30,6 +36,8 @@ export function useOutlookStatus({ refreshKey, startupGraceMs = DEFAULT_STARTUP_
     queryKey,
     queryFn: getOutlookStatus,
     refetchInterval: bounded((q) => (q.state.data?.connected === true ? false : 2000)),
+    refetchOnWindowFocus: (q) =>
+      awaitsWholeDriveRead && q.state.data?.hasWholeDriveRead !== true ? 'always' : false,
   });
 
   const connected = query.data?.connected === true;

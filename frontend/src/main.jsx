@@ -115,12 +115,12 @@ const theme = createTheme({
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Stale for 5 minutes. Data refetches on tab focus or when explicitly invalidated.
-      // Prevents stale data across devices but still reduces unnecessary network requests.
+      // Opening a page refetches data older than 5 minutes.
       staleTime: 5 * 60 * 1000,
       retry: 1,
-      // Refetch when tab is refocused (important for multi-tab/multi-device scenarios)
-      refetchOnWindowFocus: true,
+      // Refetching on every window focus would wake the paused database for data nobody is
+      // changing. Unfinished work still refreshes on focus (see useBoundedPoll).
+      refetchOnWindowFocus: false,
       // Keep previous data while refetching (smoother UX)
       gcTime: 10 * 60 * 1000,
     },

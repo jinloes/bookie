@@ -10,7 +10,6 @@ vi.mock('../api/index.js', () => ({
   getCounterpartyKeywords: vi.fn(),
   deleteCounterpartyKeyword: vi.fn(),
   deleteActivityKeyword: vi.fn(),
-  deletePropertyKeyword: vi.fn(),
   createCounterparty: vi.fn(),
   updateCounterparty: vi.fn(),
   deleteCounterparty: vi.fn(),

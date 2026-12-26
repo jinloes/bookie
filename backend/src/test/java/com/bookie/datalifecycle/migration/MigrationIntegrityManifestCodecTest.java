@@ -6,13 +6,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bookie.datalifecycle.migration.MigrationIntegrityManifest.ConstraintCheck;
 import com.bookie.datalifecycle.migration.MigrationIntegrityManifest.FinancialAggregate;
 import java.math.BigDecimal;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 class MigrationIntegrityManifestCodecTest {
 
@@ -33,27 +30,21 @@ class MigrationIntegrityManifestCodecTest {
   }
 
   @Nested
-  class Persistence {
+  class Verify {
 
     @Test
-    void writesAndReadsAChecksummedManifest(@TempDir Path directory) throws Exception {
-      Path target = directory.resolve("migration-manifest.json");
+    void rejectsATamperedManifest() {
+      MigrationIntegrityManifest sealed = codec.seal(manifest());
+      sealed.tableCounts().put("FINANCIAL_TRANSACTIONS", 2L);
 
-      codec.write(target, manifest());
-      MigrationIntegrityManifest restored = codec.read(target);
-
-      assertThat(restored.tableCounts()).containsEntry("INCOMES", 1L);
-      assertThat(restored.contentChecksum()).hasSize(64);
+      assertThatThrownBy(() -> codec.verify(sealed))
+          .isInstanceOf(MigrationIntegrityException.class)
+          .hasMessageContaining("checksum mismatch");
     }
 
     @Test
-    void rejectsATamperedManifest(@TempDir Path directory) throws Exception {
-      Path target = directory.resolve("migration-manifest.json");
-      codec.write(target, manifest());
-      String json = Files.readString(target).replace("\"INCOMES\" : 1", "\"INCOMES\" : 2");
-      Files.writeString(target, json);
-
-      assertThatThrownBy(() -> codec.read(target))
+    void rejectsAnUnsealedManifest() {
+      assertThatThrownBy(() -> codec.verify(manifest()))
           .isInstanceOf(MigrationIntegrityException.class)
           .hasMessageContaining("checksum mismatch");
     }
@@ -61,23 +52,24 @@ class MigrationIntegrityManifestCodecTest {
 
   private MigrationIntegrityManifest manifest() {
     TreeMap<String, Long> tableCounts = new TreeMap<>();
-    tableCounts.put("INCOMES", 1L);
+    tableCounts.put("FINANCIAL_TRANSACTIONS", 1L);
     TreeMap<String, Long> referenceCounts = new TreeMap<>();
-    referenceCounts.put("INCOMES.SOURCE_ID", 1L);
+    referenceCounts.put("FINANCIAL_TRANSACTIONS.SOURCE_ID", 1L);
     TreeMap<String, List<String>> rowHashes = new TreeMap<>();
-    rowHashes.put("INCOMES", List.of("abc"));
+    rowHashes.put("FINANCIAL_TRANSACTIONS", List.of("abc"));
     return new MigrationIntegrityManifest(
         MigrationIntegrityManifest.CURRENT_VERSION,
-        "10",
+        "26",
         "test",
         "source-hash",
         tableCounts,
-        new TreeMap<>(java.util.Map.of("INCOMES", List.of("ID:BIGINT"))),
-        new TreeMap<>(java.util.Map.of("INCOMES", List.of("ID"))),
+        new TreeMap<>(java.util.Map.of("FINANCIAL_TRANSACTIONS", List.of("ID:BIGINT"))),
+        new TreeMap<>(java.util.Map.of("FINANCIAL_TRANSACTIONS", List.of("ID"))),
         List.of(
-            new FinancialAggregate("INCOMES", "INCOME", 2026, 1L, 2L, 1L, new BigDecimal("10.00"))),
+            new FinancialAggregate(
+                "FINANCIAL_TRANSACTIONS", "INCOME", 2026, 1L, 2L, 1L, new BigDecimal("10.00"))),
         referenceCounts,
-        List.of(new ConstraintCheck("INCOMES.PRIMARY_KEY", 0)),
+        List.of(new ConstraintCheck("FINANCIAL_TRANSACTIONS.PRIMARY_KEY", 0)),
         List.of(),
         rowHashes,
         new TreeMap<>(),

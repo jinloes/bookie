@@ -6,8 +6,6 @@ import com.bookie.catalog.activity.domain.TaxTreatment;
 import com.bookie.catalog.household.application.HouseholdCatalog;
 import com.bookie.catalog.household.domain.HouseholdMember;
 import com.bookie.catalog.property.domain.Property;
-import com.bookie.catalog.reportpolicy.application.ReportingProfileAssignmentCatalog;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfileKey;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,7 +22,6 @@ public class FinancialActivityService implements ActivityCatalog {
   private final FinancialActivityStore financialActivityStore;
   private final HouseholdCatalog householdCatalog;
   private final PropertyLookup propertyLookup;
-  private final ReportingProfileAssignmentCatalog reportingProfileAssignmentCatalog;
 
   @Override
   public List<FinancialActivity> findAll() {
@@ -117,18 +114,15 @@ public class FinancialActivityService implements ActivityCatalog {
     validateShape(command.activityType(), command.taxTreatment(), property);
     ensureUniqueName(command.name(), null);
     ensurePropertyAvailable(property, null);
-    FinancialActivity saved =
-        financialActivityStore.save(
-            FinancialActivity.builder()
-                .name(command.name().trim())
-                .activityType(command.activityType())
-                .taxTreatment(command.taxTreatment())
-                .owner(owner)
-                .property(property)
-                .active(command.active() == null || command.active())
-                .build());
-    synchronizeReportingProfile(saved);
-    return saved;
+    return financialActivityStore.save(
+        FinancialActivity.builder()
+            .name(command.name().trim())
+            .activityType(command.activityType())
+            .taxTreatment(command.taxTreatment())
+            .owner(owner)
+            .property(property)
+            .active(command.active() == null || command.active())
+            .build());
   }
 
   @Transactional
@@ -160,9 +154,7 @@ public class FinancialActivityService implements ActivityCatalog {
     if (command.active() != null) {
       existing.setActive(command.active());
     }
-    FinancialActivity saved = financialActivityStore.save(existing);
-    synchronizeReportingProfile(saved);
-    return saved;
+    return financialActivityStore.save(existing);
   }
 
   @Transactional
@@ -174,18 +166,15 @@ public class FinancialActivityService implements ActivityCatalog {
                 .anyMatch(activity -> activity.getName().equalsIgnoreCase(property.getName()))
             ? property.getName() + " (" + property.getId() + ")"
             : property.getName();
-    FinancialActivity saved =
-        financialActivityStore.save(
-            FinancialActivity.builder()
-                .name(activityName)
-                .activityType(ActivityType.RENTAL)
-                .taxTreatment(TaxTreatment.SCHEDULE_E)
-                .owner(owner)
-                .property(property)
-                .active(true)
-                .build());
-    synchronizeReportingProfile(saved);
-    return saved;
+    return financialActivityStore.save(
+        FinancialActivity.builder()
+            .name(activityName)
+            .activityType(ActivityType.RENTAL)
+            .taxTreatment(TaxTreatment.SCHEDULE_E)
+            .owner(owner)
+            .property(property)
+            .active(true)
+            .build());
   }
 
   @Override
@@ -196,13 +185,7 @@ public class FinancialActivityService implements ActivityCatalog {
   @Transactional
   @Override
   public void delete(FinancialActivity activity) {
-    reportingProfileAssignmentCatalog.removeAll(activity.getId());
     financialActivityStore.delete(activity);
-  }
-
-  private void synchronizeReportingProfile(FinancialActivity activity) {
-    reportingProfileAssignmentCatalog.synchronizeCurrent(
-        activity.getId(), ReportingProfileKey.valueOf(activity.getTaxTreatment().name()));
   }
 
   private void validateShape(

@@ -24,11 +24,6 @@ import {
   CashflowSummaryResponseToJSON,
 } from '../models/CashflowSummaryResponse';
 import {
-  type ScheduleEReportResponse,
-  ScheduleEReportResponseFromJSON,
-  ScheduleEReportResponseToJSON,
-} from '../models/ScheduleEReportResponse';
-import {
   type TaxSummaryReportResponse,
   TaxSummaryReportResponseFromJSON,
   TaxSummaryReportResponseToJSON,
@@ -37,12 +32,6 @@ import {
 export interface GetCashflowReportRequest {
   from: string;
   to: string;
-  ownerId?: number;
-  activityId?: number;
-}
-
-export interface GetScheduleEReportRequest {
-  year: number;
   ownerId?: number;
   activityId?: number;
 }
@@ -129,69 +118,6 @@ export class ReportControllerApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction
   ): Promise<CashflowSummaryResponse> {
     const response = await this.getCashflowReportRaw(requestParameters, initOverrides);
-    return await response.value();
-  }
-
-  /**
-   * Creates request options for getScheduleEReport without sending the request
-   */
-  async getScheduleEReportRequestOpts(
-    requestParameters: GetScheduleEReportRequest
-  ): Promise<runtime.RequestOpts> {
-    if (requestParameters['year'] == null) {
-      throw new runtime.RequiredError(
-        'year',
-        'Required parameter "year" was null or undefined when calling getScheduleEReport().'
-      );
-    }
-
-    const queryParameters: any = {};
-
-    if (requestParameters['year'] != null) {
-      queryParameters['year'] = requestParameters['year'];
-    }
-
-    if (requestParameters['ownerId'] != null) {
-      queryParameters['ownerId'] = requestParameters['ownerId'];
-    }
-
-    if (requestParameters['activityId'] != null) {
-      queryParameters['activityId'] = requestParameters['activityId'];
-    }
-
-    const headerParameters: runtime.HTTPHeaders = {};
-
-    let urlPath = `/api/reports/schedule-e`;
-
-    return {
-      path: urlPath,
-      method: 'GET',
-      headers: headerParameters,
-      query: queryParameters,
-    };
-  }
-
-  /**
-   */
-  async getScheduleEReportRaw(
-    requestParameters: GetScheduleEReportRequest,
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<runtime.ApiResponse<ScheduleEReportResponse>> {
-    const requestOptions = await this.getScheduleEReportRequestOpts(requestParameters);
-    const response = await this.request(requestOptions, initOverrides);
-
-    return new runtime.JSONApiResponse(response, (jsonValue) =>
-      ScheduleEReportResponseFromJSON(jsonValue)
-    );
-  }
-
-  /**
-   */
-  async getScheduleEReport(
-    requestParameters: GetScheduleEReportRequest,
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<ScheduleEReportResponse> {
-    const response = await this.getScheduleEReportRaw(requestParameters, initOverrides);
     return await response.value();
   }
 

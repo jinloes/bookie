@@ -3,10 +3,7 @@ package com.bookie.intake.sources;
 import com.bookie.catalog.activity.application.ActivityCatalog;
 import com.bookie.catalog.activity.domain.FinancialActivity;
 import com.bookie.catalog.category.domain.TransactionDirection;
-import com.bookie.catalog.classification.application.ClassificationHistory;
-import com.bookie.catalog.counterparty.application.CounterpartyCatalog;
 import com.bookie.catalog.counterparty.domain.Counterparty;
-import com.bookie.catalog.financialcategory.application.FinancialCategoryService;
 import com.bookie.catalog.property.domain.Property;
 import com.bookie.intake.application.BankImportCommand;
 import com.bookie.intake.application.BankImportResult;
@@ -20,11 +17,9 @@ import com.bookie.integrations.bank.BankInputException;
 import com.bookie.integrations.bank.BankStatement;
 import com.bookie.integrations.bank.BankStatementInputPort;
 import com.bookie.integrations.bank.BankTransaction;
-import com.bookie.ledger.application.LedgerImportReferenceQuery;
 import com.bookie.ledger.domain.ExpenseSource;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -45,13 +40,10 @@ public class BankImportService {
   private static final String DEFAULT_SOURCE_LABEL = "Bank";
 
   private final Clock clock;
-  private final CounterpartyCatalog counterpartyCatalog;
   private final ActivityCatalog activityCatalog;
-  private final FinancialCategoryService financialCategoryService;
-  private final ClassificationHistory classificationHistory;
   private final BankStatementInputPort bankStatementInput;
   private final InboxItemStore inboxItemStore;
-  private final LedgerImportReferenceQuery ledgerImportReferenceQuery;
+  private final StatementLookups statementLookups;
 
   @Transactional
   public BankImportResult importStatement(BankImportCommand command) {
@@ -67,6 +59,10 @@ public class BankImportService {
     } catch (BankInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
     }
+    StatementLookups.Statement lookups =
+        statementLookups.forStatement(
+            ExpenseSource.BANK,
+            statement.transactions().stream().map(BankTransaction::sourceId).toList());
     int importedRows = 0;
     int skippedDebitRows = 0;
     int skippedCreditRows = 0;
@@ -96,15 +92,11 @@ public class BankImportService {
         }
         TransactionDirection rowDirection =
             signum > 0 ? TransactionDirection.INCOME : TransactionDirection.EXPENSE;
-        Optional<InboxItem> existing =
-            inboxItemStore.findBySourceIdentity(ExpenseSource.BANK, transaction.sourceId());
-        if (ledgerImportReferenceQuery.existsActive(
-                ExpenseSource.BANK.name(), transaction.sourceId())
-            || existing.filter(item -> item.getState() != InboxState.DISMISSED).isPresent()) {
+        if (lookups.isDuplicate(transaction.sourceId())) {
           skippedDuplicateRows++;
           continue;
         }
-        propose(existing, transaction, rowDirection, selectedActivity);
+        propose(lookups, transaction, rowDirection, selectedActivity);
         importedRows++;
       } catch (RuntimeException ex) {
         skippedInvalidRows++;
@@ -137,27 +129,24 @@ public class BankImportService {
   }
 
   private void propose(
-      Optional<InboxItem> existing,
+      StatementLookups.Statement lookups,
       BankTransaction transaction,
       TransactionDirection direction,
       FinancialActivity selectedActivity) {
-    Counterparty payer = resolvePayer(transaction.name());
+    Counterparty payer = lookups.counterparty(transaction.name());
     Property property =
-        selectedActivity != null
-            ? selectedActivity.getProperty()
-            : Optional.ofNullable(payer)
-                .flatMap(found ->
-                    classificationHistory.findMostLikelyPropertyForCounterparty(found.getId()))
-                .orElse(null);
+        selectedActivity != null ? selectedActivity.getProperty() : lookups.usualProperty(payer);
     FinancialActivity activity =
-        selectedActivity != null ? selectedActivity : activityCatalog.resolveForProperty(property);
+        selectedActivity != null ? selectedActivity : lookups.activityFor(property);
     InboxItem item =
-        existing.orElseGet(() ->
-            InboxItem.builder()
-                .origin(ExpenseSource.BANK)
-                .state(InboxState.RECEIVED)
-                .externalSyncState(ExternalSyncState.NOT_REQUIRED)
-                .build());
+        lookups
+            .existingItem(transaction.sourceId())
+            .orElseGet(() ->
+                InboxItem.builder()
+                    .origin(ExpenseSource.BANK)
+                    .state(InboxState.RECEIVED)
+                    .externalSyncState(ExternalSyncState.NOT_REQUIRED)
+                    .build());
     if (item.getState() == InboxState.DISMISSED) {
       InboxStateMachine.transition(item, InboxState.RECEIVED);
     }
@@ -165,7 +154,6 @@ public class BankImportService {
         payer != null
             ? payer.getName()
             : StringUtils.defaultIfBlank(transaction.name(), DEFAULT_SOURCE_LABEL);
-    item.setLegacySourceType(ExpenseSource.BANK.name());
     item.setSourceId(transaction.sourceId());
     item.setRawStatus(InboxState.READY.name());
     item.setProposedDirection(direction);
@@ -176,8 +164,7 @@ public class BankImportService {
     item.setProposedSourceLabel(
         direction == TransactionDirection.INCOME ? counterpartyLabel : null);
     item.setActivityId(activity.getId());
-    item.setNeutralCategoryId(
-        financialCategoryService.defaultFor(activity, direction, transaction.date()).getId());
+    item.setNeutralCategoryId(lookups.defaultCategory(activity, direction).getId());
     item.setPropertyId(property == null ? null : property.getId());
     item.setCounterpartyId(payer == null ? null : payer.getId());
     item.setClassificationAmbiguous(
@@ -185,7 +172,7 @@ public class BankImportService {
     item.setErrorMessage(null);
     item.setCreatedAt(LocalDateTime.now(clock));
     InboxStateMachine.transition(item, InboxState.READY);
-    inboxItemStore.save(item);
+    lookups.imported(inboxItemStore.save(item));
   }
 
   private static String describe(BankTransaction transaction) {
@@ -194,16 +181,5 @@ public class BankImportService {
     return StringUtils.isNotBlank(memo) && !memo.equalsIgnoreCase(name)
         ? name + " - " + memo
         : name;
-  }
-
-  private Counterparty resolvePayer(String name) {
-    String trimmed = StringUtils.trimToNull(name);
-    if (trimmed == null) {
-      return null;
-    }
-    return counterpartyCatalog
-        .findByName(trimmed)
-        .or(() -> counterpartyCatalog.findByAlias(trimmed))
-        .orElse(null);
   }
 }

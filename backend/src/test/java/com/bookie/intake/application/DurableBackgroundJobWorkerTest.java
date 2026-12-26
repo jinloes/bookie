@@ -1,6 +1,5 @@
 package com.bookie.intake.application;
 
-import static com.bookie.intake.application.BackgroundJobServiceTest.CLOCK;
 import static com.bookie.intake.application.BackgroundJobServiceTest.fixture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,7 +8,6 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,8 +15,6 @@ import static org.mockito.Mockito.when;
 import com.bookie.intake.domain.BackgroundJob;
 import com.bookie.intake.domain.BackgroundJobState;
 import com.bookie.intake.domain.BackgroundJobType;
-import com.bookie.ledger.domain.ExpenseSource;
-import com.bookie.util.WriteFreezeState;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -43,84 +39,35 @@ class DurableBackgroundJobWorkerTest {
 
   @BeforeEach
   void setup() {
-    worker = worker(true, Set.of(BackgroundJobType.values()), 0);
+    worker = worker(true, Set.of(BackgroundJobType.values()));
     job = fixture(1L, BackgroundJobType.MOVE_RECEIPT);
     job.setState(BackgroundJobState.LEASED);
     job.setLeaseOwner("lease-1");
   }
 
-  DurableBackgroundJobWorker worker(boolean enabled, Set<BackgroundJobType> types, long delay) {
-    return worker(enabled, types, delay, false, () -> false);
-  }
-
-  DurableBackgroundJobWorker worker(
-      boolean enabled,
-      Set<BackgroundJobType> types,
-      long delay,
-      boolean onDemand,
-      WriteFreezeState freeze) {
+  DurableBackgroundJobWorker worker(boolean enabled, Set<BackgroundJobType> types) {
     return new DurableBackgroundJobWorker(
         service,
         dispatcher,
         DurableBackgroundJobWorker.Settings.builder()
             .enabled(enabled)
             .allowedTypes(types)
-            .initialDelayMillis(delay)
             .pollIntervalMillis(5000)
             .maxJobsPerPoll(10)
             .leaseSeconds(300)
-            .onDemand(onDemand)
-            .build(),
-        CLOCK,
-        freeze);
+            .build());
   }
 
   @Nested
-  class OnDemandAndFreeze {
-
-    final Set<BackgroundJobType> types = Set.of(BackgroundJobType.MOVE_RECEIPT);
+  class HasDueOrBoundWork {
 
     @Test
-    void onDemandScheduledRelayIsANoOpButADrainPassPolls() {
-      worker = worker(true, types, 0, true, () -> false);
-      worker.ready();
-
-      worker.relay();
+    void asksTheJobServiceUnlessTheWorkerIsDisabled() {
+      Set<BackgroundJobType> types = Set.of(BackgroundJobType.MOVE_RECEIPT);
+      assertThat(worker(false, types).hasDueOrBoundWork()).isFalse();
       verifyNoInteractions(service);
 
-      when(service.claimDue(10, types, Duration.ofSeconds(300))).thenReturn(List.of());
-      worker.relayNow();
-      verify(service).claimDue(10, types, Duration.ofSeconds(300));
-    }
-
-    @Test
-    void aFrozenWorkerIgnoresTheRelayAndKicksButADrainPassStillPolls() {
-      worker = worker(true, types, 0, false, () -> true);
-      worker.ready();
-
-      worker.relay();
-      worker.runAvailableJob(null);
-      verifyNoInteractions(service);
-
-      when(service.claimDue(10, types, Duration.ofSeconds(300))).thenReturn(List.of());
-      worker.relayNow();
-      verify(service).claimDue(10, types, Duration.ofSeconds(300));
-    }
-
-    @Test
-    void aDrainPassBeforeReadyDoesNothingAndDisabledWorkerHasNoWork() {
-      worker = worker(true, types, 0, true, () -> false);
-      worker.relayNow();
-      verifyNoInteractions(service);
-
-      worker = worker(false, types, 0, true, () -> false);
-      assertThat(worker.hasDueOrBoundWork()).isFalse();
-      verifyNoInteractions(service);
-    }
-
-    @Test
-    void reportsDueOrBoundWorkFromTheJobService() {
-      worker = worker(true, types, 0, true, () -> false);
+      worker = worker(true, types);
       when(service.hasDueOrBoundWork(types)).thenReturn(true, false);
 
       assertThat(worker.hasDueOrBoundWork()).isTrue();
@@ -129,63 +76,42 @@ class DurableBackgroundJobWorkerTest {
   }
 
   @Nested
-  class PollingAndExecution {
+  class RunDueJobs {
 
     @Test
-    void readyBarrierAndInitialDelayDoNotBlockPostReadyHints() {
-      worker = worker(true, Set.of(job.getType()), 5000);
-      worker.relay();
-      worker.runAvailableJob(1L);
+    void doesNothingWhenDisabledOrWithoutAllowedTypes() {
+      worker(false, Set.of(BackgroundJobType.MOVE_RECEIPT)).runDueJobs();
+      worker(true, Set.of()).runDueJobs();
+
       verifyNoInteractions(service, dispatcher);
+    }
 
-      worker.ready();
-      worker.relay();
-      verifyNoInteractions(service);
-
+    @Test
+    void claimsOnlyAllowedTypesAndFinishesEachJob() {
+      worker = worker(true, Set.of(job.getType()));
       when(service.claimDue(10, Set.of(job.getType()), Duration.ofSeconds(300)))
-          .thenReturn(List.of(job));
+          .thenReturn(List.of(job))
+          .thenReturn(List.of());
       when(dispatcher.execute(job)).thenReturn(JobExecutionResult.completed());
-      worker.runAvailableJob(1L);
+
+      worker.runDueJobs();
+      worker.runDueJobs();
 
       verify(dispatcher).execute(job);
       verify(service).finish(eq(1L), eq("lease-1"), argThat(JobExecutionOutcome::successful));
     }
 
     @Test
-    void postCommitHintsRespectAllowedTypesAndStop() {
-      worker = worker(true, Set.of(BackgroundJobType.MOVE_RECEIPT), 0);
-      worker.ready();
-      worker.runAvailableForInboxItem(1L, BackgroundJobType.MOVE_OUTLOOK);
-      worker.runAvailableForSource(
-          ExpenseSource.RECEIPT, "fixture", BackgroundJobType.MOVE_OUTLOOK);
-      verifyNoInteractions(service);
-
-      when(service.claimDue(10, Set.of(BackgroundJobType.MOVE_RECEIPT), Duration.ofSeconds(300)))
-          .thenReturn(List.of());
-      worker.runAvailableForInboxItem(1L, BackgroundJobType.MOVE_RECEIPT);
-      worker.runAvailableForSource(
-          ExpenseSource.RECEIPT, "fixture", BackgroundJobType.MOVE_RECEIPT);
-      verify(service, times(2))
-          .claimDue(10, Set.of(BackgroundJobType.MOVE_RECEIPT), Duration.ofSeconds(300));
-
-      worker.stop();
-      worker.relay();
-      verify(service, times(2))
-          .claimDue(10, Set.of(BackgroundJobType.MOVE_RECEIPT), Duration.ofSeconds(300));
-    }
-
-    @Test
     void claimOrFinishInfrastructureFailureEscapesWhileDispatcherFailuresFinishCleanly() {
-      worker.ready();
       when(service.claimDue(10, Set.of(BackgroundJobType.values()), Duration.ofSeconds(300)))
           .thenThrow(new DataAccessResourceFailureException("database"))
           .thenReturn(List.of(job));
 
-      assertThatThrownBy(worker::relay).isInstanceOf(DataAccessResourceFailureException.class);
+      assertThatThrownBy(worker::runDueJobs).isInstanceOf(DataAccessResourceFailureException.class);
       verifyNoInteractions(dispatcher);
 
       when(dispatcher.execute(job)).thenThrow(JobExecutionException.retryable("429", null));
-      worker.relay();
+      worker.runDueJobs();
       verify(service).finish(eq(1L), eq("lease-1"), argThat(outcome -> !outcome.successful()));
     }
 
@@ -197,14 +123,13 @@ class DurableBackgroundJobWorkerTest {
       second.setLeaseOwner("lease-2");
       List<BackgroundJob> batch = List.of(job, second);
 
-      worker.ready();
       when(service.claimDue(10, Set.of(BackgroundJobType.values()), Duration.ofSeconds(300)))
           .thenReturn(batch);
       doReturn(Map.of(1L, JobExecutionOutcome.succeeded(JobExecutionResult.completed())))
           .when(dispatcher)
           .executeBatch(batch);
 
-      worker.relay();
+      worker.runDueJobs();
 
       verify(service).finish(eq(1L), eq("lease-1"), argThat(JobExecutionOutcome::successful));
       verify(service)
@@ -224,11 +149,10 @@ class DurableBackgroundJobWorkerTest {
       second.setLeaseOwner("lease-2");
       List<BackgroundJob> batch = List.of(job, second);
 
-      worker.ready();
       when(service.claimDue(10, Set.of(BackgroundJobType.values()), Duration.ofSeconds(300)))
           .thenReturn(batch);
       doThrow(new IllegalStateException("unexpected")).when(dispatcher).executeBatch(batch);
-      worker.relay();
+      worker.runDueJobs();
       verify(service)
           .finish(
               eq(1L),
@@ -242,7 +166,7 @@ class DurableBackgroundJobWorkerTest {
 
       when(service.finish(eq(1L), eq("lease-1"), any()))
           .thenThrow(new DataAccessResourceFailureException("commit lost"));
-      assertThatThrownBy(worker::relay).isInstanceOf(DataAccessResourceFailureException.class);
+      assertThatThrownBy(worker::runDueJobs).isInstanceOf(DataAccessResourceFailureException.class);
     }
 
     @Test
@@ -252,20 +176,18 @@ class DurableBackgroundJobWorkerTest {
           DurableBackgroundJobWorker.Settings.builder()
               .enabled(true)
               .allowedTypes(mutable)
-              .initialDelayMillis(0)
               .pollIntervalMillis(5)
               .maxJobsPerPoll(1)
               .leaseSeconds(10)
               .build();
       mutable.clear();
 
-      assertThat(settings.allows(BackgroundJobType.MOVE_RECEIPT)).isTrue();
+      assertThat(settings.allowedTypes()).containsExactly(BackgroundJobType.MOVE_RECEIPT);
       assertThat(settings.leaseSeconds()).isEqualTo(10L);
       assertThatThrownBy(() ->
               DurableBackgroundJobWorker.Settings.builder()
                   .enabled(true)
                   .allowedTypes(Set.of())
-                  .initialDelayMillis(0)
                   .pollIntervalMillis(5)
                   .maxJobsPerPoll(1)
                   .leaseSeconds(0)

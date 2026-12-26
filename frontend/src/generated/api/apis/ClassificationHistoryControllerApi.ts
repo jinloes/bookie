@@ -28,21 +28,12 @@ import {
   EmailKeywordPayerHistoryFromJSON,
   EmailKeywordPayerHistoryToJSON,
 } from '../models/EmailKeywordPayerHistory';
-import {
-  type EmailKeywordPropertyHistory,
-  EmailKeywordPropertyHistoryFromJSON,
-  EmailKeywordPropertyHistoryToJSON,
-} from '../models/EmailKeywordPropertyHistory';
 
 export interface DeleteActivityKeywordRequest {
   id: number;
 }
 
 export interface DeleteCounterpartyKeywordRequest {
-  id: number;
-}
-
-export interface DeletePropertyKeywordRequest {
   id: number;
 }
 
@@ -149,55 +140,6 @@ export class ClassificationHistoryControllerApi extends runtime.BaseAPI {
   }
 
   /**
-   * Creates request options for deletePropertyKeyword without sending the request
-   */
-  async deletePropertyKeywordRequestOpts(
-    requestParameters: DeletePropertyKeywordRequest
-  ): Promise<runtime.RequestOpts> {
-    if (requestParameters['id'] == null) {
-      throw new runtime.RequiredError(
-        'id',
-        'Required parameter "id" was null or undefined when calling deletePropertyKeyword().'
-      );
-    }
-
-    const queryParameters: any = {};
-
-    const headerParameters: runtime.HTTPHeaders = {};
-
-    let urlPath = `/api/properties/keywords/{id}`;
-    urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
-
-    return {
-      path: urlPath,
-      method: 'DELETE',
-      headers: headerParameters,
-      query: queryParameters,
-    };
-  }
-
-  /**
-   */
-  async deletePropertyKeywordRaw(
-    requestParameters: DeletePropertyKeywordRequest,
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<runtime.ApiResponse<void>> {
-    const requestOptions = await this.deletePropertyKeywordRequestOpts(requestParameters);
-    const response = await this.request(requestOptions, initOverrides);
-
-    return new runtime.VoidApiResponse(response);
-  }
-
-  /**
-   */
-  async deletePropertyKeyword(
-    requestParameters: DeletePropertyKeywordRequest,
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<void> {
-    await this.deletePropertyKeywordRaw(requestParameters, initOverrides);
-  }
-
-  /**
    * Creates request options for getActivityKeywords without sending the request
    */
   async getActivityKeywordsRequestOpts(): Promise<runtime.RequestOpts> {
@@ -274,46 +216,6 @@ export class ClassificationHistoryControllerApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction
   ): Promise<Array<EmailKeywordPayerHistory>> {
     const response = await this.getCounterpartyKeywordsRaw(initOverrides);
-    return await response.value();
-  }
-
-  /**
-   * Creates request options for getPropertyKeywords without sending the request
-   */
-  async getPropertyKeywordsRequestOpts(): Promise<runtime.RequestOpts> {
-    const queryParameters: any = {};
-
-    const headerParameters: runtime.HTTPHeaders = {};
-
-    let urlPath = `/api/properties/keywords`;
-
-    return {
-      path: urlPath,
-      method: 'GET',
-      headers: headerParameters,
-      query: queryParameters,
-    };
-  }
-
-  /**
-   */
-  async getPropertyKeywordsRaw(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<runtime.ApiResponse<Array<EmailKeywordPropertyHistory>>> {
-    const requestOptions = await this.getPropertyKeywordsRequestOpts();
-    const response = await this.request(requestOptions, initOverrides);
-
-    return new runtime.JSONApiResponse(response, (jsonValue) =>
-      jsonValue.map(EmailKeywordPropertyHistoryFromJSON)
-    );
-  }
-
-  /**
-   */
-  async getPropertyKeywords(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<Array<EmailKeywordPropertyHistory>> {
-    const response = await this.getPropertyKeywordsRaw(initOverrides);
     return await response.value();
   }
 }

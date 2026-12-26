@@ -16,20 +16,18 @@
   is neither stored nor logged; the import logs counts and, for a row that fails, only its index
   and exception type, and keeps Spring's 1 MB upload limit.
 - `inbox_items` (with `inbox_artifacts` and `background_jobs`) is the only intake store. Every
-  producer creates or reuses an item by its `(origin, source id)` identity. Historically, Flyway V14
-  copied every legacy pending row into it and V20 verified parity before dropping the legacy pending
-  tables (see [`data-lifecycle.md`](data-lifecycle.md)).
+  producer creates or reuses an item by its `(origin, source id)` identity.
 - The durable lifecycle is `RECEIVED -> QUEUED -> PROCESSING -> READY -> SAVE_PENDING -> SAVED`,
   with explicit `FAILED` and `DISMISSED` transitions. External synchronization has a separate state
   so a completed financial save is never represented as lost merely because Graph or OneDrive is
   unavailable.
 - Parsing, Outlook moves, receipt moves, and legacy-ID translation execute directly over
-  `background_jobs` via `DurableBackgroundJobWorker` and `BackgroundJobService` (one worker, five-
-  second poll). `claimDue` claims due `AVAILABLE` rows and expired `LEASED` orphans under
+  `background_jobs` via `DurableBackgroundJobWorker` and `BackgroundJobService` (one worker).
+  `claimDue` claims due `AVAILABLE` rows and expired `LEASED` orphans under
   pessimistic database locks and stamps a unique lease token (`lease_owner`) and expiry
   (`lease_expires_at`). Retry `n` is scheduled after `3^n` seconds (3, 9, 27, 81, 243, 729, 2187,
   6561, 19683, 59049) up to `max_attempts` (default 11); attempt 11 becomes `TERMINAL` with reason
-  `MAX_ATTEMPTS`. Flyway V25 retired the embedded JobRunr engine and its `jobrunr_*` tables.
+  `MAX_ATTEMPTS`.
 - Saving a reviewed item (`POST /api/v2/inbox/{id}/save`) writes the ledger row, the SAVED inbox
   state, and the external-sync job in one database transaction. The save never files a receipt or
   calls Graph inline: Graph and OneDrive effects run only as durable jobs after that transaction
@@ -39,13 +37,10 @@
   when an item is created or requeued for parsing, reparsed, or a terminal job is explicitly
   retried, and `BackgroundJobQueued` when a job without an inbox item (a manually entered receipt's
   move) is scheduled or retried. `IntakeJobKickoffListener` is an `@Async`
-  `@TransactionalEventListener(AFTER_COMMIT)` and kicks the relay after commit without a wrapping
-  transaction. A kick is only a latency optimization: the durable job row is the source of truth, a
-  rolled-back transaction schedules and kicks nothing, and the five-second relay recovers any lost
-  kick.
-- `BOOKIE_INTAKE_WORKER_ENABLED` is a global execution gate for scheduled polling, post-save and
-  parse kickoffs, and explicit retries. It defaults to `true` after the validated ID-translation
-  rollout. `BOOKIE_INTAKE_WORKER_ALLOWED_JOB_TYPES` defaults to `TRANSLATE_OUTLOOK_ID`,
+  `@TransactionalEventListener(AFTER_COMMIT)` and starts a drain after commit without a wrapping
+  transaction. The durable job row is the source of truth: a rolled-back transaction schedules and
+  kicks nothing, and the next drain runs any job whose kick was lost.
+- `BOOKIE_INTAKE_WORKER_ENABLED` is a global execution gate for every job. It defaults to `true`. `BOOKIE_INTAKE_WORKER_ALLOWED_JOB_TYPES` defaults to `TRANSLATE_OUTLOOK_ID`,
   `PARSE_OUTLOOK`, `PARSE_RECEIPT`, `MOVE_OUTLOOK`, and `MOVE_RECEIPT`. Outlook moves retain their
   parent-folder identity and replay safeguards. `MOVE_RECEIPT` is allowlisted because an inbox
   receipt's move refuses to act without a durable artifact whose persisted SHA-256 still matches the
@@ -56,7 +51,7 @@
   jobs can be explicitly retried (see the inbox API in
   [`financial-model.md`](financial-model.md)). Outlook ID translation sets
   `inbox_items.immutable_source_id`; saved financial source IDs remain unchanged. Because the
-  post-save move changes a message's REST ID, the Outlook email list (and so the auto-import poll)
+  post-save move changes a message's REST ID, the Outlook email list (and so auto-import)
   also treats a message as saved when a SAVED inbox item with the same immutable ID points at a
   pre-move ID that still has an active ledger transaction.
 - `AutomatedIntakeClassificationService` applies one deterministic classification policy after
@@ -73,20 +68,24 @@
 
 ### Outbox polling, leases and lifecycle
 
-**Execution mode.** `bookie.intake.execution-mode` is `CONTINUOUS` by default on H2: the poller
-becomes ready at `ApplicationReadyEvent` and polls `background_jobs` every five seconds all
-session. The `sqlserver` vendor always uses `ON_DEMAND` so Azure SQL serverless can auto-pause. In
-that mode `OnDemandIntakeDrainer` runs passes only when there is work: after Ready (to catch up on
-work queued while the app was closed), after a save or import hint, and on `POST /api/intake/drain`
-(202), which the app calls on window focus as its recovery check. It polls every poll interval until
-no job is due or leased for a 60-second quiet period, then stops the worker and holds no database
-session. When it stops, it sets one timer for the earliest scheduled retry. There is no periodic
-recovery drain, so a lost kickoff waits for that timer or the next startup, kickoff or focus.
-Outlook and OneDrive auto-import run once at
-startup (`bookie.auto-import.startup-only`) and on demand through `POST /api/auto-import/run` (the
-Inbox "Check for new items" action) instead of on a timer. Frontend polls are bounded to four
-minutes after the last change (`BOUNDED_POLL_IDLE_MS`) and resume on window focus or an inbox
-invalidation.
+**When jobs run.** Nothing polls while Bookie is idle, because each query would wake the paused
+database. `IntakeDrainer` starts checking for jobs:
+
+- at startup, to catch up on work left from before;
+- after a save, import or retry commits; and
+- on `POST /api/intake/drain` (202). The app calls it when its window gets focus while an item in the
+  queue is still unfinished, in case a kick was lost.
+
+It then checks every five seconds until no job has been due or leased for 60 seconds, and stops. If a
+retry is scheduled, it sets one timer for the earliest. A lost kick therefore waits for that timer or
+the next startup, kick or focus.
+
+Outlook and OneDrive auto-import (`AutoImportService`) runs once after startup, and on demand through
+`POST /api/auto-import/run` (**Check for new items** in the Review Queue).
+
+The frontend also polls the queue while an item is unfinished, because a live update can be missed. It
+stops four minutes after the last change (`BOUNDED_POLL_IDLE_MS`), and resumes on window focus if an
+item was still unfinished, or on the next live update.
 
 `BackgroundJobService.claimDue` claims up to `maxJobsPerPoll` allowed due rows (`AVAILABLE` with
 `available_at <= now`, or `LEASED` with `lease_expires_at <= now`) in one short transaction before

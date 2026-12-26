@@ -33,12 +33,6 @@ class ReportingIntegrationTest {
     Long ownerId =
         jdbc.queryForObject(
             "SELECT id FROM household_members ORDER BY id FETCH FIRST 1 ROW ONLY", Long.class);
-    Long scheduleCProfileId =
-        jdbc.queryForObject(
-            "SELECT id FROM reporting_profiles WHERE profile_key = 'SCHEDULE_C'", Long.class);
-    Long w2ProfileId =
-        jdbc.queryForObject(
-            "SELECT id FROM reporting_profiles WHERE profile_key = 'W2'", Long.class);
 
     jdbc.update(
         """
@@ -50,14 +44,6 @@ class ReportingIntegrationTest {
     Long scheduleCActivityId =
         jdbc.queryForObject(
             "SELECT id FROM financial_activities WHERE name = 'Design Studio'", Long.class);
-    jdbc.update(
-        """
-        INSERT INTO activity_reporting_profile_assignments
-            (activity_id, reporting_profile_id, effective_from, effective_to)
-        VALUES (?, ?, DATE '0001-01-01', NULL)
-        """,
-        scheduleCActivityId,
-        scheduleCProfileId);
 
     jdbc.update(
         """
@@ -69,14 +55,6 @@ class ReportingIntegrationTest {
     Long w2ActivityId =
         jdbc.queryForObject(
             "SELECT id FROM financial_activities WHERE name = 'Day Job'", Long.class);
-    jdbc.update(
-        """
-        INSERT INTO activity_reporting_profile_assignments
-            (activity_id, reporting_profile_id, effective_from, effective_to)
-        VALUES (?, ?, DATE '0001-01-01', NULL)
-        """,
-        w2ActivityId,
-        w2ProfileId);
 
     Long serviceIncomeCatId =
         jdbc.queryForObject(

@@ -12,9 +12,9 @@ import org.testcontainers.utility.DockerImageName;
 
 /**
  * One SQL Server container shared by every {@code sqlserver}-tagged test. Each test gets its own
- * database that matches the Azure SQL settings Bookie relies on: a case-sensitive collation (H2
- * compares strings case-sensitively), snapshot isolation for consistent exports, and a contained
- * application user holding only the runbook's least-privilege roles.
+ * database that matches the Azure SQL settings Bookie relies on: a case-sensitive collation,
+ * snapshot isolation for consistent exports, and a contained application user holding only the
+ * runbook's least-privilege roles.
  */
 public final class SqlServerTestContainer {
 

@@ -1,7 +1,6 @@
 package com.bookie.ledger.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -9,12 +8,7 @@ import static org.mockito.Mockito.when;
 import com.bookie.catalog.activity.domain.FinancialActivity;
 import com.bookie.catalog.category.domain.NeutralCategory;
 import com.bookie.catalog.category.domain.TransactionDirection;
-import com.bookie.catalog.reportpolicy.application.ReportPolicyResolution;
-import com.bookie.catalog.reportpolicy.application.ReportPolicyResolver;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfile;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfileKey;
 import com.bookie.ledger.application.LedgerReportData;
-import com.bookie.ledger.application.LedgerReportParityException;
 import com.bookie.ledger.domain.FinancialTransaction;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,7 +28,6 @@ class UnifiedLedgerReportQueryTest {
   private static final LocalDate TO = LocalDate.of(2026, 12, 31);
 
   @Mock private FinancialTransactionRepository transactionRepository;
-  @Mock private ReportPolicyResolver reportPolicyResolver;
 
   private UnifiedLedgerReportQuery query;
   private FinancialActivity activity;
@@ -43,7 +36,7 @@ class UnifiedLedgerReportQueryTest {
 
   @BeforeEach
   void setUp() {
-    query = new UnifiedLedgerReportQuery(transactionRepository, reportPolicyResolver);
+    query = new UnifiedLedgerReportQuery(transactionRepository);
     activity = FinancialActivity.builder().id(10L).build();
     incomeCategory =
         NeutralCategory.builder()
@@ -82,93 +75,10 @@ class UnifiedLedgerReportQueryTest {
   }
 
   @Nested
-  class ScheduleE {
-
-    @Test
-    void resolvesAndAggregatesEffectiveLegacyCategoryMappings() {
-      FinancialTransaction income =
-          transaction(1L, TransactionDirection.INCOME, incomeCategory, "100.00");
-      FinancialTransaction firstExpense =
-          transaction(2L, TransactionDirection.EXPENSE, expenseCategory, "20.00");
-      FinancialTransaction secondExpense =
-          transaction(3L, TransactionDirection.EXPENSE, expenseCategory, "5.25");
-      when(transactionRepository.findAllByDateBetweenAndDeletedAtIsNull(
-              eq(FROM), eq(TO), any(Sort.class)))
-          .thenReturn(List.of(income, firstExpense, secondExpense));
-      ReportPolicyResolution.Resolved resolution = resolved(expenseCategory);
-      ReportPolicyResolver.ReportPolicyBatchResolver batchResolver =
-          (activityId, category, date) -> resolution;
-      when(reportPolicyResolver.forPeriod(java.util.Set.of(activity.getId()), FROM, TO))
-          .thenReturn(batchResolver);
-
-      LedgerReportData.ScheduleETotals result = query.scheduleE(FROM, TO);
-
-      assertThat(result.incomeTotals())
-          .containsExactly(new LedgerReportData.ActivityTotal(10L, new BigDecimal("100.00")));
-      assertThat(result.expenseTotals())
-          .containsExactly(
-              LedgerReportData.ActivityCategoryTotal.builder()
-                  .activityId(10L)
-                  .neutralCategoryId(21L)
-                  .total(new BigDecimal("25.25"))
-                  .build());
-    }
-
-    @Test
-    void failsClosedWhenTheEffectiveMappingIsMissing() {
-      FinancialTransaction expense =
-          transaction(2L, TransactionDirection.EXPENSE, expenseCategory, "20.00");
-      when(transactionRepository.findAllByDateBetweenAndDeletedAtIsNull(
-              eq(FROM), eq(TO), any(Sort.class)))
-          .thenReturn(List.of(expense));
-      when(reportPolicyResolver.forPeriod(java.util.Set.of(activity.getId()), FROM, TO))
-          .thenReturn((activityId, category, date) ->
-              new ReportPolicyResolution.Missing(
-                  ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING));
-
-      assertThatThrownBy(() -> query.scheduleE(FROM, TO))
-          .isInstanceOf(LedgerReportParityException.class)
-          .hasMessageContaining("no unique effective mapping");
-    }
-
-    @Test
-    void failsClosedWhenResolutionReturnsADifferentNeutralCategory() {
-      FinancialTransaction expense =
-          transaction(2L, TransactionDirection.EXPENSE, expenseCategory, "20.00");
-      NeutralCategory different = NeutralCategory.builder().id(99L).build();
-      when(transactionRepository.findAllByDateBetweenAndDeletedAtIsNull(
-              eq(FROM), eq(TO), any(Sort.class)))
-          .thenReturn(List.of(expense));
-      when(reportPolicyResolver.forPeriod(java.util.Set.of(activity.getId()), FROM, TO))
-          .thenReturn((activityId, category, date) -> resolved(different));
-
-      assertThatThrownBy(() -> query.scheduleE(FROM, TO))
-          .isInstanceOf(LedgerReportParityException.class)
-          .hasMessageContaining("different neutral category");
-    }
-
-    @Test
-    void skipsPolicyLookupWhenPeriodContainsOnlyIncome() {
-      FinancialTransaction income =
-          transaction(1L, TransactionDirection.INCOME, incomeCategory, "100.00");
-      when(transactionRepository.findAllByDateBetweenAndDeletedAtIsNull(
-              eq(FROM), eq(TO), any(Sort.class)))
-          .thenReturn(List.of(income));
-
-      LedgerReportData.ScheduleETotals result = query.scheduleE(FROM, TO);
-
-      assertThat(result.incomeTotals())
-          .containsExactly(new LedgerReportData.ActivityTotal(10L, new BigDecimal("100.00")));
-      assertThat(result.expenseTotals()).isEmpty();
-      org.mockito.Mockito.verifyNoInteractions(reportPolicyResolver);
-    }
-  }
-
-  @Nested
   class TaxSummary {
 
     @Test
-    void aggregatesBothDirectionsAndToleratesUnmappedCategoriesFromOtherProfiles() {
+    void addsUpBothDirectionsByActivityAndCategory() {
       FinancialTransaction income =
           transaction(1L, TransactionDirection.INCOME, incomeCategory, "500.00");
       FinancialTransaction expense =
@@ -184,12 +94,6 @@ class UnifiedLedgerReportQueryTest {
       when(transactionRepository.findAllByDateBetweenAndDeletedAtIsNull(
               eq(FROM), eq(TO), any(Sort.class)))
           .thenReturn(List.of(income, expense, customRow));
-      when(reportPolicyResolver.forPeriod(java.util.Set.of(activity.getId()), FROM, TO))
-          .thenReturn((activityId, category, date) ->
-              category.getId().equals(99L)
-                  ? new ReportPolicyResolution.Missing(
-                      ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING)
-                  : resolved(category));
 
       LedgerReportData.TaxSummaryTotals result = query.taxSummary(FROM, TO);
 
@@ -225,11 +129,5 @@ class UnifiedLedgerReportQueryTest {
         .date(LocalDate.of(2026, 6, Math.toIntExact(id)))
         .amount(new BigDecimal(amount))
         .build();
-  }
-
-  private ReportPolicyResolution.Resolved resolved(NeutralCategory neutralCategory) {
-    ReportingProfile profile =
-        ReportingProfile.builder().id(40L).key(ReportingProfileKey.SCHEDULE_E).active(true).build();
-    return new ReportPolicyResolution.Resolved(neutralCategory, profile, "14", true);
   }
 }

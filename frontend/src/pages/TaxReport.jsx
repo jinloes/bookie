@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Group,
+  List,
   SegmentedControl,
   Select,
   SimpleGrid,
@@ -137,6 +138,9 @@ export default function TaxReport() {
   const totalExpenses = report.totalExpenses ?? 0;
   const netIncome = report.netIncome ?? 0;
   const noData = Number(totalIncome) === 0 && Number(totalExpenses) === 0;
+  const leftOut = activities.flatMap((row) =>
+    (row.leftOutCategories ?? []).map((category) => ({ activity: row.activity, ...category }))
+  );
 
   const handleProfileChange = (nextProfile) => {
     setProfile(nextProfile);
@@ -196,6 +200,19 @@ export default function TaxReport() {
           Number(category.total).toFixed(2),
         ]),
       ]),
+      ...(leftOut.length > 0
+        ? [
+            [],
+            [`Not included: categories that are not on ${meta.csvTitle}`],
+            ...leftOut.map(({ activity, category, total }) => [
+              activity.name,
+              category.direction,
+              '',
+              category.label,
+              Number(total).toFixed(2),
+            ]),
+          ]
+        : []),
     ];
     downloadCsv(`bookie-${meta.csvSlug}-${selectedYear}.csv`, rows);
   };
@@ -259,6 +276,28 @@ export default function TaxReport() {
           Export CSV
         </Button>
       </Group>
+
+      {leftOut.length > 0 && (
+        <Alert
+          icon={<IconAlertCircle size={16} />}
+          color="orange"
+          title="Some transactions are not in these totals"
+        >
+          <Text size="sm">
+            Their categories are not on {meta.label}, usually because the activity&apos;s tax
+            treatment changed. To include them, edit those transactions and choose a {meta.label}{' '}
+            category.
+          </Text>
+          <List size="sm" mt="xs">
+            {leftOut.map(({ activity, category, total }) => (
+              <List.Item key={`${activity.id}-${category.id}`}>
+                {activity.name}: {category.label} ({category.direction === 'INCOME' ? '+' : '−'}
+                {fmtCurrency(total)})
+              </List.Item>
+            ))}
+          </List>
+        </Alert>
+      )}
 
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <Card withBorder>

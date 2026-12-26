@@ -106,21 +106,23 @@ class VenmoImportServiceTest {
             counterpartyCatalog,
             propertyCatalog,
             activityCatalog,
-            financialCategoryService,
             classificationHistory,
             venmoInput,
             receiptService,
             inboxItemStore,
-            ledgerImportReferenceQuery,
+            new StatementLookups(
+                counterpartyCatalog,
+                activityCatalog,
+                classificationHistory,
+                financialCategoryService,
+                inboxItemStore,
+                ledgerImportReferenceQuery),
             receiptHashRepository);
     lenient().when(activityCatalog.resolveForProperty(null)).thenReturn(needsClassification);
     lenient().when(activityCatalog.resolveForProperty(mainSt)).thenReturn(rental);
     lenient()
-        .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.INCOME), any()))
+        .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.INCOME)))
         .thenReturn(NeutralCategory.builder().id(30L).build());
-    lenient()
-        .when(inboxItemStore.findBySourceIdentity(eq(ExpenseSource.VENMO), anyString()))
-        .thenReturn(Optional.empty());
     lenient().when(inboxItemStore.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
   }
 
@@ -149,7 +151,6 @@ class VenmoImportServiceTest {
     assertThat(item.getOrigin()).isEqualTo(ExpenseSource.VENMO);
     assertThat(item.getState()).isEqualTo(InboxState.READY);
     assertThat(item.getRawStatus()).isEqualTo("READY");
-    assertThat(item.getLegacySourceType()).isEqualTo("VENMO");
     assertThat(item.getSourceId()).isEqualTo("venmo-1");
     assertThat(item.getProposedDirection()).isEqualTo(TransactionDirection.INCOME);
     assertThat(item.getProposedAmount()).isEqualByComparingTo("25.00");
@@ -177,10 +178,11 @@ class VenmoImportServiceTest {
   @Test
   void countsSkippedRowsByReason() throws IOException {
     when(counterpartyCatalog.findById(12L)).thenReturn(jane);
-    when(ledgerImportReferenceQuery.existsActive("VENMO", "saved")).thenReturn(true);
-    when(ledgerImportReferenceQuery.existsActive("VENMO", "active")).thenReturn(false);
-    when(inboxItemStore.findBySourceIdentity(ExpenseSource.VENMO, "active"))
-        .thenReturn(Optional.of(InboxItem.builder().id(3L).state(InboxState.READY).build()));
+    when(ledgerImportReferenceQuery.findActiveExternalIds(eq("VENMO"), any()))
+        .thenReturn(Set.of("saved"));
+    when(inboxItemStore.findBySourceIdentities(eq(ExpenseSource.VENMO), any()))
+        .thenReturn(
+            List.of(InboxItem.builder().id(3L).sourceId("active").state(InboxState.READY).build()));
     when(classificationHistory.findMostLikelyPropertyForCounterparty(12L))
         .thenReturn(Optional.empty());
     parse(
@@ -292,11 +294,12 @@ class VenmoImportServiceTest {
         InboxItem.builder()
             .id(3L)
             .origin(ExpenseSource.VENMO)
+            .sourceId("venmo-1")
             .state(InboxState.DISMISSED)
             .createdAt(LocalDateTime.of(2025, 1, 1, 0, 0))
             .build();
-    when(inboxItemStore.findBySourceIdentity(ExpenseSource.VENMO, "venmo-1"))
-        .thenReturn(Optional.of(dismissed));
+    when(inboxItemStore.findBySourceIdentities(ExpenseSource.VENMO, List.of("venmo-1")))
+        .thenReturn(List.of(dismissed));
     when(counterpartyCatalog.findByName("x")).thenReturn(Optional.empty());
     when(counterpartyCatalog.findByAlias("x")).thenReturn(Optional.empty());
     parse(new VenmoStatement(1, 0, List.of(row("venmo-1", "x", "5.00", DATE, "rent"))));
@@ -315,8 +318,8 @@ class VenmoImportServiceTest {
       names = {"DISMISSED"},
       mode = EnumSource.Mode.EXCLUDE)
   void skipsARowWithAnyOtherExistingInboxItem(InboxState state) throws IOException {
-    when(inboxItemStore.findBySourceIdentity(ExpenseSource.VENMO, "venmo-1"))
-        .thenReturn(Optional.of(InboxItem.builder().id(3L).state(state).build()));
+    when(inboxItemStore.findBySourceIdentities(ExpenseSource.VENMO, List.of("venmo-1")))
+        .thenReturn(List.of(InboxItem.builder().id(3L).sourceId("venmo-1").state(state).build()));
     parse(new VenmoStatement(1, 0, List.of(row("venmo-1", "x", "5.00", DATE, "rent"))));
 
     assertThat(service.importStatement(command(null, null, null)).skippedDuplicateRows()).isOne();
@@ -378,7 +381,8 @@ class VenmoImportServiceTest {
 
   @Test
   void aStatementWithNoImportableRowsIsNotArchived() throws IOException {
-    when(ledgerImportReferenceQuery.existsActive("VENMO", "saved")).thenReturn(true);
+    when(ledgerImportReferenceQuery.findActiveExternalIds(eq("VENMO"), any()))
+        .thenReturn(Set.of("saved"));
     parse(
         new VenmoStatement(
             2,
@@ -436,7 +440,7 @@ class VenmoImportServiceTest {
   }
 
   @Test
-  void aRowFailingAfterArchivingLeavesTheStatementUnmoved() throws IOException {
+  void aFailedHashLookupFailsTheImportLikeAFailedUpload() throws IOException {
     when(receiptService.isConnected()).thenReturn(true);
     when(receiptService.uploadReceipt("statement.csv", CSV))
         .thenReturn(
@@ -449,10 +453,9 @@ class VenmoImportServiceTest {
     when(counterpartyCatalog.findByAlias("x")).thenReturn(Optional.empty());
     parse(new VenmoStatement(1, 0, List.of(row("venmo-1", "x", "5.00", DATE, "rent"))));
 
-    VenmoImportResult result = service.importStatement(command(null, null, null));
-
-    assertThat(result.importedRows()).isZero();
-    assertThat(result.skippedInvalidRows()).isOne();
+    assertThatThrownBy(() -> service.importStatement(command(null, null, null)))
+        .hasMessage("hash lookup failed");
+    verify(inboxItemStore, never()).save(any());
     verify(receiptService, never()).moveTaxesFolder(anyString(), anyInt());
   }
 
@@ -485,7 +488,7 @@ class VenmoImportServiceTest {
     when(counterpartyCatalog.findByName("Handy Co")).thenReturn(Optional.of(contractor));
     when(classificationHistory.findMostLikelyPropertyForCounterparty(55L))
         .thenReturn(Optional.of(mainSt));
-    when(financialCategoryService.defaultFor(rental, TransactionDirection.EXPENSE, DATE))
+    when(financialCategoryService.defaultFor(rental, TransactionDirection.EXPENSE))
         .thenReturn(NeutralCategory.builder().id(99L).build());
     parse(
         new VenmoStatement(

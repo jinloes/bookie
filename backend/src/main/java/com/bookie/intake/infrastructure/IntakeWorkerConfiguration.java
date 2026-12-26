@@ -7,7 +7,6 @@ import com.bookie.intake.domain.BackgroundJobType;
 import com.bookie.util.WriteFreezeState;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Locale;
 import java.util.Set;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -23,17 +22,6 @@ public class IntakeWorkerConfiguration {
   @Bean
   Settings intakeWorkerSettings(Environment environment) {
     boolean enabled = environment.getProperty("bookie.intake.worker.enabled", Boolean.class, true);
-    boolean onDemand =
-        switch (environment
-            .getProperty("bookie.intake.execution-mode", "CONTINUOUS")
-            .trim()
-            .toUpperCase(Locale.ROOT)) {
-          case "CONTINUOUS" -> false;
-          case "ON_DEMAND" -> true;
-          default ->
-              throw new IllegalArgumentException(
-                  "bookie.intake.execution-mode must be CONTINUOUS or ON_DEMAND");
-        };
     long leaseSeconds =
         environment.getProperty("bookie.intake.worker.lease-seconds", Long.class, 300L);
     if (leaseSeconds <= 0) {
@@ -52,25 +40,22 @@ public class IntakeWorkerConfiguration {
     return Settings.builder()
         .enabled(enabled)
         .allowedTypes(allowed)
-        .initialDelayMillis(
-            environment.getProperty("bookie.intake.worker.initial-delay-ms", Long.class, 5000L))
         .pollIntervalMillis(
             environment.getProperty("bookie.intake.worker.poll-interval-ms", Long.class, 5000L))
         .maxJobsPerPoll(
             environment.getProperty("bookie.intake.worker.max-jobs-per-poll", Integer.class, 10))
         .leaseSeconds(leaseSeconds)
-        .onDemand(onDemand)
         .build();
   }
 
   @Bean
-  OnDemandIntakeDrainer intakeDrainer(
+  IntakeDrainer intakeDrainer(
       DurableBackgroundJobWorker worker,
       BackgroundJobService jobService,
       WriteFreezeState writeFreeze,
       Settings settings,
       Clock clock) {
-    return OnDemandIntakeDrainer.builder()
+    return IntakeDrainer.builder()
         .worker(worker)
         .jobService(jobService)
         .writeFreeze(writeFreeze)

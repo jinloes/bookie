@@ -53,6 +53,12 @@ export interface TaxSummaryActivityResponse {
    */
   incomeCategories?: Array<CategoryTotalResponse>;
   /**
+   * Totals whose category is not on this tax form, so no other amount includes them
+   * @type {Array<CategoryTotalResponse>}
+   * @memberof TaxSummaryActivityResponse
+   */
+  leftOutCategories?: Array<CategoryTotalResponse>;
+  /**
    *
    * @type {number}
    * @memberof TaxSummaryActivityResponse
@@ -103,6 +109,10 @@ export function TaxSummaryActivityResponseFromJSONTyped(
       json['incomeCategories'] == null
         ? undefined
         : (json['incomeCategories'] as Array<any>).map(CategoryTotalResponseFromJSON),
+    leftOutCategories:
+      json['leftOutCategories'] == null
+        ? undefined
+        : (json['leftOutCategories'] as Array<any>).map(CategoryTotalResponseFromJSON),
     netIncome: json['netIncome'] == null ? undefined : json['netIncome'],
     totalExpenses: json['totalExpenses'] == null ? undefined : json['totalExpenses'],
     totalIncome: json['totalIncome'] == null ? undefined : json['totalIncome'],
@@ -131,6 +141,10 @@ export function TaxSummaryActivityResponseToJSONTyped(
       value['incomeCategories'] == null
         ? undefined
         : (value['incomeCategories'] as Array<any>).map(CategoryTotalResponseToJSON),
+    leftOutCategories:
+      value['leftOutCategories'] == null
+        ? undefined
+        : (value['leftOutCategories'] as Array<any>).map(CategoryTotalResponseToJSON),
     netIncome: value['netIncome'],
     totalExpenses: value['totalExpenses'],
     totalIncome: value['totalIncome'],

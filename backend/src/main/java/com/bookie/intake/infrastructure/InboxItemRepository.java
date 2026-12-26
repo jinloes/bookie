@@ -22,6 +22,9 @@ interface InboxItemRepository extends JpaRepository<InboxItem, Long> {
   @EntityGraph(attributePaths = "artifacts")
   Optional<InboxItem> findByOriginAndSourceId(ExpenseSource origin, String sourceId);
 
+  @EntityGraph(attributePaths = "artifacts")
+  List<InboxItem> findByOriginAndSourceIdIn(ExpenseSource origin, Collection<String> sourceIds);
+
   @Override
   @EntityGraph(attributePaths = "artifacts")
   List<InboxItem> findAll(Sort sort);

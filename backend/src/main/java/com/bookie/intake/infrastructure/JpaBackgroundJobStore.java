@@ -35,11 +35,6 @@ class JpaBackgroundJobStore implements BackgroundJobStore {
   }
 
   @Override
-  public Optional<BackgroundJob> findLatest(Long inboxItemId, BackgroundJobType type) {
-    return repository.findFirstByInboxItemIdAndTypeOrderByIdDesc(inboxItemId, type);
-  }
-
-  @Override
   public List<BackgroundJob> findByInboxItemId(Long inboxItemId) {
     return repository.findAllByInboxItemIdOrderByCreatedAtAsc(inboxItemId);
   }

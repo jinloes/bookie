@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bookie.datalifecycle.migration.MigrationIntegrityVerifier;
+import com.bookie.sqlserver.SqlServerTestContainer;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -24,11 +25,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
-import org.flywaydb.core.Flyway;
-import org.h2.jdbcx.JdbcDataSource;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,44 +39,42 @@ class PortableBackupExporterTest {
 
   @TempDir Path dir;
 
-  private JdbcDataSource dataSource;
   private final PortableBackupArchive archive = new PortableBackupArchive();
   private final MigrationIntegrityVerifier verifier = new MigrationIntegrityVerifier();
 
-  @BeforeEach
-  void setUp() throws Exception {
-    dataSource = new JdbcDataSource();
-    dataSource.setURL(
-        "jdbc:h2:mem:export_"
-            + UUID.randomUUID().toString().replace("-", "")
-            + ";DB_CLOSE_DELAY=-1");
-    dataSource.setUser("sa");
-    Flyway.configure().dataSource(dataSource).load().migrate();
-    try (Connection connection = dataSource.getConnection();
-        Statement statement = connection.createStatement()) {
-      statement.executeUpdate(
-          """
-          INSERT INTO financial_transactions (
-              amount, direction, transaction_date, description, activity_id, neutral_category_id
-          )
-          VALUES (
-              123.45,
-              'INCOME',
-              DATE '2026-08-24',
-              'Synthetic backup row',
-              (SELECT id FROM financial_activities WHERE system_key = 'NEEDS_CLASSIFICATION'),
-              (SELECT MIN(id) FROM neutral_categories WHERE direction = 'INCOME')
-          )
-          """);
-    }
-  }
-
-  private PortableBackupExporter exporter(PortableBackupArchive archive) {
-    return new PortableBackupExporter(dataSource, verifier, archive, CLOCK, "test");
-  }
-
   @Nested
+  @Tag("sqlserver")
   class Export {
+
+    private DataSource dataSource;
+
+    @BeforeEach
+    void setUp() throws Exception {
+      SqlServerTestContainer.Database database = SqlServerTestContainer.createDatabase();
+      database.migrate();
+      dataSource = database.appDataSource();
+      try (Connection connection = dataSource.getConnection();
+          Statement statement = connection.createStatement()) {
+        statement.executeUpdate(
+            """
+            INSERT INTO financial_transactions (
+                amount, direction, transaction_date, description, activity_id, neutral_category_id
+            )
+            VALUES (
+                123.45,
+                N'INCOME',
+                '2026-08-24',
+                N'Synthetic backup row',
+                (SELECT id FROM financial_activities WHERE system_key = N'NEEDS_CLASSIFICATION'),
+                (SELECT MIN(id) FROM neutral_categories WHERE direction = N'INCOME')
+            )
+            """);
+      }
+    }
+
+    private PortableBackupExporter exporter(PortableBackupArchive archive) {
+      return new PortableBackupExporter(dataSource, verifier, archive, CLOCK, "test");
+    }
 
     @Test
     void writesEveryBookieTableWithASealedManifest() throws Exception {
@@ -86,15 +84,13 @@ class PortableBackupExporterTest {
 
       assertThat(result.archive()).isEqualTo(target);
       PortableBackupArchive.Manifest manifest = result.manifest();
-      assertThat(manifest.vendor()).isEqualTo("h2");
-      assertThat(manifest.flywayVersion()).isEqualTo("26");
+      assertThat(manifest.vendor()).isEqualTo("sqlserver");
+      assertThat(manifest.flywayVersion()).isEqualTo("27");
       assertThat(manifest.createdAt()).isEqualTo("2026-10-03T02:00:00Z");
       assertThat(manifest.integrityManifest().applicationVersion()).isEqualTo("test");
       assertThat(manifest.integrityManifest().tableCounts())
           .containsEntry("FINANCIAL_TRANSACTIONS", 1L)
           .doesNotContainKeys("FLYWAY_SCHEMA_HISTORY");
-      assertThat(manifest.integrityManifest().tableCounts().keySet())
-          .noneMatch(table -> table.startsWith("JOBRUNR_"));
 
       PortableBackupArchive.Contents contents = archive.read(target);
       assertThat(contents.rows().keySet())
@@ -117,6 +113,15 @@ class PortableBackupExporterTest {
           .hasMessage("disk full");
       assertThat(Files.exists(dir.resolve("backup.zip"))).isFalse();
     }
+
+    @Test
+    void failsWhenSnapshotIsolationIsOff() throws Exception {
+      dataSource = SqlServerTestContainer.createDatabase(false).appDataSource();
+
+      assertThatThrownBy(() -> exporter(archive).export(dir.resolve("backup.zip")))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageContaining("Snapshot isolation is off");
+    }
   }
 
   @Nested
@@ -128,7 +133,7 @@ class PortableBackupExporterTest {
       return PortableBackupExporter.jsonValue(
           result,
           1,
-          new DatabaseVendorOperations.ColumnMetadata("C", family, Types.OTHER, false, false));
+          new SqlServerOperations.ColumnMetadata("C", family, Types.OTHER, false, false));
     }
 
     @Test

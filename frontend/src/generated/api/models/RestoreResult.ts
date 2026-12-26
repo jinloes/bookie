@@ -25,53 +25,7 @@ export interface RestoreResult {
    * @memberof RestoreResult
    */
   message?: string;
-  /**
-   *
-   * @type {boolean}
-   * @memberof RestoreResult
-   */
-  restartRequired?: boolean;
-  /**
-   *
-   * @type {string}
-   * @memberof RestoreResult
-   */
-  restoreId?: string;
-  /**
-   *
-   * @type {boolean}
-   * @memberof RestoreResult
-   */
-  restored?: boolean;
-  /**
-   *
-   * @type {RestoreResultStateEnum}
-   * @memberof RestoreResult
-   */
-  state?: RestoreResultStateEnum;
-  /**
-   *
-   * @type {boolean}
-   * @memberof RestoreResult
-   */
-  validated?: boolean;
 }
-
-/**
- * @export
- */
-export const RestoreResultStateEnum = {
-  Idle: 'IDLE',
-  Validated: 'VALIDATED',
-  LiveRetained: 'LIVE_RETAINED',
-  ShadowActivated: 'SHADOW_ACTIVATED',
-  PostStartValidated: 'POST_START_VALIDATED',
-  RollbackRequired: 'ROLLBACK_REQUIRED',
-  RolledBack: 'ROLLED_BACK',
-  Failed: 'FAILED',
-} as const;
-export type RestoreResultStateEnum =
-  (typeof RestoreResultStateEnum)[keyof typeof RestoreResultStateEnum];
 
 /**
  * Check if a given object implements the RestoreResult interface.
@@ -90,11 +44,6 @@ export function RestoreResultFromJSONTyped(json: any, ignoreDiscriminator: boole
   }
   return {
     message: json['message'] == null ? undefined : json['message'],
-    restartRequired: json['restartRequired'] == null ? undefined : json['restartRequired'],
-    restoreId: json['restoreId'] == null ? undefined : json['restoreId'],
-    restored: json['restored'] == null ? undefined : json['restored'],
-    state: json['state'] == null ? undefined : json['state'],
-    validated: json['validated'] == null ? undefined : json['validated'],
   };
 }
 
@@ -112,10 +61,5 @@ export function RestoreResultToJSONTyped(
 
   return {
     message: value['message'],
-    restartRequired: value['restartRequired'],
-    restoreId: value['restoreId'],
-    restored: value['restored'],
-    state: value['state'],
-    validated: value['validated'],
   };
 }

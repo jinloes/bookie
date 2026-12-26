@@ -3,7 +3,6 @@ package com.bookie.intake.sources;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
@@ -41,6 +40,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -91,24 +91,24 @@ class BankImportServiceTest {
     service =
         new BankImportService(
             CLOCK,
-            counterpartyCatalog,
             activityCatalog,
-            financialCategoryService,
-            classificationHistory,
             bankStatementInput,
             inboxItemStore,
-            ledgerImportReferenceQuery);
+            new StatementLookups(
+                counterpartyCatalog,
+                activityCatalog,
+                classificationHistory,
+                financialCategoryService,
+                inboxItemStore,
+                ledgerImportReferenceQuery));
     lenient().when(activityCatalog.resolveForProperty(null)).thenReturn(needsClassification);
     lenient().when(activityCatalog.resolveForProperty(mainSt)).thenReturn(rental);
     lenient()
-        .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.INCOME), any()))
+        .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.INCOME)))
         .thenReturn(NeutralCategory.builder().id(30L).build());
     lenient()
-        .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.EXPENSE), any()))
+        .when(financialCategoryService.defaultFor(any(), eq(TransactionDirection.EXPENSE)))
         .thenReturn(NeutralCategory.builder().id(31L).build());
-    lenient()
-        .when(inboxItemStore.findBySourceIdentity(eq(ExpenseSource.BANK), anyString()))
-        .thenReturn(Optional.empty());
     lenient().when(inboxItemStore.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
   }
 
@@ -131,7 +131,6 @@ class BankImportServiceTest {
       assertThat(item.getOrigin()).isEqualTo(ExpenseSource.BANK);
       assertThat(item.getState()).isEqualTo(InboxState.READY);
       assertThat(item.getExternalSyncState()).isEqualTo(ExternalSyncState.NOT_REQUIRED);
-      assertThat(item.getLegacySourceType()).isEqualTo("BANK");
       assertThat(item.getSourceId()).isEqualTo(SOURCE_ID);
       assertThat(item.getRawStatus()).isEqualTo("READY");
       assertThat(item.getProposedDirection()).isEqualTo(TransactionDirection.INCOME);
@@ -233,11 +232,22 @@ class BankImportServiceTest {
 
     @Test
     void skipsADepositAlreadySavedToTheLedger() {
-      when(ledgerImportReferenceQuery.existsActive("BANK", SOURCE_ID)).thenReturn(true);
+      when(ledgerImportReferenceQuery.findActiveExternalIds("BANK", List.of(SOURCE_ID)))
+          .thenReturn(Set.of(SOURCE_ID));
       parse(statement(0, row("10.00", "ACME", null)));
 
       assertThat(service.importStatement(command(null)).skippedDuplicateRows()).isOne();
       verify(inboxItemStore, never()).save(any());
+    }
+
+    @Test
+    void skipsARowRepeatedInTheSameStatement() {
+      parse(statement(0, row("10.00", null, null), row("10.00", null, null)));
+
+      BankImportResult result = service.importStatement(command(null));
+
+      assertThat(result.importedRows()).isOne();
+      assertThat(result.skippedDuplicateRows()).isOne();
     }
 
     @ParameterizedTest
@@ -246,8 +256,8 @@ class BankImportServiceTest {
         names = {"DISMISSED"},
         mode = EnumSource.Mode.EXCLUDE)
     void skipsADepositWithAnyOtherExistingInboxItem(InboxState state) {
-      when(inboxItemStore.findBySourceIdentity(ExpenseSource.BANK, SOURCE_ID))
-          .thenReturn(Optional.of(InboxItem.builder().id(3L).state(state).build()));
+      when(inboxItemStore.findBySourceIdentities(ExpenseSource.BANK, List.of(SOURCE_ID)))
+          .thenReturn(List.of(InboxItem.builder().id(3L).sourceId(SOURCE_ID).state(state).build()));
       parse(statement(0, row("10.00", "ACME", null)));
 
       assertThat(service.importStatement(command(null)).skippedDuplicateRows()).isOne();
@@ -260,12 +270,13 @@ class BankImportServiceTest {
           InboxItem.builder()
               .id(3L)
               .origin(ExpenseSource.BANK)
+              .sourceId(SOURCE_ID)
               .state(InboxState.DISMISSED)
               .createdAt(LocalDateTime.of(2026, 1, 1, 0, 0))
               .errorMessage("old")
               .build();
-      when(inboxItemStore.findBySourceIdentity(ExpenseSource.BANK, SOURCE_ID))
-          .thenReturn(Optional.of(dismissed));
+      when(inboxItemStore.findBySourceIdentities(ExpenseSource.BANK, List.of(SOURCE_ID)))
+          .thenReturn(List.of(dismissed));
       when(counterpartyCatalog.findByName("ACME")).thenReturn(Optional.empty());
       when(counterpartyCatalog.findByAlias("ACME")).thenReturn(Optional.empty());
       parse(statement(0, row("10.00", "ACME", null)));

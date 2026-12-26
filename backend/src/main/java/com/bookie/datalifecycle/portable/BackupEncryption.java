@@ -2,7 +2,6 @@ package com.bookie.datalifecycle.portable;
 
 import com.bookie.util.SecretStore;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -112,13 +111,6 @@ public class BackupEncryption {
     }
   }
 
-  /** Whether {@code path} starts with the encrypted backup header. */
-  public boolean isEncrypted(Path path) throws IOException {
-    try (InputStream in = Files.newInputStream(path)) {
-      return hasHeader(in.readNBytes(MAGIC.length + 1));
-    }
-  }
-
   /** Whether the user confirmed saving the current key. */
   public boolean isKeyConfirmed() throws IOException {
     Optional<byte[]> key = readKey();
@@ -129,6 +121,7 @@ public class BackupEncryption {
 
   /** Records that the user saved the current key in their password manager. */
   public void confirmKey() throws IOException {
+    Files.createDirectories(confirmationFile.toAbsolutePath().getParent());
     Files.writeString(confirmationFile, fingerprintHex(loadOrCreateKey()));
   }
 

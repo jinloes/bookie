@@ -19,9 +19,9 @@ flowchart TB
     API["REST controllers<br/>/api catalog, reports, intake sources<br/>/api/v2 transactions + inbox"]
     Catalog["Catalog<br/>household, activity, property, counterparty,<br/>neutral category, report policy"]
     Ledger["Ledger<br/>financial transactions"]
-    Intake["Intake<br/>inbox, extraction, sources, outbox poller"]
+    Intake["Intake<br/>inbox, extraction, sources, job worker"]
     Reporting["Reporting<br/>cashflow + tax summaries"]
-    Lifecycle["Data lifecycle<br/>Flyway, portable backup, shadow restore"]
+    Lifecycle["Data lifecycle<br/>Flyway, encrypted backup, restore"]
     Integrations["Typed integration ports"]
 
     API --> Catalog
@@ -38,9 +38,9 @@ flowchart TB
     Lifecycle --> Integrations
   end
 
-  subgraph Data["Database & local restore state"]
-    H2[("Live H2 or Azure SQL database<br/>application + background_jobs tables")]
-    Restore["Staged H2 shadow + retained rollback<br/>journals + integrity manifests"]
+  subgraph Data["Data"]
+    DB[("Azure SQL Database<br/>application + background_jobs tables")]
+    Files["Local data directory<br/>backup state, backups waiting for upload"]
   end
 
   subgraph External["External services"]
@@ -51,9 +51,8 @@ flowchart TB
   Query -->|HTTP REST /api/**| API
   API -->|JSON + SSE| Query
   Host -.->|spawn, health check, supervise| Backend
-  Backend -->|JPA / Hibernate| H2
-  Lifecycle -->|stage, verify, atomic rotate| Restore
-  Restore --> H2
+  Backend -->|JPA / Hibernate, TLS| DB
+  Lifecycle -->|back up before an upgrade| Files
   Integrations -->|OAuth2 / MSAL| Graph
   Integrations -->|local login or token| AI
 ```
@@ -70,7 +69,7 @@ flowchart LR
   Ledger["ledger<br/>application, domain"]
   Intake["intake"]
   Reporting["reporting"]
-  DataLifecycle["datalifecycle<br/>restore"]
+  DataLifecycle["datalifecycle<br/>backup, restore"]
   Integrations["integrations<br/>typed provider ports"]
   Util["util"]
   Config["config"]
@@ -85,6 +84,7 @@ flowchart LR
   Reporting -->|"catalog :: *"| Catalog
   Reporting -->|"ledger :: *"| Ledger
   DataLifecycle --> Integrations
+  DataLifecycle --> Util
   Integrations --> Providers
 ```
 
@@ -98,7 +98,7 @@ provider SDK types remain inside integration adapters.
 flowchart TB
   Save["Explicit reviewed Save / Intake create<br/>ledger row + inbox state + background_jobs row<br/>one database transaction"]
   Hint["InboxItemSaved / InboxItemQueued / BackgroundJobQueued<br/>post-commit async kickoff; may be lost"]
-  Drainer["OnDemandIntakeDrainer / 5-second poller<br/>continuous on H2, on-demand on sqlserver"]
+  Drainer["IntakeDrainer<br/>starts at startup, kick, retry time or focus with unfinished items<br/>checks every 5 seconds, stops after 60 idle seconds"]
   Claim["BackgroundJobService.claimDue<br/>claim allowed due or expired-lease rows<br/>stamp lease_owner + lease_expires_at"]
   Worker["DurableBackgroundJobWorker<br/>batch TRANSLATE_OUTLOOK_ID + singleton execution"]
   Providers["Graph / OneDrive / parser ports<br/>at-least-once effects with replay guards"]
@@ -114,6 +114,6 @@ flowchart TB
 ```
 
 Disallowed job types remain `AVAILABLE` without consuming attempts. Expired `LEASED` rows are
-reclaimed automatically on subsequent polls, and `finish` verifies the active `lease_owner` token so
+reclaimed automatically by a later check, and `finish` verifies the active `lease_owner` token so
 stale attempts cannot overwrite a reset or superseded job. Remote effects are at-least-once and rely
 on immutable identity, checksum, destination-year, and idempotency guards.

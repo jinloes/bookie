@@ -80,7 +80,8 @@ public class MsalTokenService implements OutlookAuthorization {
       PublicClientApplication app =
           PublicClientApplication.builder(properties.clientId())
               .authority("https://login.microsoftonline.com/consumers/")
-              .setTokenCacheAccessAspect(new H2TokenCacheAspect(tokenRepository, tokenCacheCrypto))
+              .setTokenCacheAccessAspect(
+                  new DatabaseTokenCacheAspect(tokenRepository, tokenCacheCrypto))
               .build();
       return new PublicClientMsalAdapter(app);
     } catch (MalformedURLException e) {

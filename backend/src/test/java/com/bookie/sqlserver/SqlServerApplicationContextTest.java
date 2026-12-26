@@ -2,7 +2,8 @@ package com.bookie.sqlserver;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bookie.intake.application.DurableBackgroundJobWorker;
+import com.bookie.config.DatabaseConnectionPolicy;
+import com.bookie.datalifecycle.portable.SchemaMigrations;
 import java.sql.SQLException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -14,21 +15,21 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * The whole application starts against SQL Server through the {@code BOOKIE_DB_VENDOR} switch,
- * migrates with Flyway, passes Hibernate schema validation and runs as the least-privilege user.
+ * The whole application starts on SQL Server with the packaged database settings, migrates with
+ * Flyway, passes Hibernate schema validation and runs as the least-privilege user.
  */
 @Tag("sqlserver")
 @SpringBootTest(
     properties = {
-      "BOOKIE_DB_VENDOR=sqlserver",
-      "spring.jpa.hibernate.ddl-auto=validate",
+      "spring.config.import=classpath:database.properties",
+      "bookie.db.enforce-connection-policy=true",
       "bookie.db.allow-env-password=true",
       "bookie.db.allow-insecure-tls=true"
     })
 class SqlServerApplicationContextTest {
 
   @Autowired private Environment environment;
-  @Autowired private DurableBackgroundJobWorker.Settings settings;
+  @Autowired private DatabaseConnectionPolicy connectionPolicy;
   @Autowired private JdbcTemplate jdbc;
 
   @DynamicPropertySource
@@ -40,14 +41,15 @@ class SqlServerApplicationContextTest {
   }
 
   @Test
-  void activatesTheSqlServerProfileAndOnDemandIntake() {
-    assertThat(environment.getActiveProfiles()).contains("sqlserver");
-    assertThat(environment.getProperty("bookie.db.vendor")).isEqualTo("sqlserver");
-    assertThat(settings.onDemand()).isTrue();
+  void usesThePackagedDatabaseSettings() {
+    assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
+    assertThat(environment.getProperty("spring.flyway.locations"))
+        .isEqualTo("classpath:db/migration-sqlserver");
+    assertThat(connectionPolicy).isNotNull();
   }
 
   @Test
-  void migratesTheSqlServerSchemaAndRetiresJobRunrTables() {
+  void migratesToTheLatestSchemaVersion() {
     assertThat(
             jdbc.queryForObject(
                 """
@@ -55,12 +57,7 @@ class SqlServerApplicationContextTest {
                 WHERE success = 1 ORDER BY installed_rank DESC
                 """,
                 String.class))
-        .isEqualTo("26");
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME LIKE 'jobrunr_%'",
-                Integer.class))
-        .isZero();
+        .isEqualTo(new SchemaMigrations().latest().getVersion());
   }
 
   @Test

@@ -45,6 +45,6 @@
 | Option | Improves | Cost or risk |
 | --- | --- | --- |
 | Return monthly totals from the cashflow endpoint | The browser no longer needs every row, and all figures come from one place | API change and a regenerated client |
-| Let the database add up totals by activity and month | Faster on large histories | Date grouping must work on both H2 and Azure SQL |
+| Let the database add up totals by activity and month | Faster on large histories | Date grouping must also work in the H2 unit tests |
 | Add a limit to the transactions endpoint for the recent lists | Loads ten rows instead of all of them | Useful only with server-side monthly totals |
 | Show yearly bars for "All time" | The chart matches the totals | A second chart layout |

@@ -5,15 +5,9 @@ import com.bookie.catalog.activity.domain.FinancialActivity;
 import com.bookie.catalog.category.application.CategoryCatalog;
 import com.bookie.catalog.category.domain.NeutralCategory;
 import com.bookie.catalog.category.domain.TransactionDirection;
+import com.bookie.catalog.reportpolicy.application.ReportPolicy;
 import com.bookie.catalog.reportpolicy.application.ReportPolicyParityException;
-import com.bookie.catalog.reportpolicy.application.ReportPolicyResolution;
 import com.bookie.catalog.reportpolicy.application.ReportPolicyResolver;
-import com.bookie.catalog.reportpolicy.application.ReportingProfileResolution;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfile;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfileKey;
-import java.time.Clock;
-import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -27,7 +21,6 @@ public class FinancialCategoryService {
   public record CompatibleCategory(
       NeutralCategory category, String taxTreatment, String reportLine) {}
 
-  private final Clock clock;
   private final CategoryCatalog categoryCatalog;
   private final ActivityCatalog activityCatalog;
   private final ReportPolicyResolver reportPolicyResolver;
@@ -41,29 +34,13 @@ public class FinancialCategoryService {
           .toList();
     }
 
-    FinancialActivity activity = activityCatalog.findActiveById(activityId);
-    LocalDate effectiveOn = LocalDate.now(clock);
-    requireReportingProfile(activity.getId(), effectiveOn);
-    List<CompatibleCategory> compatible = new ArrayList<>();
-    for (NeutralCategory category : activeCategories) {
-      ReportPolicyResolution resolution =
-          reportPolicyResolver.resolveNeutral(activity.getId(), category, effectiveOn);
-      if (resolution instanceof ReportPolicyResolution.Resolved resolved) {
-        if (resolved.neutralCategory().isActive()
-            && resolved.mappingActive()
-            && resolved.neutralCategory().getDirection() == category.getDirection()) {
-          compatible.add(
-              new CompatibleCategory(
-                  category, resolved.reportingProfile().getKey().name(), resolved.reportLine()));
-        }
-      } else if (resolution instanceof ReportPolicyResolution.Missing missing
-          && missing.component() == ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING) {
-        // Not mapped under this activity's reporting profile.
-      } else {
-        throw parityFailure("Report-policy category inventory is incomplete or ambiguous");
-      }
-    }
-    return List.copyOf(compatible);
+    ReportPolicy policy = policyOf(activityCatalog.findActiveById(activityId));
+    return activeCategories.stream()
+        .filter(policy::includes)
+        .map(category ->
+            new CompatibleCategory(
+                category, policy.treatment().name(), policy.reportLine(category)))
+        .toList();
   }
 
   public NeutralCategory findById(Long id) {
@@ -79,15 +56,6 @@ public class FinancialCategoryService {
       String categoryKey,
       TransactionDirection direction,
       FinancialActivity activity) {
-    return resolve(neutralCategoryId, categoryKey, direction, activity, LocalDate.now(clock));
-  }
-
-  public NeutralCategory resolve(
-      Long neutralCategoryId,
-      String categoryKey,
-      TransactionDirection direction,
-      FinancialActivity activity,
-      LocalDate effectiveOn) {
     NeutralCategory category;
     if (neutralCategoryId != null) {
       category = findById(neutralCategoryId);
@@ -99,24 +67,20 @@ public class FinancialCategoryService {
                   new ResponseStatusException(
                       HttpStatus.BAD_REQUEST, "Unknown financial category: " + categoryKey));
     } else {
-      return defaultFor(activity, direction, effectiveOn);
+      return defaultFor(activity, direction);
     }
 
     validateBasicCompatibility(category, direction);
-    requireCompatiblePolicy(category, activity, resolutionDate(effectiveOn), true);
+    if (!policyOf(activity).includes(category)) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "Category does not match the selected activity's tax treatment");
+    }
     return category;
   }
 
   public NeutralCategory defaultFor(FinancialActivity activity, TransactionDirection direction) {
-    return defaultFor(activity, direction, LocalDate.now(clock));
-  }
-
-  public NeutralCategory defaultFor(
-      FinancialActivity activity, TransactionDirection direction, LocalDate effectiveOn) {
-    ReportingProfileKey reportingProfileKey =
-        requireReportingProfile(activity.getId(), resolutionDate(effectiveOn)).getKey();
     String key =
-        switch (reportingProfileKey) {
+        switch (activity.getTaxTreatment()) {
           case SCHEDULE_E ->
               direction == TransactionDirection.INCOME ? "RENTAL_INCOME" : "OTHER_EXPENSE";
           case SCHEDULE_C ->
@@ -130,8 +94,15 @@ public class FinancialCategoryService {
             .findByKey(key)
             .orElseThrow(
                 () -> new IllegalStateException("Required neutral category is missing: " + key));
-    requireCompatiblePolicy(category, activity, resolutionDate(effectiveOn), false);
+    if (!policyOf(activity).includes(category)) {
+      throw new ReportPolicyParityException(
+          "Default category " + key + " is not in the rules for " + activity.getTaxTreatment());
+    }
     return category;
+  }
+
+  private ReportPolicy policyOf(FinancialActivity activity) {
+    return reportPolicyResolver.policyFor(activity.getTaxTreatment());
   }
 
   private List<NeutralCategory> filterByDirection(
@@ -140,44 +111,6 @@ public class FinancialCategoryService {
       return categories;
     }
     return categories.stream().filter(category -> category.getDirection() == direction).toList();
-  }
-
-  private ReportingProfile requireReportingProfile(Long activityId, LocalDate effectiveOn) {
-    ReportingProfileResolution resolution =
-        reportPolicyResolver.resolveProfile(activityId, effectiveOn);
-    if (resolution instanceof ReportingProfileResolution.Resolved resolved) {
-      if (!resolved.reportingProfile().isActive()) {
-        throw parityFailure("Resolved reporting profile is inactive");
-      }
-      return resolved.reportingProfile();
-    }
-    throw parityFailure("Activity reporting profile is missing or ambiguous");
-  }
-
-  private void requireCompatiblePolicy(
-      NeutralCategory category,
-      FinancialActivity activity,
-      LocalDate effectiveOn,
-      boolean incompatibleIsBadRequest) {
-    ReportPolicyResolution resolution =
-        reportPolicyResolver.resolveNeutral(activity.getId(), category, effectiveOn);
-    if (resolution instanceof ReportPolicyResolution.Resolved resolved) {
-      if (!resolved.neutralCategory().isActive()
-          || !resolved.mappingActive()
-          || resolved.neutralCategory().getDirection() != category.getDirection()) {
-        throw new ResponseStatusException(
-            HttpStatus.BAD_REQUEST, "Financial category is incompatible with the transaction");
-      }
-      return;
-    }
-    if (incompatibleIsBadRequest
-        && resolution instanceof ReportPolicyResolution.Missing missing
-        && missing.component() == ReportPolicyResolution.Component.CATEGORY_REPORTING_MAPPING) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST,
-          "Category reporting profile does not match the selected financial activity");
-    }
-    throw parityFailure("Report-policy resolution is missing or ambiguous");
   }
 
   private void validateBasicCompatibility(
@@ -190,13 +123,5 @@ public class FinancialCategoryService {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Category direction does not match the transaction");
     }
-  }
-
-  private LocalDate resolutionDate(LocalDate effectiveOn) {
-    return effectiveOn == null ? LocalDate.now(clock) : effectiveOn;
-  }
-
-  private ReportPolicyParityException parityFailure(String message) {
-    return new ReportPolicyParityException(message);
   }
 }

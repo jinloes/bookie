@@ -1,6 +1,8 @@
 package com.bookie.datalifecycle.portable;
 
 import com.bookie.datalifecycle.migration.MigrationIntegrityVerifier;
+import com.bookie.datalifecycle.portable.SqlServerOperations.ColumnMetadata;
+import com.bookie.datalifecycle.portable.SqlServerOperations.TableMetadata;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -58,21 +60,20 @@ public class PortableBackupExporter {
    */
   public ExportResult export(Path target) throws IOException, SQLException {
     try (Connection connection = dataSource.getConnection()) {
-      DatabaseVendorOperations vendor = DatabaseVendorOperations.of(connection);
       boolean autoCommit = connection.getAutoCommit();
-      vendor.beginSnapshot(connection);
+      SqlServerOperations.beginSnapshot(connection);
       try {
         Map<String, List<Map<String, Object>>> rows = new TreeMap<>();
-        for (DatabaseVendorOperations.TableMetadata table : vendor.bookieTables(connection)) {
-          rows.put(table.name(), readRows(connection, vendor, table));
+        for (TableMetadata table : SqlServerOperations.bookieTables(connection)) {
+          rows.put(table.name(), readRows(connection, table));
         }
-        var integrity = verifier.captureBookieTables(connection, applicationVersion, "");
+        var integrity = verifier.capture(connection, applicationVersion);
         PortableBackupArchive.Manifest manifest =
             archive.write(
                 target,
                 PortableBackupArchive.Manifest.builder()
                     .flywayVersion(verifier.currentSchemaVersion(connection))
-                    .vendor(vendor.vendor())
+                    .vendor(SqlServerOperations.VENDOR)
                     .createdAt(Instant.now(clock).toString())
                     .integrityManifest(integrity)
                     .build(),
@@ -88,32 +89,30 @@ public class PortableBackupExporter {
     }
   }
 
-  private static List<Map<String, Object>> readRows(
-      Connection connection,
-      DatabaseVendorOperations vendor,
-      DatabaseVendorOperations.TableMetadata table)
+  private static List<Map<String, Object>> readRows(Connection connection, TableMetadata table)
       throws SQLException {
-    List<DatabaseVendorOperations.ColumnMetadata> columns = table.insertableColumns();
+    List<ColumnMetadata> columns = table.insertableColumns();
     String selected =
         String.join(
             ", ",
-            columns.stream()
-                .map(DatabaseVendorOperations.ColumnMetadata::name)
-                .map(vendor::quote)
-                .toList());
+            columns.stream().map(ColumnMetadata::name).map(SqlServerOperations::quote).toList());
     String orderBy =
         table.identityColumn() == null
             ? ""
-            : " ORDER BY " + vendor.quote(table.identityColumn().name());
+            : " ORDER BY " + SqlServerOperations.quote(table.identityColumn().name());
     List<Map<String, Object>> rows = new ArrayList<>();
     try (Statement statement = connection.createStatement();
         ResultSet result =
             statement.executeQuery(
-                "SELECT " + selected + " FROM " + vendor.qualified(table.name()) + orderBy)) {
+                "SELECT "
+                    + selected
+                    + " FROM "
+                    + SqlServerOperations.qualified(table.name())
+                    + orderBy)) {
       while (result.next()) {
         Map<String, Object> row = new TreeMap<>();
         for (int index = 1; index <= columns.size(); index++) {
-          DatabaseVendorOperations.ColumnMetadata column = columns.get(index - 1);
+          ColumnMetadata column = columns.get(index - 1);
           row.put(column.name().toLowerCase(Locale.ROOT), jsonValue(result, index, column));
         }
         rows.add(row);
@@ -122,9 +121,7 @@ public class PortableBackupExporter {
     return rows;
   }
 
-  static Object jsonValue(
-      ResultSet result, int index, DatabaseVendorOperations.ColumnMetadata column)
-      throws SQLException {
+  static Object jsonValue(ResultSet result, int index, ColumnMetadata column) throws SQLException {
     Object value =
         switch (column.family()) {
           case "INTEGER" -> result.getLong(index);

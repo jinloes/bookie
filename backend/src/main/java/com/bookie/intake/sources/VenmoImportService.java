@@ -6,7 +6,6 @@ import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.catalog.classification.application.ClassificationHistory;
 import com.bookie.catalog.counterparty.application.CounterpartyCatalog;
 import com.bookie.catalog.counterparty.domain.Counterparty;
-import com.bookie.catalog.financialcategory.application.FinancialCategoryService;
 import com.bookie.catalog.property.application.PropertyCatalog;
 import com.bookie.catalog.property.domain.Property;
 import com.bookie.intake.application.InboxItemStore;
@@ -23,7 +22,6 @@ import com.bookie.integrations.venmo.VenmoInputException;
 import com.bookie.integrations.venmo.VenmoInputPort;
 import com.bookie.integrations.venmo.VenmoStatement;
 import com.bookie.integrations.venmo.VenmoTransaction;
-import com.bookie.ledger.application.LedgerImportReferenceQuery;
 import com.bookie.ledger.domain.ExpenseSource;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -54,12 +52,11 @@ public class VenmoImportService {
   private final CounterpartyCatalog counterpartyCatalog;
   private final PropertyCatalog propertyCatalog;
   private final ActivityCatalog activityCatalog;
-  private final FinancialCategoryService financialCategoryService;
   private final ClassificationHistory classificationHistory;
   private final VenmoInputPort venmoInput;
   private final ReceiptService receiptService;
   private final InboxItemStore inboxItemStore;
-  private final LedgerImportReferenceQuery ledgerImportReferenceQuery;
+  private final StatementLookups statementLookups;
   private final ReceiptHashRepository receiptHashRepository;
 
   @Transactional
@@ -91,6 +88,10 @@ public class VenmoImportService {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+    StatementLookups.Statement lookups =
+        statementLookups.forStatement(
+            ExpenseSource.VENMO,
+            statement.transactions().stream().map(VenmoTransaction::sourceId).toList());
     int importedRows = 0;
     int skippedSenderRows = 0;
     int skippedOutgoingRows = 0;
@@ -137,11 +138,7 @@ public class VenmoImportService {
           skippedInvalidRows++;
           continue;
         }
-        Optional<InboxItem> existing =
-            inboxItemStore.findBySourceIdentity(ExpenseSource.VENMO, transaction.sourceId());
-        if (ledgerImportReferenceQuery.existsActive(
-                ExpenseSource.VENMO.name(), transaction.sourceId())
-            || existing.filter(item -> item.getState() != InboxState.DISMISSED).isPresent()) {
+        if (lookups.isDuplicate(transaction.sourceId())) {
           skippedDuplicateRows++;
           continue;
         }
@@ -149,30 +146,29 @@ public class VenmoImportService {
         // Without a counterparty filter, resolve the row's sender/recipient to a known counterparty
         // so the property can be detected from that counterparty's history.
         Counterparty rowPayer =
-            selectedPayer != null ? selectedPayer : resolvePayerBySender(rawParty);
+            selectedPayer != null
+                ? selectedPayer
+                : lookups.counterparty(Strings.CS.removeStart(StringUtils.trim(rawParty), "@"));
         Property rowProperty =
             selectedActivity != null
                 ? selectedActivity.getProperty()
-                : selectedProperty != null
-                    ? selectedProperty
-                    : (rowPayer != null ? autoDetectPropertyForPayer(rowPayer) : null);
+                : selectedProperty != null ? selectedProperty : lookups.usualProperty(rowPayer);
         FinancialActivity rowActivity =
-            selectedActivity != null
-                ? selectedActivity
-                : activityCatalog.resolveForProperty(rowProperty);
+            selectedActivity != null ? selectedActivity : lookups.activityFor(rowProperty);
         InboxItem item =
-            existing.orElseGet(() ->
-                InboxItem.builder()
-                    .origin(ExpenseSource.VENMO)
-                    .state(InboxState.RECEIVED)
-                    .externalSyncState(ExternalSyncState.NOT_REQUIRED)
-                    .build());
+            lookups
+                .existingItem(transaction.sourceId())
+                .orElseGet(() ->
+                    InboxItem.builder()
+                        .origin(ExpenseSource.VENMO)
+                        .state(InboxState.RECEIVED)
+                        .externalSyncState(ExternalSyncState.NOT_REQUIRED)
+                        .build());
         if (item.getState() == InboxState.DISMISSED) {
           InboxStateMachine.transition(item, InboxState.RECEIVED);
         }
         String counterpartyLabel =
             rowPayer != null ? rowPayer.getName() : StringUtils.defaultIfBlank(rawParty, "Venmo");
-        item.setLegacySourceType(ExpenseSource.VENMO.name());
         item.setSourceId(transaction.sourceId());
         item.setRawStatus(InboxState.READY.name());
         item.setProposedDirection(rowDirection);
@@ -183,10 +179,7 @@ public class VenmoImportService {
         item.setProposedSourceLabel(
             rowDirection == TransactionDirection.INCOME ? counterpartyLabel : null);
         item.setActivityId(rowActivity.getId());
-        item.setNeutralCategoryId(
-            financialCategoryService
-                .defaultFor(rowActivity, rowDirection, transaction.date())
-                .getId());
+        item.setNeutralCategoryId(lookups.defaultCategory(rowActivity, rowDirection).getId());
         item.setPropertyId(rowProperty == null ? null : rowProperty.getId());
         item.setCounterpartyId(rowPayer == null ? null : rowPayer.getId());
         item.setClassificationAmbiguous(
@@ -205,15 +198,11 @@ public class VenmoImportService {
                   .type(InboxArtifactType.RECEIPT)
                   .externalId(archive.oneDriveId())
                   .fileName(archive.fileName())
-                  .sha256(
-                      receiptHashRepository
-                          .findByDriveItemId(archive.oneDriveId())
-                          .map(ReceiptHash::getSha256)
-                          .orElse(null))
+                  .sha256(archive.sha256())
                   .build());
         }
         InboxStateMachine.transition(item, InboxState.READY);
-        inboxItemStore.save(item);
+        lookups.imported(inboxItemStore.save(item));
         importedRows++;
         importedYears.add(transaction.date().getYear());
       } catch (StatementArchiveFailure failure) {
@@ -271,18 +260,6 @@ public class VenmoImportService {
     return normalized.startsWith("@") ? normalized.substring(1) : normalized;
   }
 
-  private Counterparty resolvePayerBySender(String sender) {
-    String trimmed = StringUtils.trimToNull(sender);
-    if (trimmed == null) {
-      return null;
-    }
-    String normalized = Strings.CS.removeStart(trimmed, "@");
-    return counterpartyCatalog
-        .findByName(normalized)
-        .or(() -> counterpartyCatalog.findByAlias(normalized))
-        .orElse(null);
-  }
-
   private Property autoDetectPropertyForPayer(Counterparty payer) {
     return classificationHistory.findMostLikelyPropertyForCounterparty(payer.getId()).orElse(null);
   }
@@ -311,7 +288,13 @@ public class VenmoImportService {
               + " attachment");
       return StatementArchive.EMPTY;
     }
-    return new StatementArchive(uploaded.receipt().id(), uploaded.receipt().name());
+    return new StatementArchive(
+        uploaded.receipt().id(),
+        uploaded.receipt().name(),
+        receiptHashRepository
+            .findByDriveItemId(uploaded.receipt().id())
+            .map(ReceiptHash::getSha256)
+            .orElse(null));
   }
 
   private void moveArchivedStatementToTaxYear(StatementArchive archive, Set<Integer> years) {
@@ -321,8 +304,8 @@ public class VenmoImportService {
     receiptService.moveTaxesFolder(archive.oneDriveId(), years.iterator().next());
   }
 
-  private record StatementArchive(String oneDriveId, String fileName) {
-    private static final StatementArchive EMPTY = new StatementArchive(null, null);
+  private record StatementArchive(String oneDriveId, String fileName, String sha256) {
+    private static final StatementArchive EMPTY = new StatementArchive(null, null, null);
   }
 
   private static final class StatementArchiveFailure extends RuntimeException {

@@ -166,10 +166,9 @@ public class InboxItemCreationService {
               suggestion.categoryId(),
               suggestion.categoryId() == null ? suggestion.category() : null,
               categoryDirection,
-              activity,
-              date);
+              activity);
     } catch (ResponseStatusException incompatibleSuggestion) {
-      category = financialCategoryService.defaultFor(activity, categoryDirection, date);
+      category = financialCategoryService.defaultFor(activity, categoryDirection);
       classificationAmbiguous = true;
     }
     item.setProposedDirection(suggestion.emailType() == null ? null : categoryDirection);
@@ -260,7 +259,6 @@ public class InboxItemCreationService {
             : activityCatalog.findActiveById(source.configuredActivityId());
     boolean receipt = source.origin() == ExpenseSource.RECEIPT;
     item.setOrigin(source.origin());
-    item.setLegacySourceType(source.origin().name());
     item.setSourceId(source.sourceId());
     item.setRawStatus(PROCESSING);
     item.setSubject(source.subject());

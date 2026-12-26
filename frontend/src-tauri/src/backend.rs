@@ -2,19 +2,15 @@ use std::net::TcpStream;
 use std::process::Child;
 #[cfg(not(debug_assertions))]
 use std::process::Command;
-#[cfg(not(debug_assertions))]
-use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 #[cfg(not(debug_assertions))]
 use tauri::{AppHandle, Manager};
 
-pub(crate) const BACKEND_PORT: u16 = 48763;
-pub(crate) const HEALTH_TIMEOUT_SECS: u64 = 180;
+const BACKEND_PORT: u16 = 48763;
+const HEALTH_TIMEOUT_SECS: u64 = 180;
 
 pub(crate) static BACKEND_PROCESS: Mutex<Option<Child>> = Mutex::new(None);
-#[cfg(not(debug_assertions))]
-pub(crate) static INTENTIONAL_BACKEND_RESTART: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn is_backend_available() -> bool {
     TcpStream::connect(format!("127.0.0.1:{BACKEND_PORT}"))

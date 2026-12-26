@@ -26,7 +26,7 @@ describe('useParseEmail', () => {
   it('invalidates the inbox immediately so the Review Queue reflects the new QUEUED item', async () => {
     mockParseEmail.mockResolvedValue({ id: 42, state: 'QUEUED' });
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-    const { result } = renderWithClient(queryClient, { page: 0, refreshKey: 0 });
+    const { result } = renderWithClient(queryClient, {});
 
     await act(async () => {
       await result.current.handleConvert({ id: 'email-1', subject: 'Rent' });
@@ -37,7 +37,7 @@ describe('useParseEmail', () => {
 
   it('passes the configured folder activity through to the parse request', async () => {
     mockParseEmail.mockResolvedValue({ id: 42, state: 'QUEUED' });
-    const { result } = renderWithClient(queryClient, { page: 0, refreshKey: 0 });
+    const { result } = renderWithClient(queryClient, {});
 
     await act(async () => {
       await result.current.handleConvert({
@@ -50,33 +50,10 @@ describe('useParseEmail', () => {
     expect(mockParseEmail).toHaveBeenCalledWith('email-pay', 'Synthetic pay advice', 101);
   });
 
-  it('optimistically sets the inbox item and state on the matching email in the year-scoped cached list', async () => {
-    mockParseEmail.mockResolvedValue({ id: 42, state: 'QUEUED' });
-    const cacheKey = queryKeys.outlookRentalEmails(0, 0, 2025);
-    queryClient.setQueryData(cacheKey, {
-      emails: [
-        { id: 'email-1', subject: 'Rent' },
-        { id: 'email-2', subject: 'Other' },
-      ],
-    });
-    const { result } = renderWithClient(queryClient, { page: 0, refreshKey: 0, year: 2025 });
-
-    await act(async () => {
-      await result.current.handleConvert({ id: 'email-1', subject: 'Rent' });
-    });
-
-    expect(queryClient.getQueryData(cacheKey)).toEqual({
-      emails: [
-        { id: 'email-1', subject: 'Rent', inboxItemId: 42, inboxState: 'QUEUED' },
-        { id: 'email-2', subject: 'Other' },
-      ],
-    });
-  });
-
   it('calls onQueued after a successful convert', async () => {
     mockParseEmail.mockResolvedValue({ id: 42, state: 'QUEUED' });
     const onQueued = vi.fn();
-    const { result } = renderWithClient(queryClient, { page: 0, refreshKey: 0, onQueued });
+    const { result } = renderWithClient(queryClient, { onQueued });
 
     await act(async () => {
       await result.current.handleConvert({ id: 'email-1', subject: 'Rent' });
@@ -89,7 +66,7 @@ describe('useParseEmail', () => {
     mockParseEmail.mockRejectedValue(new Error('boom'));
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     const onQueued = vi.fn();
-    const { result } = renderWithClient(queryClient, { page: 0, refreshKey: 0, onQueued });
+    const { result } = renderWithClient(queryClient, { onQueued });
 
     await act(async () => {
       await result.current.handleConvert({ id: 'email-1', subject: 'Rent' });
@@ -107,7 +84,7 @@ describe('useParseEmail', () => {
         resolveParse = resolve;
       })
     );
-    const { result } = renderWithClient(queryClient, { page: 0, refreshKey: 0 });
+    const { result } = renderWithClient(queryClient, {});
 
     let promise;
     act(() => {
@@ -124,7 +101,7 @@ describe('useParseEmail', () => {
 
   it('exposes clearConvertError to reset the error state', async () => {
     mockParseEmail.mockRejectedValue(new Error('boom'));
-    const { result } = renderWithClient(queryClient, { page: 0, refreshKey: 0 });
+    const { result } = renderWithClient(queryClient, {});
 
     await act(async () => {
       await result.current.handleConvert({ id: 'email-1', subject: 'Rent' });

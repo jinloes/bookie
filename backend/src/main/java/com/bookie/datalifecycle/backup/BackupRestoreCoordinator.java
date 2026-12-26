@@ -2,11 +2,10 @@ package com.bookie.datalifecycle.backup;
 
 import com.bookie.datalifecycle.backup.BackupService.BackupFile;
 import com.bookie.datalifecycle.backup.BackupService.RestoreResult;
+import com.bookie.datalifecycle.migration.MigrationIntegrityException;
 import com.bookie.datalifecycle.portable.BackupEncryption;
 import com.bookie.datalifecycle.portable.PortableBackupArchive;
 import com.bookie.datalifecycle.portable.PortableBackupImporter;
-import com.bookie.datalifecycle.restore.RestoreJournal;
-import com.bookie.datalifecycle.restore.ShadowRestoreService;
 import com.bookie.integrations.onedrive.OneDriveItem;
 import com.bookie.integrations.onedrive.OneDrivePort;
 import com.bookie.util.BackgroundWorkControl;
@@ -18,153 +17,112 @@ import java.sql.SQLException;
 import java.time.Duration;
 import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.Strings;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.FileSystemUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+/** Restores an encrypted backup: check it, block writes, take a safety backup, then import. */
 @Slf4j
 class BackupRestoreCoordinator {
 
   private final OneDrivePort oneDrive;
-  private final ShadowRestoreService shadowRestoreService;
   private final PortableBackupImporter importer;
-  private final PortableBackupArchive archiveFormat;
   private final BackupEncryption encryption;
   private final WriteFreeze writeFreeze;
   private final BackgroundWorkControl backgroundWork;
   private final BackupStorageOperations storage;
-  private final boolean sqlServer;
+  private final long maxRestoreBytes;
   private final Duration drainTimeout;
 
   @Builder
   BackupRestoreCoordinator(
       OneDrivePort oneDrive,
-      ShadowRestoreService shadowRestoreService,
       PortableBackupImporter importer,
-      PortableBackupArchive archiveFormat,
       BackupEncryption encryption,
       WriteFreeze writeFreeze,
       BackgroundWorkControl backgroundWork,
       BackupStorageOperations storage,
-      boolean sqlServer,
+      long maxRestoreBytes,
       Duration drainTimeout) {
     this.oneDrive = oneDrive;
-    this.shadowRestoreService = shadowRestoreService;
     this.importer = importer;
-    this.archiveFormat = archiveFormat;
     this.encryption = encryption;
     this.writeFreeze = writeFreeze;
     this.backgroundWork = backgroundWork;
     this.storage = storage;
-    this.sqlServer = sqlServer;
+    this.maxRestoreBytes = maxRestoreBytes;
     this.drainTimeout = drainTimeout;
   }
 
-  RestoreResult restore(String fileId, boolean allowUnsignedLegacySql) throws IOException {
+  RestoreResult restore(String fileId) throws IOException {
     OneDriveItem item = oneDrive.getItem(fileId).orElse(null);
     if (item == null) {
-      throw new IOException("Backup not found: " + fileId);
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Backup not found");
     }
     if (!storage.isInBackupFolder(item)) {
       throw new IllegalArgumentException("fileId is not a backup: " + fileId);
     }
-    if (item.size() > shadowRestoreService.maxRestoreBytes()) {
-      throw new IOException(
-          "Backup exceeds %d-byte safety cap: %d"
-              .formatted(shadowRestoreService.maxRestoreBytes(), item.size()));
-    }
-    if (Strings.CS.endsWith(item.name(), ".sql" + BackupEncryption.FILE_EXTENSION)) {
+    if (!BackupStorageOperations.isPortable(item)) {
       throw new IllegalArgumentException(
-          "Encrypted .sql copies are kept for manual recovery. Restore the matching portable"
-              + " archive instead.");
+          "This .sql backup came from Bookie's old local database and can no longer be restored."
+              + " Choose a .bookiebak backup.");
     }
-    if (BackupStorageOperations.isPortable(item)) {
-      return restorePortable(item);
-    }
-    if (sqlServer) {
+    if (item.size() > maxRestoreBytes) {
       throw new IllegalArgumentException(
-          "Legacy .sql backups can only be restored into the local H2 database. Restore a"
-              + " portable (.bookiebak) backup instead.");
+          "Backup is larger than the %d-byte limit: %d".formatted(maxRestoreBytes, item.size()));
     }
-    if (!allowUnsignedLegacySql) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT,
-          "Legacy .sql backups are unencrypted and unsigned. Confirm trusting this legacy SQL"
-              + " backup to continue.");
-    }
-    InputStream downloaded = oneDrive.download(fileId);
-    if (downloaded == null) {
-      throw new IOException("Could not download backup file: " + fileId);
-    }
-    log.warn(
-        "Shadow restore staging initiated: fileId={} name={} declaredBytes={}",
-        fileId,
-        item.name(),
-        item.size());
-    RestoreJournal journal;
-    try (InputStream stream = downloaded) {
-      journal = shadowRestoreService.stage(fileId, item.name(), item.size(), stream);
-    }
-    log.info("Shadow restore validated: restoreId={} fileId={}", journal.restoreId(), fileId);
-    return RestoreResult.from(journal);
-  }
-
-  RestoreResult restoreStatus() throws IOException {
-    return shadowRestoreService
-        .currentJournal()
-        .map(RestoreResult::from)
-        .orElseGet(RestoreResult::idle);
-  }
-
-  void drainOrFail() {
-    if (!backgroundWork.drainUntilIdle(drainTimeout)) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT,
-          "Background intake work did not finish within %s; writes stay frozen. Try again."
-              .formatted(drainTimeout));
-    }
-  }
-
-  private RestoreResult restorePortable(OneDriveItem item) throws IOException {
     Path work = Files.createTempDirectory("bookie-restore-");
     try {
-      Path encrypted = work.resolve("restore" + BackupEncryption.FILE_EXTENSION);
-      try (InputStream in = oneDrive.download(item.id())) {
-        if (in == null) {
-          throw new IOException("Could not download backup file: " + item.id());
-        }
-        Files.copy(in, encrypted);
-      }
-      Path archive = work.resolve("restore.zip");
-      // Decrypting first reports a missing or wrong key as such, rather than as unconfirmed.
-      encryption.decrypt(encrypted, archive);
-      if (!encryption.isKeyConfirmed()) {
-        throw BackupStorageOperations.keyNotConfirmed();
-      }
-      archiveFormat.read(archive);
-      boolean wasFrozen = writeFreeze.isFrozen();
-      if (!wasFrozen) {
-        writeFreeze.freeze();
-      }
-      boolean committed = false;
-      try {
-        drainOrFail();
-        BackupFile safety = storage.portableBackup(BackupService.BACKUP_FOLDER, "bookie-safety-");
-        log.warn("Portable restore of {} starting; safety backup {}", item.name(), safety.name());
-        importer.importArchive(archive);
-        committed = true;
-      } catch (SQLException e) {
-        throw new IOException("Portable restore failed; the database is unchanged", e);
-      } finally {
-        if (committed || !wasFrozen) {
-          writeFreeze.lift();
-        }
-      }
-      log.info("Portable restore of {} committed", item.name());
-      return RestoreResult.portableRestored();
+      replaceData(item, read(item, work));
     } finally {
       FileSystemUtils.deleteRecursively(work);
+    }
+    return new RestoreResult("Backup restored and checked");
+  }
+
+  private PortableBackupArchive.Contents read(OneDriveItem item, Path work) throws IOException {
+    Path encrypted = work.resolve("restore" + BackupEncryption.FILE_EXTENSION);
+    try (InputStream in = oneDrive.download(item.id())) {
+      if (in == null) {
+        throw new IOException("Could not download backup file: " + item.id());
+      }
+      Files.copy(in, encrypted);
+    }
+    Path archive = work.resolve("restore.zip");
+    // Decrypting first reports a missing or wrong key as such, rather than as unconfirmed.
+    encryption.decrypt(encrypted, archive);
+    if (!encryption.isKeyConfirmed()) {
+      throw BackupStorageOperations.keyNotConfirmed();
+    }
+    try {
+      return importer.readRestorable(archive);
+    } catch (MigrationIntegrityException e) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "This backup is damaged, so nothing was restored", e);
+    }
+  }
+
+  private void replaceData(OneDriveItem item, PortableBackupArchive.Contents contents)
+      throws IOException {
+    if (!writeFreeze.freeze()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "A restore is already running");
+    }
+    try {
+      if (!backgroundWork.drainUntilIdle(drainTimeout)) {
+        throw new ResponseStatusException(
+            HttpStatus.CONFLICT,
+            "Bookie is still importing items, so nothing was restored. Try again in a few minutes.");
+      }
+      BackupFile safety = storage.portableBackup("bookie-safety-");
+      log.warn("Restore of {} starting; safety backup {}", item.name(), safety.name());
+      importer.importArchive(contents);
+      log.info("Restore of {} committed", item.name());
+    } catch (SQLException | MigrationIntegrityException e) {
+      log.error("Restore of {} failed and was rolled back", item.name(), e);
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR, "The restore failed, and your data was not changed", e);
+    } finally {
+      writeFreeze.lift();
     }
   }
 }

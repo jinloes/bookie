@@ -24,19 +24,7 @@ export interface BackupStatus {
    * @type {boolean}
    * @memberof BackupStatus
    */
-  frozen?: boolean;
-  /**
-   *
-   * @type {boolean}
-   * @memberof BackupStatus
-   */
   keyConfirmed?: boolean;
-  /**
-   *
-   * @type {string}
-   * @memberof BackupStatus
-   */
-  vendor?: string;
 }
 
 /**
@@ -55,9 +43,7 @@ export function BackupStatusFromJSONTyped(json: any, ignoreDiscriminator: boolea
     return json;
   }
   return {
-    frozen: json['frozen'] == null ? undefined : json['frozen'],
     keyConfirmed: json['keyConfirmed'] == null ? undefined : json['keyConfirmed'],
-    vendor: json['vendor'] == null ? undefined : json['vendor'],
   };
 }
 
@@ -74,8 +60,6 @@ export function BackupStatusToJSONTyped(
   }
 
   return {
-    frozen: value['frozen'],
     keyConfirmed: value['keyConfirmed'],
-    vendor: value['vendor'],
   };
 }

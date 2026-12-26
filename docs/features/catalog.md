@@ -12,12 +12,13 @@ by.
    property, and each property has exactly one.
 3. **Counterparties:** each has a name, a type, aliases and account numbers. When the user saves an
    expense under a different name than the one Bookie read, the name it read becomes an alias.
-4. **Learned keywords:** shown on all three pages, where the user can delete them.
+4. **Learned keywords:** shown on Activities and Counterparties, where the user can delete them. A
+   property uses the keywords of its rental activity.
 5. **Deleting a property** moves its transactions and queue items to **Needs Classification**, then
    removes the property and its activity.
 6. **Deleting a counterparty** clears it from transactions and queue items, which are kept.
-7. **Changing a tax treatment** ends the old one yesterday and starts the new one today. An
-   activity's first treatment covers all earlier dates.
+7. **Changing a tax treatment** applies to every year, and the form says so before saving. For a real
+   change partway through a year, the user adds a second activity.
 
 ## Code
 
@@ -26,7 +27,6 @@ by.
 | Properties | `catalog/property/application/PropertyService.java` |
 | Activities | `catalog/activity/application/FinancialActivityService.java` |
 | Counterparties | `catalog/counterparty/application/CounterpartyService.java` |
-| Tax treatment dates | `catalog/reportpolicy/infrastructure/JpaReportingProfileAssignmentCatalog.java` |
 | Cleanup in the ledger when something is deleted | `ledger/infrastructure/LedgerPropertyReferences.java`, `ledger/infrastructure/LedgerCounterpartyReferences.java` |
 | Pages | `pages/Properties.jsx`, `pages/Activities.jsx`, `pages/Payers.jsx` |
 
@@ -37,13 +37,13 @@ depend on each other.
 
 - Deleting a property or counterparty never deletes a transaction.
 - A delete that would leave a broken reference must fail completely.
-- An activity has exactly one tax treatment on any date.
+- An activity has exactly one tax treatment.
 - **Needs Classification** cannot be edited or removed.
 
 ## Costs and limits
 
-1. **A mid-year tax treatment change breaks that year's [Tax Report](tax-report.md).** The start date
-   is always today and cannot be chosen.
+1. **Changing a tax treatment changes past [Tax Reports](tax-report.md) too.** Bookie does not remember
+   the old one.
 2. **Deleting updates transactions one at a time**, so a property with a long history takes longer.
 3. **New properties always go to the default household member.** The owner can be changed afterwards
    on Activities.
@@ -54,7 +54,13 @@ depend on each other.
 
 | Option | Improves | Cost or risk |
 | --- | --- | --- |
-| Warn before a mid-year change and ask when it should start | Prevents a broken report | Past-year changes need clear rules |
 | Update transactions in one statement when deleting | Faster deletes | Skips the version check and update time unless both are set explicitly |
 | Ask for the owner when adding a property | One less step for multi-owner households | One more field |
 | Add a merge action for counterparties | Cleans up duplicates and combines their history | Must move aliases, accounts and learned keywords safely |
+
+## Decisions
+
+- **2026-12-25: One tax treatment per activity, without dates.** The app never showed the dates, and
+  their only visible effect was that changing a treatment made that year's report fail.
+- **2026-12-25: Learned keywords belong to activities only.** Properties kept a second copy. Deleting a
+  wrong keyword on Activities left that copy behind, so the wrong match came back.

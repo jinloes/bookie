@@ -84,6 +84,13 @@ class TransactionControllerIntegrationTest {
               jsonPath("$[?(@.id == %d)].activity.owner.name".formatted(transactionId))
                   .value(hasItem(ownerName)));
       mockMvc
+          .perform(get("/api/v2/transactions/needs-classification"))
+          .andExpect(status().isOk())
+          .andExpect(
+              jsonPath("$[?(@.id == %d)].activity.owner.name".formatted(transactionId))
+                  .value(hasItem(ownerName)))
+          .andExpect(jsonPath("$[?(@.activity.needsClassification == false)]").isEmpty());
+      mockMvc
           .perform(get("/api/v2/transactions/{id}", transactionId))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.activity.owner.id").value(ownerId))

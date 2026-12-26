@@ -11,6 +11,7 @@ import com.bookie.intake.domain.InboxState;
 import com.bookie.ledger.domain.ExpenseSource;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,24 @@ class JpaInboxItemStoreTest {
 
   @Autowired private TestEntityManager em;
   @Autowired private JpaInboxItemStore store;
+
+  @Nested
+  class FindBySourceIdentities {
+
+    @Test
+    void returnsTheMatchingItemsOfTheOriginInAnyState() {
+      persist(ExpenseSource.BANK, InboxState.READY, "row-1", null);
+      persist(ExpenseSource.BANK, InboxState.DISMISSED, "row-2400", null);
+      persist(ExpenseSource.VENMO, InboxState.READY, "row-2", null);
+      em.clear();
+      List<String> ids = IntStream.rangeClosed(1, 2_400).mapToObj(row -> "row-" + row).toList();
+
+      assertThat(store.findBySourceIdentities(ExpenseSource.BANK, ids))
+          .extracting(InboxItem::getSourceId)
+          .containsExactlyInAnyOrder("row-1", "row-2400");
+      assertThat(store.findBySourceIdentities(ExpenseSource.BANK, List.of())).isEmpty();
+    }
+  }
 
   @Nested
   class FindSavedForOutlookImmutableIds {
@@ -58,7 +77,6 @@ class JpaInboxItemStoreTest {
             .state(state)
             .externalSyncState(ExternalSyncState.NOT_REQUIRED)
             .rawStatus(state.name())
-            .legacySourceType(origin.name())
             .sourceId(sourceId)
             .immutableSourceId(immutableId)
             .createdAt(LocalDateTime.of(2026, 9, 1, 12, 0))

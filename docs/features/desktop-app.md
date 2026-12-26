@@ -24,7 +24,6 @@ In development, the app does not start or supervise the backend.
 | Startup and window behavior | `frontend/src-tauri/src/lib.rs` |
 | Starting and stopping the backend | `frontend/src-tauri/src/backend.rs` |
 | Restarting after a crash | `frontend/src-tauri/src/supervisor.rs` |
-| Restart during a restore | `frontend/src-tauri/src/restore.rs` |
 | Tray | `frontend/src-tauri/src/tray.rs` |
 | Updates and launch at login | `pages/Settings.jsx` |
 
@@ -33,8 +32,7 @@ See [Tauri plugins](../architecture/integrations.md#tauri-plugins) for the plugi
 
 ## Constraints
 
-- Only one backend may use the local database.
-- A restart during a restore must not be treated as a crash.
+- Only one backend may run on a computer, because they share a port.
 - Updates must be signed.
 - The app must not need Java installed.
 

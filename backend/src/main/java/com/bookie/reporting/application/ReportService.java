@@ -2,8 +2,11 @@ package com.bookie.reporting.application;
 
 import com.bookie.catalog.activity.application.ActivityCatalog;
 import com.bookie.catalog.activity.domain.FinancialActivity;
-import com.bookie.catalog.category.domain.TransactionDirection;
-import com.bookie.catalog.reportpolicy.domain.ReportingProfileKey;
+import com.bookie.catalog.activity.domain.TaxTreatment;
+import com.bookie.catalog.category.application.CategoryCatalog;
+import com.bookie.catalog.category.domain.NeutralCategory;
+import com.bookie.catalog.reportpolicy.application.ReportPolicy;
+import com.bookie.catalog.reportpolicy.application.ReportPolicyResolver;
 import com.bookie.ledger.application.LedgerReportData;
 import com.bookie.ledger.application.LedgerReportQuery;
 import com.bookie.reporting.domain.ReportResults;
@@ -17,6 +20,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,7 +37,8 @@ public class ReportService {
 
   private final LedgerReportQuery ledgerReportQuery;
   private final ActivityCatalog activityCatalog;
-  private final ReportPolicyEvaluator reportPolicyEvaluator;
+  private final CategoryCatalog categoryCatalog;
+  private final ReportPolicyResolver reportPolicyResolver;
 
   public ReportResults.Cashflow cashflow(LocalDate from, LocalDate to) {
     return cashflow(from, to, null, null);
@@ -76,124 +84,46 @@ public class ReportService {
         .build();
   }
 
-  public ReportResults.ScheduleE scheduleE(int year) {
-    return scheduleE(year, null, null);
-  }
-
-  public ReportResults.ScheduleE scheduleE(int year, Long ownerId, Long activityId) {
-    if (year < 1900 || year > 9999) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid report year");
-    }
-    LocalDate from = LocalDate.of(year, 1, 1);
-    LocalDate to = LocalDate.of(year, 12, 31);
-    LedgerReportData.ScheduleETotals totals = ledgerReportQuery.scheduleE(from, to);
-    Map<Long, BigDecimal> incomeByActivity = totalsByActivity(totals.incomeTotals());
-    Map<Long, List<LedgerReportData.ActivityCategoryTotal>> expensesByActivity =
-        groupCategoryTotalsByActivity(totals.expenseTotals());
-
-    List<ReportResults.ScheduleEActivity> rows = new ArrayList<>();
-    for (FinancialActivity activity : activityCatalog.findAll()) {
-      if (!matchesFilters(activity, ownerId, activityId)
-          || !reportPolicyEvaluator.usesScheduleEProfile(activity, from, to)) {
-        continue;
-      }
-      List<ReportResults.CategoryTotal> categoryTotals =
-          reportPolicyEvaluator.resolveProfileCategories(
-              activity,
-              ReportingProfileKey.SCHEDULE_E,
-              TransactionDirection.EXPENSE,
-              expensesByActivity.getOrDefault(activity.getId(), List.of()),
-              from,
-              to);
-      BigDecimal expenses =
-          categoryTotals.stream()
-              .map(ReportResults.CategoryTotal::total)
-              .reduce(ZERO, BigDecimal::add);
-      BigDecimal income = incomeByActivity.getOrDefault(activity.getId(), ZERO);
-      rows.add(
-          ReportResults.ScheduleEActivity.builder()
-              .activity(activity)
-              .rentalIncome(income)
-              .expenses(expenses)
-              .netIncome(income.subtract(expenses))
-              .categories(categoryTotals)
-              .build());
-    }
-    rows.sort(Comparator.comparing(row -> row.activity().getName(), String.CASE_INSENSITIVE_ORDER));
-    BigDecimal totalIncome =
-        rows.stream()
-            .map(ReportResults.ScheduleEActivity::rentalIncome)
-            .reduce(ZERO, BigDecimal::add);
-    BigDecimal totalExpenses =
-        rows.stream().map(ReportResults.ScheduleEActivity::expenses).reduce(ZERO, BigDecimal::add);
-    return ReportResults.ScheduleE.builder()
-        .year(year)
-        .rentalIncome(totalIncome)
-        .expenses(totalExpenses)
-        .netIncome(totalIncome.subtract(totalExpenses))
-        .activities(rows)
-        .build();
-  }
-
   public ReportResults.TaxSummary taxSummary(
-      ReportingProfileKey profile, int year, Long ownerId, Long activityId) {
-    if (profile == null || profile == ReportingProfileKey.NONE) {
+      TaxTreatment profile, int year, Long ownerId, Long activityId) {
+    if (profile == null || profile == TaxTreatment.NONE) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "Tax summary profile must be SCHEDULE_E, SCHEDULE_C, or W2");
     }
     if (year < 1900 || year > 9999) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid report year");
     }
-    LocalDate from = LocalDate.of(year, 1, 1);
-    LocalDate to = LocalDate.of(year, 12, 31);
-    LedgerReportData.TaxSummaryTotals totals = ledgerReportQuery.taxSummary(from, to);
+    LedgerReportData.TaxSummaryTotals totals =
+        ledgerReportQuery.taxSummary(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31));
     Map<Long, List<LedgerReportData.ActivityCategoryTotal>> incomesByActivity =
         groupCategoryTotalsByActivity(totals.incomeTotals());
     Map<Long, List<LedgerReportData.ActivityCategoryTotal>> expensesByActivity =
         groupCategoryTotalsByActivity(totals.expenseTotals());
+    ReportPolicy policy = reportPolicyResolver.policyFor(profile);
+    Map<Long, NeutralCategory> categories =
+        categoryCatalog.findAll().stream()
+            .collect(Collectors.toMap(NeutralCategory::getId, Function.identity()));
 
-    List<ReportResults.TaxSummaryActivity> rows = new ArrayList<>();
-    for (FinancialActivity activity : activityCatalog.findAll()) {
-      if (!matchesFilters(activity, ownerId, activityId)
-          || !reportPolicyEvaluator.usesProfileForTaxSummary(
-              activity, profile, activityId != null, from, to)) {
-        continue;
-      }
-      List<ReportResults.CategoryTotal> incomeCategories =
-          reportPolicyEvaluator.resolveProfileCategories(
-              activity,
-              profile,
-              TransactionDirection.INCOME,
-              incomesByActivity.getOrDefault(activity.getId(), List.of()),
-              from,
-              to);
-      List<ReportResults.CategoryTotal> expenseCategories =
-          reportPolicyEvaluator.resolveProfileCategories(
-              activity,
-              profile,
-              TransactionDirection.EXPENSE,
-              expensesByActivity.getOrDefault(activity.getId(), List.of()),
-              from,
-              to);
-      BigDecimal activityIncome =
-          incomeCategories.stream()
-              .map(ReportResults.CategoryTotal::total)
-              .reduce(ZERO, BigDecimal::add);
-      BigDecimal activityExpenses =
-          expenseCategories.stream()
-              .map(ReportResults.CategoryTotal::total)
-              .reduce(ZERO, BigDecimal::add);
-      rows.add(
-          ReportResults.TaxSummaryActivity.builder()
-              .activity(activity)
-              .totalIncome(activityIncome)
-              .totalExpenses(activityExpenses)
-              .netIncome(activityIncome.subtract(activityExpenses))
-              .incomeCategories(incomeCategories)
-              .expenseCategories(expenseCategories)
-              .build());
-    }
-    rows.sort(Comparator.comparing(row -> row.activity().getName(), String.CASE_INSENSITIVE_ORDER));
+    List<ReportResults.TaxSummaryActivity> rows =
+        activityCatalog.findAll().stream()
+            .filter(activity -> matchesFilters(activity, ownerId, activityId))
+            .filter(activity -> activity.getTaxTreatment() == profile)
+            .map(activity ->
+                taxSummaryActivity(
+                    activity,
+                    policy,
+                    categoryTotals(
+                        incomesByActivity.getOrDefault(activity.getId(), List.of()),
+                        categories,
+                        policy),
+                    categoryTotals(
+                        expensesByActivity.getOrDefault(activity.getId(), List.of()),
+                        categories,
+                        policy)))
+            .sorted(
+                Comparator.comparing(
+                    row -> row.activity().getName(), String.CASE_INSENSITIVE_ORDER))
+            .toList();
 
     BigDecimal totalIncome =
         rows.stream()
@@ -211,6 +141,52 @@ public class ReportService {
         .netIncome(totalIncome.subtract(totalExpenses))
         .activities(rows)
         .build();
+  }
+
+  private static ReportResults.TaxSummaryActivity taxSummaryActivity(
+      FinancialActivity activity,
+      ReportPolicy policy,
+      List<ReportResults.CategoryTotal> incomes,
+      List<ReportResults.CategoryTotal> expenses) {
+    Predicate<ReportResults.CategoryTotal> onForm = total -> policy.includes(total.category());
+    List<ReportResults.CategoryTotal> incomeCategories = incomes.stream().filter(onForm).toList();
+    List<ReportResults.CategoryTotal> expenseCategories = expenses.stream().filter(onForm).toList();
+    BigDecimal totalIncome = sum(incomeCategories);
+    BigDecimal totalExpenses = sum(expenseCategories);
+    return ReportResults.TaxSummaryActivity.builder()
+        .activity(activity)
+        .totalIncome(totalIncome)
+        .totalExpenses(totalExpenses)
+        .netIncome(totalIncome.subtract(totalExpenses))
+        .incomeCategories(incomeCategories)
+        .expenseCategories(expenseCategories)
+        .leftOutCategories(
+            Stream.concat(incomes.stream(), expenses.stream()).filter(onForm.negate()).toList())
+        .build();
+  }
+
+  private static List<ReportResults.CategoryTotal> categoryTotals(
+      List<LedgerReportData.ActivityCategoryTotal> totals,
+      Map<Long, NeutralCategory> categories,
+      ReportPolicy policy) {
+    return totals.stream()
+        .map(total -> {
+          NeutralCategory category = categories.get(total.neutralCategoryId());
+          if (category == null) {
+            throw new IllegalStateException(
+                "Report references missing category: " + total.neutralCategoryId());
+          }
+          return new ReportResults.CategoryTotal(
+              category, policy.reportLine(category), total.total());
+        })
+        .sorted(
+            Comparator.comparing(
+                total -> total.category().getLabel(), String.CASE_INSENSITIVE_ORDER))
+        .toList();
+  }
+
+  private static BigDecimal sum(List<ReportResults.CategoryTotal> totals) {
+    return totals.stream().map(ReportResults.CategoryTotal::total).reduce(ZERO, BigDecimal::add);
   }
 
   private Map<Long, List<LedgerReportData.ActivityCategoryTotal>> groupCategoryTotalsByActivity(

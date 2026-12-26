@@ -6,6 +6,7 @@ import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.intake.domain.ExternalSyncState;
 import com.bookie.intake.domain.InboxState;
 import com.bookie.ledger.domain.ExpenseSource;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -17,6 +18,8 @@ public record InboxItemResponse(
     ExpenseSource origin,
     String sourceId,
     String immutableSourceId,
+    @Schema(description = "The Outlook message of an email item; attachments share it")
+        String outlookMessageId,
     InboxState state,
     ExternalSyncState externalSyncState,
     TransactionDirection proposedDirection,

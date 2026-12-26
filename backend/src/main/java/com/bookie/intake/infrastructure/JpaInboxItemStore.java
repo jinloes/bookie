@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.collections4.ListUtils;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,9 @@ class JpaInboxItemStore implements InboxItemStore {
 
   private static final Set<InboxState> TERMINAL_STATES =
       EnumSet.of(InboxState.SAVED, InboxState.DISMISSED);
+
+  // SQL Server allows at most 2,100 parameters in one query.
+  private static final int IDS_PER_QUERY = 1_000;
 
   private final InboxItemRepository repository;
   private final ApplicationEventPublisher events;
@@ -40,6 +44,14 @@ class JpaInboxItemStore implements InboxItemStore {
   @Override
   public Optional<InboxItem> findBySourceIdentity(ExpenseSource origin, String sourceId) {
     return repository.findByOriginAndSourceId(origin, sourceId);
+  }
+
+  @Override
+  public List<InboxItem> findBySourceIdentities(
+      ExpenseSource origin, Collection<String> sourceIds) {
+    return ListUtils.partition(List.copyOf(sourceIds), IDS_PER_QUERY).stream()
+        .flatMap(ids -> repository.findByOriginAndSourceIdIn(origin, ids).stream())
+        .toList();
   }
 
   @Override

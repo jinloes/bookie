@@ -19,8 +19,8 @@ import com.bookie.intake.sources.InboxItemCreationService;
 import com.bookie.integrations.onedrive.OneDrivePort;
 import com.bookie.ledger.application.LedgerTransactionInput;
 import com.bookie.ledger.domain.ExpenseSource;
+import com.bookie.util.BackgroundWorkControl;
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
@@ -53,7 +53,7 @@ class DurableInboxSaveIntegrationTest {
   @Autowired private BackgroundJobService jobs;
   @Autowired private InboxCommands inboxCommands;
   @Autowired private com.bookie.ledger.application.LedgerTransactionService ledgerTransactions;
-  @MockitoSpyBean private DurableBackgroundJobWorker configuredWorker;
+  @MockitoSpyBean private BackgroundWorkControl workControl;
   // The worker is disabled, so any OneDrive call here would be an inline, pre-commit receipt move.
   @MockitoBean private OneDrivePort oneDrive;
 
@@ -147,7 +147,7 @@ class DurableInboxSaveIntegrationTest {
   }
 
   @Test
-  void committedSaveSurvivesLostHintAndDirectPollerExecutesDurableJob() {
+  void committedSaveSurvivesALostKickAndTheNextDrainRunsItsJob() {
     InboxItem saved = inboxCommands.save(readyReceipt("receipt-" + UUID.randomUUID()), request());
     assertThat(saved.getFinancialTransactionId()).isNotNull();
     assertThat(count("financial_transactions")).isEqualTo(1);
@@ -155,22 +155,18 @@ class DurableInboxSaveIntegrationTest {
 
     IntakeJobDispatcher dispatcher = mock(IntakeJobDispatcher.class);
     when(dispatcher.execute(any())).thenReturn(JobExecutionResult.completed());
-    DurableBackgroundJobWorker poller =
+    DurableBackgroundJobWorker drainer =
         new DurableBackgroundJobWorker(
             jobs,
             dispatcher,
             DurableBackgroundJobWorker.Settings.builder()
                 .enabled(true)
                 .allowedTypes(Set.of(BackgroundJobType.MOVE_RECEIPT))
-                .initialDelayMillis(0)
                 .pollIntervalMillis(5000)
                 .maxJobsPerPoll(10)
                 .leaseSeconds(300)
-                .build(),
-            Clock.systemUTC(),
-            () -> false);
-    poller.ready();
-    poller.relay();
+                .build());
+    drainer.runDueJobs();
 
     verify(dispatcher).execute(argThat(job -> job.getType() == BackgroundJobType.MOVE_RECEIPT));
     assertThat(
@@ -185,50 +181,44 @@ class DurableInboxSaveIntegrationTest {
   }
 
   @Test
-  void failedAsynchronousHintCannotMisreportCommittedSaveAndRelayRecovers() throws Exception {
+  void aFailedKickCannotMisreportACommittedSaveAndTheNextDrainRecovers() throws Exception {
     IntakeJobDispatcher dispatcher = mock(IntakeJobDispatcher.class);
     when(dispatcher.execute(any())).thenReturn(JobExecutionResult.completed());
-    var poller =
+    var drainer =
         new DurableBackgroundJobWorker(
             jobs,
             dispatcher,
             DurableBackgroundJobWorker.Settings.builder()
                 .enabled(true)
                 .allowedTypes(Set.of(BackgroundJobType.MOVE_RECEIPT))
-                .initialDelayMillis(0)
                 .pollIntervalMillis(5000)
                 .maxJobsPerPoll(10)
                 .leaseSeconds(300)
-                .build(),
-            Clock.systemUTC(),
-            () -> false);
-    poller.ready();
+                .build());
 
     Long ready = readyReceipt("receipt-" + UUID.randomUUID());
-    await()
-        .atMost(Duration.ofSeconds(10))
-        .untilAsserted(() -> verify(configuredWorker).runAvailableJob(null));
-    clearInvocations(configuredWorker);
+    await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> verify(workControl).requestDrain());
+    clearInvocations(workControl);
     var attempted = new java.util.concurrent.CountDownLatch(1);
     var observed = new java.util.concurrent.atomic.AtomicReference<Throwable>();
     doAnswer(
             invocation -> {
-              IllegalStateException failure = new IllegalStateException("async hint failed");
+              IllegalStateException failure = new IllegalStateException("async kick failed");
               observed.set(failure);
               attempted.countDown();
               throw failure;
             })
-        .when(configuredWorker)
-        .runAvailableJob(any());
+        .when(workControl)
+        .requestDrain();
 
     InboxItem saved = inboxCommands.save(ready, request());
     assertThat(saved.getFinancialTransactionId()).isNotNull();
     assertThat(attempted.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-    assertThat(observed.get()).hasMessage("async hint failed");
+    assertThat(observed.get()).hasMessage("async kick failed");
     assertThat(count("financial_transactions")).isEqualTo(1);
     assertThat(moveCount()).isEqualTo(1);
 
-    poller.relay();
+    drainer.runDueJobs();
     assertThat(
             inboxQueryService.findJobs(saved.getId()).stream()
                 .filter(job -> job.getType() == BackgroundJobType.MOVE_RECEIPT)

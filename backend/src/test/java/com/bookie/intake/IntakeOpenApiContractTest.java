@@ -75,8 +75,8 @@ class IntakeOpenApiContractTest {
             jsonPath("$.components.schemas.VenmoImportResponse.properties.importedRows").exists())
         .andExpect(
             jsonPath("$.components.schemas.BankImportResponse.properties.importedRows").exists())
-        .andExpect(jsonPath("$.components.schemas.OutlookEmail.properties.inboxItemId").exists())
-        .andExpect(jsonPath("$.components.schemas.OutlookEmail.properties.inboxState").exists())
+        .andExpect(
+            jsonPath("$.components.schemas.InboxItemResponse.properties.outlookMessageId").exists())
         .andExpect(
             jsonPath("$.components.schemas.OutlookEmail.properties.pendingId").doesNotExist())
         .andExpect(jsonPath("$.paths['/api/pending-expenses']").doesNotExist())

@@ -3,10 +3,10 @@ package com.bookie.datalifecycle.portable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.doReturn;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,12 +16,14 @@ import com.bookie.datalifecycle.migration.MigrationIntegrityManifest;
 import com.bookie.datalifecycle.migration.MigrationIntegrityManifest.FinancialAggregate;
 import com.bookie.datalifecycle.migration.MigrationIntegrityManifestCodec;
 import com.bookie.datalifecycle.migration.MigrationIntegrityVerifier;
+import com.bookie.sqlserver.SqlServerTestContainer;
 import com.bookie.util.BackgroundWorkControl;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.time.Clock;
@@ -35,118 +37,70 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.UUID;
-import java.util.function.UnaryOperator;
-import org.flywaydb.core.Flyway;
-import org.h2.jdbcx.JdbcDataSource;
+import java.util.function.Consumer;
+import javax.sql.DataSource;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 
 class PortableBackupImporterTest {
 
   private static final Clock CLOCK =
       Clock.fixed(Instant.parse("2026-10-03T02:00:00Z"), ZoneOffset.UTC);
+  // More rows than one insert batch, so the batch flush and the remainder both run.
   private static final int ROWS = 501;
+  private static final String LEDGER = "FINANCIAL_TRANSACTIONS";
 
   @TempDir Path dir;
 
-  private JdbcDataSource dataSource;
+  private DataSource dataSource = mock(DataSource.class);
   private final PortableBackupArchive archive = new PortableBackupArchive();
-  private final MigrationIntegrityVerifier verifier = new MigrationIntegrityVerifier();
+  private final SchemaMigrations migrations = new SchemaMigrations();
   private final MigrationIntegrityManifestCodec codec = new MigrationIntegrityManifestCodec();
+  private MigrationIntegrityVerifier verifier = new MigrationIntegrityVerifier();
 
   @SuppressWarnings("unchecked")
-  private final ObjectProvider<BackgroundWorkControl> noControl = mock(ObjectProvider.class);
-
-  @BeforeEach
-  void setUp() throws Exception {
-    dataSource = new JdbcDataSource();
-    dataSource.setURL(
-        "jdbc:h2:mem:import_"
-            + UUID.randomUUID().toString().replace("-", "")
-            + ";DB_CLOSE_DELAY=-1");
-    dataSource.setUser("sa");
-    Flyway.configure().dataSource(dataSource).load().migrate();
-    // More rows than one insert batch so the batch flush and the remainder both run.
-    execute(
-        """
-        INSERT INTO financial_transactions (
-            amount, direction, transaction_date, description, activity_id, neutral_category_id
-        )
-        SELECT
-            X + 0.25,
-            'INCOME',
-            DATE '2026-08-24',
-            'Row ' || X,
-            (SELECT id FROM financial_activities WHERE system_key = 'NEEDS_CLASSIFICATION'),
-            (SELECT MIN(id) FROM neutral_categories WHERE direction = 'INCOME')
-        FROM SYSTEM_RANGE(1, %d)
-        """
-            .formatted(ROWS));
-  }
-
-  private void execute(String sql) throws Exception {
-    try (Connection connection = dataSource.getConnection();
-        Statement statement = connection.createStatement()) {
-      statement.executeUpdate(sql);
-    }
-  }
-
-  private long single(String sql) throws Exception {
-    try (Connection connection = dataSource.getConnection();
-        Statement statement = connection.createStatement();
-        ResultSet result = statement.executeQuery(sql)) {
-      result.next();
-      return result.getLong(1);
-    }
-  }
-
-  private MigrationIntegrityManifest capture() throws Exception {
-    try (Connection connection = dataSource.getConnection()) {
-      return verifier.captureBookieTables(connection, "test", "");
-    }
-  }
-
-  private Path exportBackup() throws Exception {
-    return new PortableBackupExporter(dataSource, verifier, archive, CLOCK, "test")
-        .export(dir.resolve("backup.zip"))
-        .archive();
-  }
-
-  private PortableBackupImporter importer(
-      MigrationIntegrityVerifier verifier, ObjectProvider<BackgroundWorkControl> control) {
-    return new PortableBackupImporter(dataSource, verifier, archive, control, "test");
-  }
+  private final ObjectProvider<BackgroundWorkControl> control = mock(ObjectProvider.class);
 
   private PortableBackupImporter importer() {
-    return importer(verifier, noControl);
+    return new PortableBackupImporter(dataSource, verifier, archive, migrations, control, "test");
   }
 
-  // Rewrites a valid export with altered contents so it still passes archive verification.
-  private Path rewrite(
-      UnaryOperator<PortableBackupArchive.Manifest> manifest,
-      UnaryOperator<Map<String, List<Map<String, Object>>>> rows)
-      throws Exception {
-    PortableBackupArchive.Contents contents = archive.read(exportBackup());
-    Map<String, List<Map<String, Object>>> copied = new TreeMap<>();
-    contents.rows().forEach((table, list) -> copied.put(table, copyRows(list)));
-    Path target = dir.resolve("rewritten.zip");
-    archive.write(target, manifest.apply(contents.manifest()), rows.apply(copied));
-    return target;
+  /** A backup that Bookie wrote while its database was still H2, at schema {@code version}. */
+  private static Path h2Backup(String version) throws Exception {
+    return Path.of(
+        PortableBackupImporterTest.class
+            .getResource("/fixtures/backups/h2-v" + version + ".zip")
+            .toURI());
   }
 
-  private static List<Map<String, Object>> copyRows(List<Map<String, Object>> rows) {
-    List<Map<String, Object>> copy = new ArrayList<>();
-    rows.forEach(row -> copy.add(new HashMap<>(row)));
-    return copy;
+  private static PortableBackupArchive.Contents with(
+      PortableBackupArchive.Contents contents, String version, MigrationIntegrityManifest sealed) {
+    PortableBackupArchive.Manifest manifest = contents.manifest();
+    return new PortableBackupArchive.Contents(
+        new PortableBackupArchive.Manifest(
+            manifest.formatVersion(),
+            version,
+            manifest.vendor(),
+            manifest.createdAt(),
+            manifest.tables(),
+            sealed),
+        contents.rows());
   }
 
-  private MigrationIntegrityManifest withSchemaVersion(
-      MigrationIntegrityManifest manifest, String schemaVersion) {
+  private MigrationIntegrityManifest reseal(
+      MigrationIntegrityManifest manifest,
+      String schemaVersion,
+      SortedMap<String, List<String>> tableColumns,
+      List<FinancialAggregate> aggregates) {
     return codec.seal(
         new MigrationIntegrityManifest(
             manifest.manifestVersion(),
@@ -154,270 +108,313 @@ class PortableBackupImporterTest {
             manifest.applicationVersion(),
             manifest.sourceDatabaseHash(),
             manifest.tableCounts(),
-            manifest.tableColumns(),
-            manifest.tableIdentityColumns(),
-            manifest.financialAggregates(),
-            manifest.referenceCounts(),
-            manifest.uniquenessChecks(),
-            manifest.orphanChecks(),
-            manifest.rowHashes(),
-            manifest.preservedColumnHashes(),
-            ""));
-  }
-
-  private MigrationIntegrityManifest withColumns(
-      MigrationIntegrityManifest manifest, String table, List<String> columns) {
-    TreeMap<String, List<String>> tableColumns = new TreeMap<>(manifest.tableColumns());
-    if (columns == null) {
-      tableColumns.remove(table);
-    } else {
-      tableColumns.put(table, columns);
-    }
-    return codec.seal(
-        new MigrationIntegrityManifest(
-            manifest.manifestVersion(),
-            manifest.schemaVersion(),
-            manifest.applicationVersion(),
-            manifest.sourceDatabaseHash(),
-            manifest.tableCounts(),
             tableColumns,
             manifest.tableIdentityColumns(),
-            manifest.financialAggregates(),
+            aggregates,
             manifest.referenceCounts(),
             manifest.uniquenessChecks(),
             manifest.orphanChecks(),
             manifest.rowHashes(),
             manifest.preservedColumnHashes(),
             ""));
-  }
-
-  private static PortableBackupArchive.Manifest withIntegrity(
-      PortableBackupArchive.Manifest manifest, MigrationIntegrityManifest integrity) {
-    return new PortableBackupArchive.Manifest(
-        manifest.formatVersion(),
-        manifest.flywayVersion(),
-        manifest.vendor(),
-        manifest.createdAt(),
-        manifest.tables(),
-        integrity);
   }
 
   @Nested
-  class ImportArchive {
+  class ReadRestorable {
+
+    private Path backupOfVersion(String version, String sealedVersion) throws Exception {
+      PortableBackupArchive.Contents contents = archive.read(h2Backup("26"));
+      MigrationIntegrityManifest sealed = contents.manifest().integrityManifest();
+      PortableBackupArchive.Manifest manifest =
+          with(
+                  contents,
+                  version,
+                  reseal(
+                      sealed, sealedVersion, sealed.tableColumns(), sealed.financialAggregates()))
+              .manifest();
+      Path target = dir.resolve("other-version.zip");
+      archive.write(target, manifest, contents.rows());
+      return target;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"24", "25", "26"})
+    void acceptsEveryVersionBookieHasScriptsFor(String version) throws Exception {
+      assertThat(importer().readRestorable(h2Backup(version)).manifest().flywayVersion())
+          .isEqualTo(version);
+    }
 
     @Test
-    void replacesEveryRowAndReseedsIdentities() throws Exception {
+    void asksForAnUpdateWhenTheBackupIsNewer() throws Exception {
+      Path backup = backupOfVersion("99", "99");
+
+      assertThatThrownBy(() -> importer().readRestorable(backup))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("newer version of Bookie (database version 99")
+          .hasMessageContaining("Update Bookie");
+    }
+
+    @Test
+    void namesTheOldestVersionWhenTheBackupIsOlder() throws Exception {
+      Path backup = backupOfVersion("23", "23");
+
+      assertThatThrownBy(() -> importer().readRestorable(backup))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("only restore backups from version 24 or later");
+    }
+
+    @Test
+    void rejectsConflictingVersions() throws Exception {
+      Path backup = backupOfVersion("25", "26");
+
+      assertThatThrownBy(() -> importer().readRestorable(backup))
+          .isInstanceOf(MigrationIntegrityException.class)
+          .hasMessageContaining("conflicting schema versions");
+    }
+  }
+
+  private abstract class OnSqlServer {
+
+    SqlServerTestContainer.Database database;
+
+    @BeforeEach
+    void createDatabase() throws Exception {
+      database = SqlServerTestContainer.createDatabase();
+      database.migrate();
+      dataSource = database.appDataSource();
+      execute(
+          """
+          INSERT INTO household_members (name) VALUES (N'Zoë 🏠 名前');
+          INSERT INTO financial_transactions (
+              amount, direction, transaction_date, description, activity_id, neutral_category_id
+          )
+          SELECT TOP %d
+              ROW_NUMBER() OVER (ORDER BY a.object_id) + 0.25,
+              N'INCOME',
+              '2026-08-24',
+              CONCAT(N'Row — ', ROW_NUMBER() OVER (ORDER BY a.object_id)),
+              (SELECT id FROM financial_activities WHERE system_key = N'NEEDS_CLASSIFICATION'),
+              (SELECT MIN(id) FROM neutral_categories WHERE direction = N'INCOME')
+          FROM sys.all_objects a
+          """
+              .formatted(ROWS));
+    }
+
+    void execute(String sql) throws Exception {
+      try (Connection connection = dataSource.getConnection();
+          Statement statement = connection.createStatement()) {
+        statement.execute(sql);
+      }
+    }
+
+    long single(String sql) throws Exception {
+      try (Connection connection = dataSource.getConnection();
+          Statement statement = connection.createStatement();
+          ResultSet result = statement.executeQuery(sql)) {
+        result.next();
+        return result.getLong(1);
+      }
+    }
+
+    void insertTransaction(String description) throws Exception {
+      execute(
+          """
+          INSERT INTO financial_transactions (
+              amount, direction, transaction_date, description, activity_id, neutral_category_id
+          )
+          SELECT TOP 1 1, direction, '2026-09-01', N'%s', 1, id
+          FROM neutral_categories ORDER BY id
+          """
+              .formatted(description));
+    }
+
+    MigrationIntegrityManifest capture() throws Exception {
+      try (Connection connection = dataSource.getConnection()) {
+        return new MigrationIntegrityVerifier().capture(connection, "test");
+      }
+    }
+
+    PortableBackupArchive.Contents exported() throws Exception {
+      Path target = dir.resolve("backup.zip");
+      new PortableBackupExporter(dataSource, verifier, archive, CLOCK, "test").export(target);
+      return importer().readRestorable(target);
+    }
+  }
+
+  @Nested
+  @Tag("sqlserver")
+  class ImportArchive extends OnSqlServer {
+
+    @Test
+    void replacesEveryRowAndGivesNewRowsNewIds() throws Exception {
       MigrationIntegrityManifest original = capture();
-      Path backup = exportBackup();
+      PortableBackupArchive.Contents backup = exported();
       long maxId = single("SELECT MAX(id) FROM financial_transactions");
       execute("DELETE FROM financial_transactions WHERE id = " + maxId);
-      execute("UPDATE financial_transactions SET description = 'changed'");
+      execute("UPDATE financial_transactions SET description = N'changed'");
+      insertTransaction("added later");
+      long laterId = single("SELECT MAX(id) FROM financial_transactions");
 
       PortableBackupImporter.ImportResult result = importer().importArchive(backup);
 
       assertThat(result.after().rowHashes()).isEqualTo(original.rowHashes());
-      assertThat(result.archiveManifest().flywayVersion()).isEqualTo("26");
-      assertThat(single("SELECT COUNT(*) FROM financial_transactions")).isEqualTo(ROWS);
-      execute(
-          """
-          INSERT INTO financial_transactions (
-              amount, direction, transaction_date, description, activity_id, neutral_category_id
-          )
-          SELECT amount, direction, transaction_date, 'new', activity_id, neutral_category_id
-          FROM financial_transactions WHERE id = %d
-          """
-              .formatted(maxId));
-      assertThat(single("SELECT MAX(id) FROM financial_transactions")).isGreaterThan(maxId);
-    }
-
-    @Test
-    void reseedsAboveRowsTheBackupDoesNotContain() throws Exception {
-      Path backup = exportBackup();
-      execute(
-          """
-          INSERT INTO financial_transactions (
-              amount, direction, transaction_date, description, activity_id, neutral_category_id
-          )
-          SELECT amount, direction, transaction_date, 'later', activity_id, neutral_category_id
-          FROM financial_transactions WHERE id = (SELECT MIN(id) FROM financial_transactions)
-          """);
-      long laterId = single("SELECT MAX(id) FROM financial_transactions");
-
-      importer().importArchive(backup);
-      execute(
-          """
-          INSERT INTO financial_transactions (
-              amount, direction, transaction_date, description, activity_id, neutral_category_id
-          )
-          SELECT amount, direction, transaction_date, 'next', activity_id, neutral_category_id
-          FROM financial_transactions WHERE id = (SELECT MIN(id) FROM financial_transactions)
-          """);
-
+      assertThat(result.archiveManifest().flywayVersion()).isEqualTo("27");
+      assertThat(capture().rowHashes()).isEqualTo(original.rowHashes());
+      insertTransaction("after the restore");
       assertThat(single("SELECT MAX(id) FROM financial_transactions")).isGreaterThan(laterId);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"24", "25", "26"})
+    void upgradesABackupOfAnyRestorableVersion(String version) throws Exception {
+      PortableBackupImporter.ImportResult result =
+          importer().importArchive(importer().readRestorable(h2Backup(version)));
+
+      assertThat(result.after().schemaVersion()).isEqualTo("27");
+      // Same rows as the old app's own upgrade to V26, except for what V27 drops.
+      Map<String, Object> expected =
+          new TreeMap<>(archive.read(h2Backup("26")).manifest().integrityManifest().rowHashes());
+      expected.remove("ACTIVITY_REPORTING_PROFILE_ASSIGNMENTS");
+      expected.remove("EMAIL_KEYWORD_PROPERTY_HISTORY");
+      Map<String, Object> restored = new TreeMap<>(result.after().rowHashes());
+      assertThat(restored.keySet()).isEqualTo(expected.keySet());
+      expected.remove("INBOX_ITEMS");
+      restored.remove("INBOX_ITEMS");
+      assertThat(restored).isEqualTo(expected);
+      assertThat(capture().rowHashes()).isEqualTo(result.after().rowHashes());
+      // The restored tables keep their constraints: the backup already has this activity.
+      assertThatThrownBy(() ->
+              execute(
+                  """
+                  INSERT INTO financial_activities (name, activity_type, tax_treatment, owner_id)
+                  VALUES (N'Elm rental', N'OTHER', N'NONE', 1)
+                  """))
+          .isInstanceOf(SQLException.class);
+    }
+
     @Test
-    void releasesEngineBindingsWhenWorkControlIsAvailable() throws Exception {
-      Path backup = exportBackup();
-      BackgroundWorkControl control = mock(BackgroundWorkControl.class);
-      @SuppressWarnings("unchecked")
-      ObjectProvider<BackgroundWorkControl> provider = mock(ObjectProvider.class);
-      when(provider.getIfAvailable()).thenReturn(control);
+    void leavesTheMigrationHistoryAlone() throws Exception {
+      long before = single("SELECT COUNT(*) FROM flyway_schema_history");
 
-      importer(verifier, provider).importArchive(backup);
+      importer().importArchive(importer().readRestorable(h2Backup("24")));
 
-      verify(control).releaseEngineBindings();
+      assertThat(single("SELECT COUNT(*) FROM flyway_schema_history")).isEqualTo(before);
+      database.migrate();
+      assertThat(single("SELECT COUNT(*) FROM flyway_schema_history")).isEqualTo(before);
+    }
+
+    @Test
+    void releasesTheRestoredJobLeases() throws Exception {
+      BackgroundWorkControl work = mock(BackgroundWorkControl.class);
+      when(control.getIfAvailable()).thenReturn(work);
+
+      importer().importArchive(exported());
+
+      verify(work).releaseLeases();
     }
   }
 
   @Nested
-  class Refusals {
+  @Tag("sqlserver")
+  class Refusals extends OnSqlServer {
 
-    private void assertRefusedUnchanged(Path backup, String message) throws Exception {
+    private void assertUnchangedAfter(
+        PortableBackupArchive.Contents backup, Class<? extends Exception> type, String message)
+        throws Exception {
       MigrationIntegrityManifest before = capture();
 
       assertThatThrownBy(() -> importer().importArchive(backup))
-          .isInstanceOf(MigrationIntegrityException.class)
+          .isInstanceOf(type)
           .hasMessageContaining(message);
-      assertThat(capture().rowHashes()).isEqualTo(before.rowHashes());
+
+      MigrationIntegrityManifest after = capture();
+      assertThat(after.tableColumns()).isEqualTo(before.tableColumns());
+      assertThat(after.rowHashes()).isEqualTo(before.rowHashes());
+      verify(control, never()).getIfAvailable();
     }
 
-    @Test
-    void refusesADifferentFlywayVersion() throws Exception {
-      Path backup =
-          rewrite(
-              manifest ->
-                  new PortableBackupArchive.Manifest(
-                      manifest.formatVersion(),
-                      "23",
-                      manifest.vendor(),
-                      manifest.createdAt(),
-                      manifest.tables(),
-                      manifest.integrityManifest()),
-              rows -> rows);
-
-      assertRefusedUnchanged(backup, "Backup schema version 23 does not match");
+    private void assertRefused(PortableBackupArchive.Contents backup, String message)
+        throws Exception {
+      assertUnchangedAfter(backup, MigrationIntegrityException.class, message);
     }
 
-    @Test
-    void refusesAnIntegrityManifestFromAnotherSchemaVersion() throws Exception {
-      Path backup =
-          rewrite(
-              manifest ->
-                  withIntegrity(manifest, withSchemaVersion(manifest.integrityManifest(), "23")),
-              rows -> rows);
+    private PortableBackupArchive.Contents altered(
+        PortableBackupArchive.Contents contents,
+        Consumer<Map<String, List<Map<String, Object>>>> change) {
+      Map<String, List<Map<String, Object>>> copy = new TreeMap<>();
+      contents
+          .rows()
+          .forEach((table, rows) -> {
+            List<Map<String, Object>> copied = new ArrayList<>();
+            rows.forEach(row -> copied.add(new HashMap<>(row)));
+            copy.put(table, copied);
+          });
+      change.accept(copy);
+      return new PortableBackupArchive.Contents(contents.manifest(), copy);
+    }
 
-      assertRefusedUnchanged(backup, "Backup schema version 26 does not match");
+    private PortableBackupArchive.Contents withColumns(List<String> columns) throws Exception {
+      PortableBackupArchive.Contents contents = exported();
+      MigrationIntegrityManifest sealed = contents.manifest().integrityManifest();
+      SortedMap<String, List<String>> tableColumns = new TreeMap<>(sealed.tableColumns());
+      if (columns == null) {
+        tableColumns.remove(LEDGER);
+      } else {
+        tableColumns.put(LEDGER, columns);
+      }
+      return with(
+          contents,
+          sealed.schemaVersion(),
+          reseal(sealed, sealed.schemaVersion(), tableColumns, sealed.financialAggregates()));
     }
 
     @Test
     void refusesADifferentTableSet() throws Exception {
-      Path backup =
-          rewrite(
-              manifest -> manifest,
-              rows -> {
-                rows.remove("FINANCIAL_TRANSACTIONS");
-                return rows;
-              });
-
-      assertRefusedUnchanged(backup, "do not match the database tables");
+      assertRefused(
+          altered(exported(), rows -> rows.remove(LEDGER)),
+          "do not match the tables of its schema version");
     }
 
     @Test
     void refusesATableMissingFromTheColumnManifest() throws Exception {
-      Path backup =
-          rewrite(
-              manifest ->
-                  withIntegrity(
-                      manifest,
-                      withColumns(manifest.integrityManifest(), "FINANCIAL_TRANSACTIONS", null)),
-              rows -> rows);
-
-      assertRefusedUnchanged(backup, "Backup columns for FINANCIAL_TRANSACTIONS null");
+      assertRefused(withColumns(null), "Backup columns for FINANCIAL_TRANSACTIONS null");
     }
 
     @Test
     void refusesDifferentColumns() throws Exception {
-      Path backup =
-          rewrite(
-              manifest ->
-                  withIntegrity(
-                      manifest,
-                      withColumns(
-                          manifest.integrityManifest(),
-                          "FINANCIAL_TRANSACTIONS",
-                          List.of("ID:INTEGER"))),
-              rows -> rows);
-
-      assertRefusedUnchanged(backup, "Backup columns for FINANCIAL_TRANSACTIONS [ID:INTEGER]");
+      assertRefused(
+          withColumns(List.of("ID:INTEGER")),
+          "Backup columns for FINANCIAL_TRANSACTIONS [ID:INTEGER]");
     }
 
     @Test
     void refusesARowWithDifferentColumns() throws Exception {
-      Path backup =
-          rewrite(
-              manifest -> manifest,
-              rows -> {
-                rows.get("FINANCIAL_TRANSACTIONS").getFirst().put("extra", 1);
-                return rows;
-              });
-
-      assertRefusedUnchanged(backup, "Backup row for FINANCIAL_TRANSACTIONS has columns");
+      assertRefused(
+          altered(exported(), rows -> rows.get(LEDGER).getFirst().put("extra", 1)),
+          "Backup row for FINANCIAL_TRANSACTIONS has columns");
     }
 
     @Test
-    void rollsBackRowsThatDoNotMatchTheSealedManifest() throws Exception {
-      Path backup =
-          rewrite(
-              manifest -> manifest,
-              rows -> {
-                rows.get("FINANCIAL_TRANSACTIONS").getFirst().put("description", "tampered");
-                return rows;
-              });
-      MigrationIntegrityVerifier lenientReconcile = spy(verifier);
-      doNothing().when(lenientReconcile).reconcile(any(), any());
-      MigrationIntegrityManifest before = capture();
-
-      assertThatThrownBy(() -> importer(lenientReconcile, noControl).importArchive(backup))
-          .isInstanceOf(MigrationIntegrityException.class)
-          .hasMessageContaining("Imported rows for FINANCIAL_TRANSACTIONS differ");
-      assertThat(capture().rowHashes()).isEqualTo(before.rowHashes());
+    void refusesRowsThatDoNotMatchTheSealedManifest() throws Exception {
+      assertRefused(
+          altered(exported(), rows -> rows.get(LEDGER).getFirst().put("description", "tampered")),
+          "Imported rows for FINANCIAL_TRANSACTIONS differ");
     }
 
     @Test
-    void reconciliationRejectsChangedPreservedColumns() throws Exception {
-      Path backup =
-          rewrite(
-              manifest -> manifest,
-              rows -> {
-                rows.get("FINANCIAL_TRANSACTIONS").getFirst().put("description", "tampered");
-                return rows;
-              });
-
-      assertRefusedUnchanged(backup, "canonical row hashes changed");
+    void refusesRowsTheDatabaseRejects() throws Exception {
+      assertUnchangedAfter(
+          altered(exported(), rows -> rows.get(LEDGER).getLast().put("activity_id", 999_999)),
+          SQLException.class,
+          "FOREIGN KEY");
     }
 
     @Test
-    void rollsBackWhenReconciliationFails() throws Exception {
-      Path backup =
-          rewrite(
-              manifest -> manifest,
-              rows -> {
-                rows.get("FINANCIAL_TRANSACTIONS").removeLast();
-                return rows;
-              });
-
-      assertRefusedUnchanged(backup, "Migration reconciliation failed");
-    }
-
-    @Test
-    void rollsBackWhenFinancialTotalsDiffer() throws Exception {
-      Path backup = exportBackup();
-      MigrationIntegrityManifest expected = archive.read(backup).manifest().integrityManifest();
-      List<FinancialAggregate> aggregates = new ArrayList<>(expected.financialAggregates());
-      FinancialAggregate first = aggregates.getFirst();
-      aggregates.set(
-          0,
+    void refusesDifferentFinancialTotals() throws Exception {
+      PortableBackupArchive.Contents contents = exported();
+      MigrationIntegrityManifest sealed = contents.manifest().integrityManifest();
+      FinancialAggregate first = sealed.financialAggregates().getFirst();
+      FinancialAggregate withoutTotal =
           new FinancialAggregate(
               first.table(),
               first.direction(),
@@ -425,35 +422,61 @@ class PortableBackupImporterTest {
               first.activityId(),
               first.categoryId(),
               first.rowCount(),
-              null));
-      MigrationIntegrityManifest altered =
-          codec.seal(
-              new MigrationIntegrityManifest(
-                  expected.manifestVersion(),
-                  expected.schemaVersion(),
-                  expected.applicationVersion(),
-                  expected.sourceDatabaseHash(),
-                  expected.tableCounts(),
-                  expected.tableColumns(),
-                  expected.tableIdentityColumns(),
-                  aggregates,
-                  expected.referenceCounts(),
-                  expected.uniquenessChecks(),
-                  expected.orphanChecks(),
-                  expected.rowHashes(),
-                  expected.preservedColumnHashes(),
-                  ""));
-      MigrationIntegrityVerifier stubbed = spy(verifier);
-      doReturn(altered)
-          .when(stubbed)
-          .captureBookieTables(any(Connection.class), anyString(), anyString());
-      doNothing().when(stubbed).reconcile(any(), any());
+              null);
+
+      assertRefused(
+          with(
+              contents,
+              sealed.schemaVersion(),
+              reseal(sealed, sealed.schemaVersion(), sealed.tableColumns(), List.of(withoutTotal))),
+          "Imported financial totals differ");
+    }
+
+    @Test
+    void refusesAnUpgradeThatDoesNotReconcile() throws Exception {
+      PortableBackupArchive.Contents backup = importer().readRestorable(h2Backup("24"));
+      verifier = spy(verifier);
+      doThrow(new MigrationIntegrityException("rows were lost"))
+          .when(verifier)
+          .reconcile(any(), any());
+
+      assertRefused(backup, "rows were lost");
+    }
+
+    @Test
+    void refusesWhenTheResultWouldNotFitThisVersionOfBookie() throws Exception {
+      PortableBackupArchive.Contents backup = exported();
+      execute("ALTER TABLE household_members ADD nickname NVARCHAR(20) NULL");
+
+      assertRefused(backup, "do not match the tables this version of Bookie uses");
+    }
+
+    @Test
+    void undoesAFailedUpgradeScript() throws Exception {
+      PortableBackupArchive.Contents backup = importer().readRestorable(h2Backup("25"));
+      SchemaMigrations failing = spy(migrations);
+      doThrow(new SQLException("precheck"))
+          .when(failing)
+          .apply(any(), any(), eq(migrations.latest()));
+      PortableBackupImporter importer =
+          new PortableBackupImporter(dataSource, verifier, archive, failing, control, "test");
       MigrationIntegrityManifest before = capture();
 
-      assertThatThrownBy(() -> importer(stubbed, noControl).importArchive(backup))
-          .isInstanceOf(MigrationIntegrityException.class)
-          .hasMessageContaining("Imported financial totals differ");
+      assertThatThrownBy(() -> importer.importArchive(backup)).hasMessage("precheck");
+
       assertThat(capture().rowHashes()).isEqualTo(before.rowHashes());
+    }
+
+    @Test
+    void reportsAnErrorInALaterStatementOfAScript() throws Exception {
+      try (Connection connection = dataSource.getConnection()) {
+        SchemaMigrations broken = new SchemaMigrations("classpath:fixtures/migrations/V*.sql");
+
+        assertThatThrownBy(
+                () -> broken.apply(connection, MigrationVersion.EMPTY, MigrationVersion.LATEST))
+            .isInstanceOf(SQLException.class)
+            .hasMessageContaining("late failure");
+      }
     }
   }
 
@@ -466,7 +489,7 @@ class PortableBackupImporterTest {
       PortableBackupImporter.bind(
           statement,
           1,
-          new DatabaseVendorOperations.ColumnMetadata("C", family, Types.VARCHAR, false, false),
+          new SqlServerOperations.ColumnMetadata("C", family, Types.VARCHAR, false, false),
           value);
     }
 

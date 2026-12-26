@@ -38,7 +38,7 @@ describe('useBoundedPoll', () => {
     });
 
   describe('refetchInterval', () => {
-    it('keeps polling at the base interval until the state is unchanged for two minutes', () => {
+    it('keeps polling at the base interval until the state stays unchanged for the idle window', () => {
       const { result } = renderBoundedPoll();
       const interval = result.current(5000);
 
@@ -81,32 +81,53 @@ describe('useBoundedPoll', () => {
   });
 
   describe('resume on window focus', () => {
-    it('resumes polling, refetches the query and requests a recovery drain', () => {
+    const focus = () => act(() => window.dispatchEvent(new window.Event('focus')));
+
+    it('resumes an unfinished inbox poll and requests a recovery drain', () => {
+      const refetchSpy = vi.spyOn(queryClient, 'refetchQueries').mockResolvedValue(undefined);
+      const { result } = renderBoundedPoll(queryKeys.inbox);
+      const interval = result.current(5000);
+      interval(query([{ state: 'QUEUED' }]));
+      clock += BOUNDED_POLL_IDLE_MS;
+      expect(interval(query([{ state: 'QUEUED' }]))).toBe(false);
+
+      focus();
+
+      expect(interval(query([{ state: 'QUEUED' }]))).toBe(5000);
+      expect(refetchSpy).toHaveBeenCalledWith({ queryKey: queryKeys.inbox, type: 'active' });
+      expect(mockDrainIntake).toHaveBeenCalledTimes(1);
+    });
+
+    it('resumes other unfinished polls without a drain', () => {
       const refetchSpy = vi.spyOn(queryClient, 'refetchQueries').mockResolvedValue(undefined);
       const { result } = renderBoundedPoll();
-      const interval = result.current(2000);
-      interval(query({ connected: false }));
-      clock += BOUNDED_POLL_IDLE_MS;
-      expect(interval(query({ connected: false }))).toBe(false);
+      result.current(2000)(query({ connected: false }));
 
-      act(() => {
-        window.dispatchEvent(new window.Event('focus'));
-      });
+      focus();
 
-      expect(interval(query({ connected: false }))).toBe(2000);
-      expect(refetchSpy).toHaveBeenCalledWith({
-        queryKey: queryKeys.outlookStatus,
-        type: 'active',
-      });
-      expect(mockDrainIntake).toHaveBeenCalledTimes(1);
+      expect(refetchSpy).toHaveBeenCalledTimes(1);
+      expect(mockDrainIntake).not.toHaveBeenCalled();
+    });
+
+    it('leaves the database asleep when nothing is unfinished', () => {
+      const refetchSpy = vi.spyOn(queryClient, 'refetchQueries').mockResolvedValue(undefined);
+      const { result } = renderBoundedPoll(queryKeys.inbox);
+      focus();
+      result.current(() => false)(query([{ state: 'READY' }]));
+
+      focus();
+
+      expect(refetchSpy).not.toHaveBeenCalled();
+      expect(mockDrainIntake).not.toHaveBeenCalled();
     });
 
     it('stops listening after unmount', () => {
       const refetchSpy = vi.spyOn(queryClient, 'refetchQueries').mockResolvedValue(undefined);
-      const { unmount } = renderBoundedPoll();
+      const { result, unmount } = renderBoundedPoll(queryKeys.inbox);
+      result.current(5000)(query([{ state: 'QUEUED' }]));
       unmount();
 
-      window.dispatchEvent(new window.Event('focus'));
+      focus();
 
       expect(refetchSpy).not.toHaveBeenCalled();
       expect(mockDrainIntake).not.toHaveBeenCalled();

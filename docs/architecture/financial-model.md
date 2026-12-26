@@ -16,23 +16,21 @@
   inconsistent property.
 - Inbox items carry the same activity/category proposal a saved transaction would, so the review
   queue is the classification boundary.
-- A reporting profile (`SCHEDULE_E`, `SCHEDULE_C`, `W2`, or `NONE`) is assigned to an activity over
-  a non-overlapping effective date range. Category placement and report lines are resolved from the
-  activity profile plus the neutral category. Report periods with gaps, overlaps, or multiple
-  profiles fail explicitly rather than guessing.
+- Each activity has one tax treatment (`SCHEDULE_E`, `SCHEDULE_C`, `W2`, or `NONE`), which applies to
+  every year. `category_reporting_mappings` lists the categories that belong to each treatment and
+  their form lines; `ReportPolicyResolver.policyFor` loads one treatment's rules in a single query and
+  fails if there are none.
 - `GET /api/reports/cashflow?from=...&to=...` is the authoritative server-side cashflow
   aggregation. Optional `ownerId` and `activityId` filters scope income, expenses, net cashflow,
   and activity-level totals.
-- `GET /api/reports/schedule-e?year=...` is the authoritative Schedule E aggregation by rental
-  activity and financial category. It supports the same optional owner/activity filters, and
-  negative net values are intentionally preserved.
-- `GET /api/reports/tax-summary?profile={SCHEDULE_E|SCHEDULE_C|W2}&year=...` generalizes annual
-  tax-prep summaries across Schedule E, Schedule C, and W-2 employment profiles, returning mapped
-  income and expense category totals with `reportLine` labels per activity.
+- `GET /api/reports/tax-summary?profile={SCHEDULE_E|SCHEDULE_C|W2}&year=...` is the yearly tax
+  summary for the activities with that treatment. It supports the same optional owner/activity
+  filters, returns income and expense category totals with form lines per activity, and keeps
+  negative net values. Totals whose category is not on the form are returned separately as
+  `leftOutCategories`, never dropped silently.
 - Reporting application code consumes `LedgerReportQuery` and `ReportPolicyResolver`; it never
   imports ledger repositories. The ledger's only `LedgerReportQuery`, `UnifiedLedgerReportQuery`,
-  reads active `FinancialTransaction` rows and resolves each effective neutral category mapping
-  into immutable cashflow and Schedule E totals.
+  adds up active `FinancialTransaction` rows and knows nothing about tax rules.
 - The Dashboard and Tax Report take their totals from these report endpoints rather than adding up
   transaction lists. The Dashboard's monthly chart and recent lists are the exception: the browser
   builds them from the period's transactions.

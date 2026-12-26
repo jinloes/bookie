@@ -6,13 +6,13 @@ tax-filing engine.
 
 ## Architecture
 
-- **Backend:** Spring Boot 4.2, Java 21, H2 (file-based at `~/.bookie/bookiedb`), JPA/Hibernate, Lombok, springdoc OpenAPI, Spring Modulith 2.2 (application modules checked by `ApplicationModules.verify()` in `ModuleBoundaryTest`)
+- **Backend:** Spring Boot 4.2, Java 21, Azure SQL Database, JPA/Hibernate, Flyway, Lombok, springdoc OpenAPI, Spring Modulith 2.2 (application modules checked by `ApplicationModules.verify()` in `ModuleBoundaryTest`)
 - **Frontend:** React 19, React Router, Vite — delivered as a standalone **Tauri 2** desktop app (`frontend/src-tauri/`)
-- **Desktop:** Tauri 2 (Rust) wraps the React frontend; on startup it spawns the Spring Boot backend if not already running, waits for it to be healthy, then shows the window. In release builds, a supervisor thread also watches for the backend process exiting unexpectedly and auto-restarts it (bounded retries, then a blocking error dialog). A controlled restore restart suppresses that supervisor, asks Spring to close gracefully, waits for the owned process and datasource to exit, then starts its replacement. A single-instance guard focuses the existing window instead of spawning a duplicate backend if the app is launched twice (relevant since it also has autostart + a tray icon).
+- **Desktop:** Tauri 2 (Rust) wraps the React frontend; on startup it spawns the Spring Boot backend if not already running, waits for it to be healthy, then shows the window. In release builds, a supervisor thread also watches for the backend process exiting unexpectedly and auto-restarts it (bounded retries, then a blocking error dialog). A single-instance guard focuses the existing window instead of spawning a duplicate backend if the app is launched twice (relevant since it also has autostart + a tray icon).
 - **Build:** Gradle manages the backend only. The frontend is built and run via `npm run dev:tauri` / `npm run build:tauri` in the `frontend/` directory
 - **AI Agent:** Integrated AI service (`claude-haiku-5.5` by default) - `AgentService` extracts a proposed income or expense from freeform chat; nothing is saved until the user reviews and explicitly saves it in the UI
 - **Email Parsing:** Integrated AI service (`claude-haiku-5.5` by default) - used by `EmailParserService` for neutral structured extraction from Outlook emails before deterministic activity/category classification
-- **Auto-Import Polling:** `AutoImportPollingService` runs on a schedule (default every 30 min, `bookie.auto-import.*`) to discover Outlook emails and OneDrive receipts and create durable parsing jobs, so items appear in the editable review queue without a manual "Parse" click
+- **Auto-Import:** `AutoImportService` runs once after startup and when the user asks (`bookie.auto-import.*`) to discover Outlook emails and OneDrive receipts and create durable parsing jobs, so items appear in the editable review queue without a manual "Parse" click
 
 ## Topic Docs
 
@@ -23,9 +23,9 @@ Detailed contracts live in `docs/architecture/`. Read only the doc for the area 
 | [`project-structure.md`](docs/architecture/project-structure.md) | Source tree of the backend packages, frontend and diagrams. |
 | [`module-boundaries.md`](docs/architecture/module-boundaries.md) | Application modules, named interfaces, catalog and intake slices, and the enforced dependency rules. |
 | [`financial-model.md`](docs/architecture/financial-model.md) | Activities, categories, report policy, the unified ledger, the inbox API and counterparties. |
-| [`automated-intake.md`](docs/architecture/automated-intake.md) | Durable intake jobs, the `background_jobs` outbox poller, retries, the worker allowlist, and on-demand execution. |
+| [`automated-intake.md`](docs/architecture/automated-intake.md) | Durable intake jobs, the `background_jobs` outbox, when jobs run, retries, and the worker allowlist. |
 | [`integrations.md`](docs/architecture/integrations.md) | Outlook, OneDrive, LLM, document and Tauri plugin boundaries. |
-| [`data-lifecycle.md`](docs/architecture/data-lifecycle.md) | Flyway migrations, released-migration rules, backup restore safety, H2/Azure SQL vendors, encrypted portable backups, and the Azure SQL migration runbook. |
+| [`data-lifecycle.md`](docs/architecture/data-lifecycle.md) | Flyway migrations, encrypted backups, restore, the database connection and free allowance, the development database, and the Azure SQL setup runbook. |
 
 ## Feature Specs
 
@@ -48,7 +48,7 @@ works or comparing ways to build it.
   inbox proposals, activity-scoped keyword classification history, and report-policy mappings
   (`CategoryReportingMapping`). `FinancialCategoryService` (`catalog.financialcategory`) is a
   stateless policy facade that resolves compatible `NeutralCategory` rows and report lines for an
-  activity's effective reporting profile. Flyway V25 retired `financial_categories`,
+  activity's tax treatment. Flyway V25 retired `financial_categories`,
   `legacy_category_map`, `payer_category_history`, `email_keyword_category_history`, and the
   `ExpenseCategory` enum.
 - Rental activities have exactly one property. Non-rental activities cannot reference a property.
@@ -86,8 +86,9 @@ The [documentation checklist](AGENTS.md#documentation) says when each diagram mu
 | `AI_MODEL_CHAT` | Model for email parsing (default: `claude-haiku-5.5`) |
 | `AI_MODEL_VISION` | Model for receipt OCR (default: `claude-haiku-5.5`) |
 | `AI_REQUEST_TIMEOUT_MS` | Request timeout in milliseconds for AI service calls (default: `180000`) |
-| `BOOKIE_INTAKE_WORKER_ENABLED` | Global gate for every scheduled or direct durable-job execution path (default: `true`) |
+| `BOOKIE_INTAKE_WORKER_ENABLED` | Global gate for every durable job (default: `true`) |
 | `BOOKIE_INTAKE_WORKER_ALLOWED_JOB_TYPES` | Comma-separated claim allowlist (default: `TRANSLATE_OUTLOOK_ID,PARSE_OUTLOOK,PARSE_RECEIPT,MOVE_OUTLOOK,MOVE_RECEIPT`) |
+| `BOOKIE_DB_URL`, `BOOKIE_DB_USERNAME`, `BOOKIE_DATA_DIR` | Database connection and local files; see the [README](README.md#database) |
 | `OUTLOOK_CLIENT_ID` | Azure app client ID for Outlook integration |
 | `OUTLOOK_CLIENT_SECRET` | Azure app client secret for Outlook integration |
 | `OUTLOOK_TENANT_ID` | Azure tenant ID for Outlook integration |

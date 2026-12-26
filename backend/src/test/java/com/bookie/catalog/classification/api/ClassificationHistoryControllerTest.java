@@ -10,7 +10,6 @@ import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.catalog.classification.application.ActivityKeywordHistory;
 import com.bookie.catalog.classification.application.ClassificationHistory;
 import com.bookie.catalog.classification.application.CounterpartyKeywordHistory;
-import com.bookie.catalog.classification.application.PropertyKeywordHistory;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,23 +23,6 @@ class ClassificationHistoryControllerTest {
   @Autowired private MockMvc mockMvc;
 
   @MockitoBean private ClassificationHistory classificationHistory;
-
-  @Test
-  void servesPropertyKeywordHistory() throws Exception {
-    when(classificationHistory.getAllPropertyKeywords())
-        .thenReturn(
-            List.of(
-                new PropertyKeywordHistory(1L, "property-keyword", 10L, "Wild Indigo", 2, 1L),
-                new PropertyKeywordHistory(2L, "orphan-property-keyword", null, null, 1, null)));
-
-    mockMvc
-        .perform(get("/api/properties/keywords"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].keyword").value("property-keyword"))
-        .andExpect(jsonPath("$[0].property.id").value(10))
-        .andExpect(jsonPath("$[0].property.name").value("Wild Indigo"))
-        .andExpect(jsonPath("$[1].property").value(org.hamcrest.Matchers.nullValue()));
-  }
 
   @Test
   void servesCounterpartyKeywordHistory() throws Exception {
@@ -94,18 +76,14 @@ class ClassificationHistoryControllerTest {
   }
 
   @Test
-  void deletesActivityPropertyAndCounterpartyKeywordsOrReturns404() throws Exception {
+  void deletesActivityAndCounterpartyKeywordsOrReturns404() throws Exception {
     when(classificationHistory.deleteActivityKeyword(1L)).thenReturn(true);
     when(classificationHistory.deleteActivityKeyword(99L)).thenReturn(false);
-    when(classificationHistory.deletePropertyKeyword(2L)).thenReturn(true);
-    when(classificationHistory.deletePropertyKeyword(99L)).thenReturn(false);
     when(classificationHistory.deleteCounterpartyKeyword(3L)).thenReturn(true);
     when(classificationHistory.deleteCounterpartyKeyword(99L)).thenReturn(false);
 
     mockMvc.perform(delete("/api/activities/keywords/1")).andExpect(status().isNoContent());
     mockMvc.perform(delete("/api/activities/keywords/99")).andExpect(status().isNotFound());
-    mockMvc.perform(delete("/api/properties/keywords/2")).andExpect(status().isNoContent());
-    mockMvc.perform(delete("/api/properties/keywords/99")).andExpect(status().isNotFound());
     mockMvc.perform(delete("/api/counterparties/keywords/3")).andExpect(status().isNoContent());
     mockMvc.perform(delete("/api/counterparties/keywords/99")).andExpect(status().isNotFound());
   }

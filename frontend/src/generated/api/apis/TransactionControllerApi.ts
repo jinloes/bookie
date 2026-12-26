@@ -340,6 +340,46 @@ export class TransactionControllerApi extends runtime.BaseAPI {
   }
 
   /**
+   * Creates request options for getTransactionsNeedingClassification without sending the request
+   */
+  async getTransactionsNeedingClassificationRequestOpts(): Promise<runtime.RequestOpts> {
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    let urlPath = `/api/v2/transactions/needs-classification`;
+
+    return {
+      path: urlPath,
+      method: 'GET',
+      headers: headerParameters,
+      query: queryParameters,
+    };
+  }
+
+  /**
+   */
+  async getTransactionsNeedingClassificationRaw(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<runtime.ApiResponse<Array<TransactionResponse>>> {
+    const requestOptions = await this.getTransactionsNeedingClassificationRequestOpts();
+    const response = await this.request(requestOptions, initOverrides);
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      jsonValue.map(TransactionResponseFromJSON)
+    );
+  }
+
+  /**
+   */
+  async getTransactionsNeedingClassification(
+    initOverrides?: RequestInit | runtime.InitOverrideFunction
+  ): Promise<Array<TransactionResponse>> {
+    const response = await this.getTransactionsNeedingClassificationRaw(initOverrides);
+    return await response.value();
+  }
+
+  /**
    * Creates request options for updateTransaction without sending the request
    */
   async updateTransactionRequestOpts(

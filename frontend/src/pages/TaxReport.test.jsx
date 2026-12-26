@@ -119,4 +119,33 @@ describe('TaxReport', () => {
       null
     );
   });
+
+  it('lists transactions that a changed tax treatment leaves out', async () => {
+    vi.mocked(api.getTaxSummaryReport).mockResolvedValue({
+      profile: 'SCHEDULE_E',
+      year: 2026,
+      totalIncome: 0,
+      totalExpenses: 0,
+      netIncome: 0,
+      activities: [
+        {
+          activity: { id: 11, name: 'Design Consulting' },
+          totalIncome: 0,
+          totalExpenses: 0,
+          netIncome: 0,
+          incomeCategories: [],
+          expenseCategories: [],
+          leftOutCategories: [
+            { category: { id: 50, label: 'Other Income', direction: 'INCOME' }, total: 500 },
+          ],
+        },
+      ],
+    });
+
+    renderWithProviders(<TaxReport />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Some transactions are not in these totals');
+    expect(alert).toHaveTextContent('Design Consulting: Other Income (+$500.00)');
+  });
 });

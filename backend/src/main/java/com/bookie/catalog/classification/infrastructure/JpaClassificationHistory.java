@@ -6,7 +6,6 @@ import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.catalog.classification.application.*;
 import com.bookie.catalog.classification.domain.EmailKeywordClassificationHistory;
 import com.bookie.catalog.classification.domain.EmailKeywordPayerHistory;
-import com.bookie.catalog.classification.domain.EmailKeywordPropertyHistory;
 import com.bookie.catalog.classification.domain.HasOccurrences;
 import com.bookie.catalog.classification.domain.ParsedEmailKeywords;
 import com.bookie.catalog.classification.domain.PayerPropertyHistory;
@@ -28,6 +27,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -51,7 +51,6 @@ public class JpaClassificationHistory implements ClassificationHistory {
   private static final int SQL_SERVER_UNIQUE_INDEX_VIOLATION = 2601;
 
   private final PayerPropertyHistoryRepository payerPropertyHistoryRepo;
-  private final EmailKeywordPropertyHistoryRepository keywordPropertyHistoryRepo;
   private final EmailKeywordPayerHistoryRepository keywordPayerHistoryRepo;
   private final EmailKeywordClassificationHistoryRepository keywordClassificationHistoryRepo;
   private final ParsedEmailKeywordsRepository parsedKeywordsRepo;
@@ -120,7 +119,7 @@ public class JpaClassificationHistory implements ClassificationHistory {
             payerPropertyHistoryRepo::save));
 
     if (!keywords.isEmpty()) {
-      recordPropertyAndPayerKeywordHistory(fullProperty, counterparty, keywords);
+      counterparty.ifPresent(value -> recordPayerKeywordHistory(value, keywords));
     }
   }
 
@@ -161,12 +160,14 @@ public class JpaClassificationHistory implements ClassificationHistory {
     }
 
     if (!CollectionUtils.isEmpty(keywords)) {
-      keywordPropertyHistoryRepo
-          .findByKeywordInOrderByOccurrencesDesc(AccountNumbers.normalize(keywords))
-          .forEach(h ->
-              hints.add(
-                  new HistoryHint(
-                      h.getProperty().getName(), h.getOccurrences(), "keyword-history")));
+      hints.addAll(
+          totalHints(
+              keywordClassificationHistoryRepo
+                  .findByKeywordInOrderByOccurrencesDesc(AccountNumbers.normalize(keywords))
+                  .stream()
+                  .filter(history -> history.getActivity().getProperty() != null),
+              history -> history.getActivity().getProperty().getName(),
+              "keyword-history"));
     }
 
     return hints;
@@ -180,19 +181,6 @@ public class JpaClassificationHistory implements ClassificationHistory {
                 history.getKeyword(),
                 history.getPayer() == null ? null : history.getPayer().getId(),
                 history.getPayer() == null ? null : history.getPayer().getName(),
-                history.getOccurrences(),
-                history.getVersion()))
-        .toList();
-  }
-
-  public List<PropertyKeywordHistory> getAllPropertyKeywords() {
-    return keywordPropertyHistoryRepo.findAll().stream()
-        .map(history ->
-            new PropertyKeywordHistory(
-                history.getId(),
-                history.getKeyword(),
-                history.getProperty() == null ? null : history.getProperty().getId(),
-                history.getProperty() == null ? null : history.getProperty().getName(),
                 history.getOccurrences(),
                 history.getVersion()))
         .toList();
@@ -260,21 +248,6 @@ public class JpaClassificationHistory implements ClassificationHistory {
         .orElse(false);
   }
 
-  @Override
-  @Transactional
-  public boolean deletePropertyKeyword(Long id) {
-    if (id == null) {
-      return false;
-    }
-    return keywordPropertyHistoryRepo
-        .findById(id)
-        .map(entity -> {
-          keywordPropertyHistoryRepo.delete(entity);
-          return true;
-        })
-        .orElse(false);
-  }
-
   public List<HistoryHint> getPayerHints(List<String> keywords) {
     if (CollectionUtils.isEmpty(keywords)) {
       return List.of();
@@ -290,22 +263,12 @@ public class JpaClassificationHistory implements ClassificationHistory {
     if (CollectionUtils.isEmpty(keywords)) {
       return List.of();
     }
-    Map<Long, HistoryHint> byActivity = new LinkedHashMap<>();
-    keywordClassificationHistoryRepo
-        .findByKeywordInOrderByOccurrencesDesc(AccountNumbers.normalize(keywords))
-        .forEach(history ->
-            byActivity.merge(
-                history.getActivity().getId(),
-                new HistoryHint(
-                    history.getActivity().getName(),
-                    history.getOccurrences(),
-                    "activity-keyword-history"),
-                (left, right) ->
-                    new HistoryHint(
-                        left.value(), left.occurrences() + right.occurrences(), left.source())));
-    return byActivity.values().stream()
-        .sorted(Comparator.comparingInt(HistoryHint::occurrences).reversed())
-        .toList();
+    return totalHints(
+        keywordClassificationHistoryRepo
+            .findByKeywordInOrderByOccurrencesDesc(AccountNumbers.normalize(keywords))
+            .stream(),
+        history -> history.getActivity().getName(),
+        "activity-keyword-history");
   }
 
   public List<HistoryHint> getFinancialCategoryHints(
@@ -313,24 +276,26 @@ public class JpaClassificationHistory implements ClassificationHistory {
     if (activityId == null || direction == null || CollectionUtils.isEmpty(keywords)) {
       return List.of();
     }
-    Map<Long, HistoryHint> byCategory = new LinkedHashMap<>();
-    keywordClassificationHistoryRepo
-        .findByKeywordInAndActivityIdOrderByOccurrencesDesc(
-            AccountNumbers.normalize(keywords), activityId)
-        .stream()
-        .filter(history -> history.getNeutralCategory().isActive())
-        .filter(history -> history.getNeutralCategory().getDirection() == direction)
-        .forEach(history ->
-            byCategory.merge(
-                history.getNeutralCategory().getId(),
-                new HistoryHint(
-                    history.getNeutralCategory().getKey(),
-                    history.getOccurrences(),
-                    "activity-category-keyword-history"),
-                (left, right) ->
-                    new HistoryHint(
-                        left.value(), left.occurrences() + right.occurrences(), left.source())));
-    return byCategory.values().stream()
+    return totalHints(
+        keywordClassificationHistoryRepo
+            .findByKeywordInAndActivityIdOrderByOccurrencesDesc(
+                AccountNumbers.normalize(keywords), activityId)
+            .stream()
+            .filter(history -> history.getNeutralCategory().isActive())
+            .filter(history -> history.getNeutralCategory().getDirection() == direction),
+        history -> history.getNeutralCategory().getKey(),
+        "activity-category-keyword-history");
+  }
+
+  /** Adds up the occurrences of each value, most frequent first. */
+  private static List<HistoryHint> totalHints(
+      Stream<EmailKeywordClassificationHistory> rows,
+      Function<EmailKeywordClassificationHistory, String> value,
+      String source) {
+    Map<String, Integer> occurrences = new LinkedHashMap<>();
+    rows.forEach(row -> occurrences.merge(value.apply(row), row.getOccurrences(), Integer::sum));
+    return occurrences.entrySet().stream()
+        .map(entry -> new HistoryHint(entry.getKey(), entry.getValue(), source))
         .sorted(Comparator.comparingInt(HistoryHint::occurrences).reversed())
         .toList();
   }
@@ -351,12 +316,10 @@ public class JpaClassificationHistory implements ClassificationHistory {
 
   public void removePropertyReferences(Long propertyId) {
     payerPropertyHistoryRepo.deleteByPropertyId(propertyId);
-    keywordPropertyHistoryRepo.deleteByPropertyId(propertyId);
   }
 
   public void requireNoPropertyReferences(Long propertyId) {
-    if (payerPropertyHistoryRepo.countByPropertyId(propertyId) != 0
-        || keywordPropertyHistoryRepo.countByPropertyId(propertyId) != 0) {
+    if (payerPropertyHistoryRepo.countByPropertyId(propertyId) != 0) {
       throw new IllegalStateException(
           "Classification history still references property: " + propertyId);
     }
@@ -381,39 +344,16 @@ public class JpaClassificationHistory implements ClassificationHistory {
     }
   }
 
-  private void recordPropertyAndPayerKeywordHistory(
-      Property fullProperty, Optional<Counterparty> payer, List<String> keywords) {
-    Map<String, EmailKeywordPropertyHistory> existingPropByKw =
-        keywordPropertyHistoryRepo
-            .findByKeywordInAndPropertyId(keywords, fullProperty.getId())
-            .stream()
-            .collect(Collectors.toMap(EmailKeywordPropertyHistory::getKeyword, history -> history));
+  private void recordPayerKeywordHistory(Counterparty payer, List<String> keywords) {
+    Map<String, EmailKeywordPayerHistory> existingPayerByKw =
+        keywordPayerHistoryRepo.findByKeywordInAndPayer(keywords, payer).stream()
+            .collect(Collectors.toMap(EmailKeywordPayerHistory::getKeyword, history -> history));
     batchUpsert(
         keywords,
-        existingPropByKw,
+        existingPayerByKw,
         keyword ->
-            EmailKeywordPropertyHistory.builder()
-                .keyword(keyword)
-                .property(fullProperty)
-                .occurrences(1)
-                .build(),
-        keywordPropertyHistoryRepo::save);
-
-    payer.ifPresent(value -> {
-      Map<String, EmailKeywordPayerHistory> existingPayerByKw =
-          keywordPayerHistoryRepo.findByKeywordInAndPayer(keywords, value).stream()
-              .collect(Collectors.toMap(EmailKeywordPayerHistory::getKeyword, history -> history));
-      batchUpsert(
-          keywords,
-          existingPayerByKw,
-          keyword ->
-              EmailKeywordPayerHistory.builder()
-                  .keyword(keyword)
-                  .payer(value)
-                  .occurrences(1)
-                  .build(),
-          keywordPayerHistoryRepo::save);
-    });
+            EmailKeywordPayerHistory.builder().keyword(keyword).payer(payer).occurrences(1).build(),
+        keywordPayerHistoryRepo::save);
   }
 
   private void recordClassification(

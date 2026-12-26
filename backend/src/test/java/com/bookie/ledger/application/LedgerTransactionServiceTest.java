@@ -216,7 +216,7 @@ class LedgerTransactionServiceTest {
               .direction(TransactionDirection.EXPENSE)
               .active(true)
               .build();
-      when(referenceResolver.resolve(4L, 8L, null, DATE))
+      when(referenceResolver.resolve(4L, 8L, null))
           .thenReturn(new ResolvedTransactionReferences(activity, expense, null));
       stubSave();
 
@@ -278,7 +278,7 @@ class LedgerTransactionServiceTest {
 
     @Test
     void rejectsACategoryForTheOtherDirection() {
-      when(referenceResolver.resolve(4L, 7L, 20L, DATE))
+      when(referenceResolver.resolve(4L, 7L, 20L))
           .thenReturn(
               new ResolvedTransactionReferences(
                   activity,
@@ -780,7 +780,7 @@ class LedgerTransactionServiceTest {
   }
 
   private void stubResolution() {
-    when(referenceResolver.resolve(4L, 7L, 20L, DATE))
+    when(referenceResolver.resolve(4L, 7L, 20L))
         .thenReturn(new ResolvedTransactionReferences(activity, category, 20L));
   }
 

@@ -1,27 +1,14 @@
 package com.bookie.catalog.reportpolicy.application;
 
-import com.bookie.catalog.category.domain.NeutralCategory;
-import java.time.LocalDate;
-import java.util.Set;
+import com.bookie.catalog.activity.domain.TaxTreatment;
 
 public interface ReportPolicyResolver {
 
-  ReportingProfileResolution resolveProfile(Long activityId, LocalDate effectiveOn);
-
-  ReportingProfilePeriodResolution resolveProfileForPeriod(
-      Long activityId, LocalDate effectiveFrom, LocalDate effectiveTo);
-
-  ReportPolicyResolution resolveNeutral(
-      Long activityId, NeutralCategory neutralCategory, LocalDate effectiveOn);
-
-  default ReportPolicyBatchResolver forPeriod(
-      Set<Long> activityIds, LocalDate effectiveFrom, LocalDate effectiveTo) {
-    return this::resolveNeutral;
-  }
-
-  @FunctionalInterface
-  interface ReportPolicyBatchResolver {
-    ReportPolicyResolution resolveNeutral(
-        Long activityId, NeutralCategory neutralCategory, LocalDate effectiveOn);
-  }
+  /**
+   * Loads the rules of one tax treatment in a single query.
+   *
+   * @throws ReportPolicyParityException when the treatment has no rules, because a report without
+   *     them would leave out every transaction
+   */
+  ReportPolicy policyFor(TaxTreatment treatment);
 }

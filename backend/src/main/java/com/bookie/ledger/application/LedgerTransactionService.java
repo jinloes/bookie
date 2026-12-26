@@ -1,5 +1,6 @@
 package com.bookie.ledger.application;
 
+import com.bookie.catalog.activity.application.ActivityCatalog;
 import com.bookie.catalog.category.domain.TransactionDirection;
 import com.bookie.catalog.classification.application.ClassificationHistory;
 import com.bookie.catalog.classification.application.ConfirmedClassification;
@@ -201,6 +202,13 @@ public class LedgerTransactionService implements LedgerLifecycle {
     return transactionStore.findAllActiveByDirection(direction);
   }
 
+  /** Active transactions still assigned to the "Needs classification" activity. */
+  @Transactional(readOnly = true)
+  public List<FinancialTransaction> findNeedingClassification() {
+    return transactionStore.findAllActiveByActivitySystemKey(
+        ActivityCatalog.NEEDS_CLASSIFICATION_KEY);
+  }
+
   @Transactional(readOnly = true)
   public List<Integer> findDistinctYears(TransactionDirection direction) {
     return transactionStore.findDistinctActiveYears(direction);
@@ -257,10 +265,7 @@ public class LedgerTransactionService implements LedgerLifecycle {
   private ResolvedTransactionReferences resolve(LedgerTransactionInput input) {
     ResolvedTransactionReferences references =
         referenceResolver.resolve(
-            input.getActivityId(),
-            input.getNeutralCategoryId(),
-            input.getCounterpartyId(),
-            input.getDate());
+            input.getActivityId(), input.getNeutralCategoryId(), input.getCounterpartyId());
     if (!references.neutralCategory().isActive()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Neutral category is inactive");
     }

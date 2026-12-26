@@ -35,23 +35,6 @@ public class ClassificationHistoryController {
     }
   }
 
-  @Operation(operationId = "getPropertyKeywords")
-  @GetMapping("/api/properties/keywords")
-  public List<PropertyKeywordResponse> getPropertyKeywords() {
-    return classificationHistory.getAllPropertyKeywords().stream()
-        .map(PropertyKeywordResponse::from)
-        .toList();
-  }
-
-  @Operation(operationId = "deletePropertyKeyword")
-  @DeleteMapping("/api/properties/keywords/{id}")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void deletePropertyKeyword(@PathVariable Long id) {
-    if (!classificationHistory.deletePropertyKeyword(id)) {
-      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Property keyword not found: " + id);
-    }
-  }
-
   @Operation(operationId = "getCounterpartyKeywords")
   @GetMapping("/api/counterparties/keywords")
   public List<CounterpartyKeywordResponse> getCounterpartyKeywords() {

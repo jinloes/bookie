@@ -43,9 +43,9 @@ backend/src/main/java/com/bookie/
       domain/          Property and PropertyType
       infrastructure/  PropertyRepository implementing PropertyStore
     reportpolicy/
-      application/     Effective policy resolution
-      domain/          Reporting profiles, assignments, and category mappings
-      infrastructure/  JPA resolver, assignment writer, and overlap constraint
+      application/     Categories and form lines of each tax treatment
+      domain/          Reporting profiles and category mappings
+      infrastructure/  JPA resolver
   ledger/
     api/             /api/v2/transactions transport contract
     application/     Transaction commands, report/query ports, invariants, lifecycle ports, and
@@ -54,18 +54,18 @@ backend/src/main/java/com/bookie/
     infrastructure/  JPA stores, unified report query, and catalog reference adapters
   reporting/
     api/             /api/reports transport contract and report DTOs
-    application/     Cashflow, Schedule E and tax-summary use cases over ledger/report-policy ports
+    application/     Cashflow and tax-summary use cases over ledger/report-policy ports
     domain/          Immutable report results
   intake/
     api/             /api/v2/inbox: list, save, dismiss, reparse, SSE, Venmo and bank imports,
                      job retry
-    application/     Inbox commands/queries, durable jobs, outbox poller worker, kickoff events and
+    application/     Inbox commands/queries, durable jobs, the job worker, kickoff events and
                      listener, and persistence ports
     domain/          Inbox items, artifacts, background jobs, and states
     extraction/      AI proposals (/api/agent), email parsing, and deterministic classification
     sources/         Outlook, receipt, Venmo, and bank statement intake; inbox save/dismiss;
                      job dispatch; receipt filing listener
-    infrastructure/  JPA stores, intake worker configuration, on-demand drainer, reference adapters
+    infrastructure/  JPA stores, intake worker configuration, job drainer, reference adapters
   integrations/
     outlook/      Microsoft Graph mail and MSAL adapters, immutable message identities
     onedrive/     Typed OneDrive storage port and Graph adapter
@@ -73,20 +73,22 @@ backend/src/main/java/com/bookie/
     documents/    Document text extraction port and PDF/OCR adapter
     venmo/        Deterministic Venmo statement input port
     bank/         Deterministic OFX/QFX bank statement input port
-    receipts/     Deterministic, checksum-aware receipt file port
-  config/       Web, async, loopback host, request-correlation, Clock, error envelope, DB vendor
+  config/       Web, async, loopback host, request-correlation, Clock, error envelope, DB connection policy
   datalifecycle/
-    backup/     OneDrive backups and restore entry points
+    backup/     OneDrive backups, the backup before an upgrade, and restore steps
     migration/  Versioned integrity manifests and lossless reconciliation
-    portable/   Vendor-neutral archive export and import, and backup encryption
-    restore/    Shadow staging, durable restore journal, activation, rollback
+    portable/   Archive export and import, old-schema rebuild, and backup encryption
   util/         Small shared parsing helpers (dates, account numbers)
 backend/src/main/resources/
-  application.properties
+  application.properties      App settings; imports database.properties and .env.local.properties
+  application-dev.properties  The dev profile: the throwaway database in backend/dev-db
+  database.properties         Azure SQL settings
+  db/migration-sqlserver/     Flyway migrations
+backend/dev-db/               Docker Compose file for the development database
 frontend/
   src/          React source
   src-tauri/    Tauri desktop wrapper (Rust)
-    src/        App setup (lib.rs), backend lifecycle, crash supervisor, restore restart, tray
+    src/        App setup (lib.rs), backend lifecycle, crash supervisor, tray
     tauri.conf.json
   vite.config.js  Builds to frontend/dist (consumed by Tauri)
 docs/

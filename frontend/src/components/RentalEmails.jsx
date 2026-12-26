@@ -17,16 +17,30 @@ import { IconAlertCircle, IconMail, IconClock, IconRefresh, IconX } from '@table
 import { useQuery } from '@tanstack/react-query';
 import { getFinancialActivities, getOutlookRentalEmails } from '../api/index.js';
 import { fmtDate } from '../utils/formatters.js';
-import { PENDING_STATUS, isTransientInboxState } from '../constants.js';
+import { PENDING_STATUS } from '../constants.js';
 import { queryKeys } from '../queryKeys.js';
 import { useOutlookStatus } from '../hooks/useOutlookStatus.js';
 import { useParseEmail } from '../hooks/useParseEmail.js';
-import { useBoundedPoll } from '../hooks/useBoundedPoll.js';
+import { useInboxQuery } from '../hooks/usePendingQueue.js';
 
-// Polls every 4s only while at least one email is mid-parse. TanStack Query handles abort,
-// stale-while-revalidate, and de-duplication of overlapping in-flight requests for us.
-const POLL_MS = 4000;
 const YEAR_LOOKBACK_COUNT = 5;
+
+/**
+ * Maps each email to its state in the Review Queue: 'failed' when every item made from it failed,
+ * otherwise 'queued'. Emails that are not in the queue are absent.
+ */
+function queueStates(inboxItems) {
+  const states = new Map();
+  inboxItems.forEach((item) => {
+    if (!item.outlookMessageId) {
+      return;
+    }
+    const failed = item.state === PENDING_STATUS.FAILED;
+    const allFailed = failed && states.get(item.outlookMessageId) !== 'queued';
+    states.set(item.outlookMessageId, allFailed ? 'failed' : 'queued');
+  });
+  return states;
+}
 
 export default function RentalEmails({ onQueued, refreshKey }) {
   const currentYear = new Date().getFullYear();
@@ -47,20 +61,15 @@ export default function RentalEmails({ onQueued, refreshKey }) {
   const statusQuery = useOutlookStatus({ refreshKey });
   const connected = statusQuery.connected;
 
-  const emailsQueryKey = queryKeys.outlookRentalEmails(page, refreshKey, selectedYear);
-  const bounded = useBoundedPoll({ queryKey: emailsQueryKey });
+  // One request scans every watched Outlook folder, so this never polls. The inbox query already
+  // follows parsing.
   const emailsQuery = useQuery({
-    queryKey: emailsQueryKey,
+    queryKey: queryKeys.outlookRentalEmails(page, refreshKey, selectedYear),
     queryFn: () => getOutlookRentalEmails(page, selectedYear),
     enabled: connected,
-    refetchInterval: bounded((q) => {
-      const data = q.state.data;
-      const anyInFlight = data?.emails?.some(
-        (e) => e.inboxItemId && isTransientInboxState(e.inboxState)
-      );
-      return anyInFlight ? POLL_MS : false;
-    }),
   });
+  const inboxQuery = useInboxQuery();
+  const queueStateByEmail = useMemo(() => queueStates(inboxQuery.data ?? []), [inboxQuery.data]);
   const emails = emailsQuery.data?.emails ?? [];
   const hasMore = emailsQuery.data?.hasMore ?? false;
   const { data: activities = [] } = useQuery({
@@ -73,9 +82,6 @@ export default function RentalEmails({ onQueued, refreshKey }) {
   );
 
   const { converting, convertError, handleConvert, clearConvertError } = useParseEmail({
-    page,
-    refreshKey,
-    year: selectedYear,
     onQueued,
   });
 
@@ -153,7 +159,7 @@ export default function RentalEmails({ onQueued, refreshKey }) {
         </Alert>
       )}
 
-      {emailsQuery.isLoading ? (
+      {emailsQuery.isLoading || inboxQuery.isLoading ? (
         <Center py="md">
           <Loader size="sm" />
         </Center>
@@ -164,10 +170,7 @@ export default function RentalEmails({ onQueued, refreshKey }) {
       ) : (
         <Stack gap={0}>
           {emails
-            .filter(
-              (email) =>
-                !hideQueued || !email.inboxItemId || email.inboxState === PENDING_STATUS.FAILED
-            )
+            .filter((email) => !hideQueued || queueStateByEmail.get(email.id) !== 'queued')
             .map((email, i, arr) => (
               <div
                 key={email.id}
@@ -198,14 +201,14 @@ export default function RentalEmails({ onQueued, refreshKey }) {
                 <Text size="xs" c="dimmed" truncate mb={6}>
                   {email.preview}
                 </Text>
-                {email.inboxItemId && email.inboxState !== PENDING_STATUS.FAILED ? (
+                {queueStateByEmail.get(email.id) === 'queued' ? (
                   <Group gap="xs">
                     <IconClock size={14} color="var(--mantine-color-blue-6)" />
                     <Text size="xs" c="blue" fw={600}>
                       In Review Queue
                     </Text>
                   </Group>
-                ) : email.inboxItemId && email.inboxState === PENDING_STATUS.FAILED ? (
+                ) : queueStateByEmail.get(email.id) === 'failed' ? (
                   <Group gap="xs">
                     <IconX size={14} color="var(--mantine-color-red-6)" />
                     <Text size="xs" c="red" fw={600}>

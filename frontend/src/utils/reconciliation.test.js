@@ -47,15 +47,10 @@ describe('buildReconciliationState', () => {
   });
 
   it('includes NEEDS_CLASSIFICATION ledger transactions in unresolvedCount', () => {
-    const transactions = [
-      { id: 101, activity: { id: 99, needsClassification: true } },
-      { id: 102, activity: { id: 10, needsClassification: false } },
-    ];
-
     const state = buildReconciliationState(
       [],
       [{ id: 1, state: PENDING_STATUS.READY }],
-      transactions
+      [{ id: 101 }]
     );
     expect(state.needsClassificationTransactions.map((tx) => tx.id)).toEqual([101]);
     expect(state.unresolvedCount).toBe(2);

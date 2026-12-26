@@ -70,6 +70,17 @@ export default function Activities() {
     validate: { name: (value) => (!value.trim() ? 'Name is required' : null) },
   });
 
+  const savedTaxTreatment = page.activities.find(
+    (activity) => activity.id === editingActivityId
+  )?.taxTreatment;
+  let taxTreatmentHint;
+  if (activityForm.values.activityType === 'RENTAL') {
+    taxTreatmentHint = 'Rental activities always use Schedule E.';
+  } else if (savedTaxTreatment && activityForm.values.taxTreatment !== savedTaxTreatment) {
+    taxTreatmentHint =
+      'Applies to every year, including past Tax Reports. For a change partway through a year, add a second activity instead.';
+  }
+
   if (page.isLoading) {
     return <TablePageSkeleton actionCount={2} rowCount={6} />;
   }
@@ -320,11 +331,7 @@ export default function Activities() {
                 label: treatment.label ?? String(treatment.value ?? ''),
               }))}
               disabled={activityForm.values.activityType === 'RENTAL'}
-              description={
-                activityForm.values.activityType === 'RENTAL'
-                  ? 'Rental activities always use Schedule E.'
-                  : undefined
-              }
+              description={taxTreatmentHint}
               {...activityForm.getInputProps('taxTreatment')}
             />
             {activityForm.values.activityType === 'RENTAL' && (

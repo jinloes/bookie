@@ -233,78 +233,6 @@ class OutlookServiceTest {
     }
 
     @Test
-    void enrichesWithInboxItemAndTransientState_whenActiveInboxItemExists() {
-      stubPendingInbox(InboxState.QUEUED);
-
-      OutlookEmailsPage result = outlookService.getRentalEmails(0, YEAR);
-
-      assertThat(result.emails().get(0).inboxItemId()).isEqualTo(70L);
-      assertThat(result.emails().get(0).inboxState()).isEqualTo("PROCESSING");
-      assertThat(result.emails().get(0).pendingCount()).isEqualTo(1);
-    }
-
-    @Test
-    void reportsFailedInboxState_whenEveryInboxItemFailed() {
-      stubPendingInbox(InboxState.FAILED);
-
-      OutlookEmailsPage result = outlookService.getRentalEmails(0, YEAR);
-
-      assertThat(result.emails().get(0).inboxState()).isEqualTo("FAILED");
-    }
-
-    @Test
-    void reportsReadyInboxState_whenNoInboxItemIsTransientOrAllFailed() {
-      stubPendingInbox(InboxState.READY);
-
-      OutlookEmailsPage result = outlookService.getRentalEmails(0, YEAR);
-
-      assertThat(result.emails().get(0).inboxState()).isEqualTo("READY");
-    }
-
-    @Test
-    void omitsInboxStateWhenTheEmailHasNoActiveInboxItem() {
-      when(graphClient.me().mailFolders().get(any())).thenReturn(folderResponse("f1"));
-      when(graphClient.me().mailFolders().byMailFolderId("f1").messages().get(any()))
-          .thenReturn(messageResponse(message("msg1", "Rent", "A", now())));
-      when(inboxItemStore.findActiveForOutlookMessages(List.of("msg1"))).thenReturn(List.of());
-
-      OutlookEmailsPage result = outlookService.getRentalEmails(0, YEAR);
-
-      assertThat(result.emails().get(0).inboxItemId()).isNull();
-      assertThat(result.emails().get(0).inboxState()).isNull();
-      assertThat(result.emails().get(0).pendingCount()).isZero();
-    }
-
-    private void stubPendingInbox(InboxState state) {
-      when(graphClient.me().mailFolders().get(any())).thenReturn(folderResponse("f1"));
-      when(graphClient.me().mailFolders().byMailFolderId("f1").messages().get(any()))
-          .thenReturn(messageResponse(message("msg1", "Rent", "A", now())));
-      when(inboxItemStore.findActiveForOutlookMessages(List.of("msg1")))
-          .thenReturn(List.of(outlookItem(70L, state, "msg1", "msg1")));
-    }
-
-    @Test
-    void groupsLegacySourceItemsWithoutAnArtifactByTheirSourceId() {
-      when(graphClient.me().mailFolders().get(any())).thenReturn(folderResponse("f1"));
-      when(graphClient.me().mailFolders().byMailFolderId("f1").messages().get(any()))
-          .thenReturn(messageResponse(message("msg1", "Rent", "A", now())));
-      when(inboxItemStore.findActiveForOutlookMessages(List.of("msg1")))
-          .thenReturn(
-              List.of(
-                  InboxItem.builder()
-                      .id(71L)
-                      .origin(ExpenseSource.OUTLOOK_EMAIL)
-                      .sourceId("msg1")
-                      .state(InboxState.READY)
-                      .build()));
-
-      OutlookEmailsPage result = outlookService.getRentalEmails(0, YEAR);
-
-      assertThat(result.emails().get(0).inboxItemId()).isEqualTo(71L);
-      assertThat(result.emails().get(0).pendingCount()).isOne();
-    }
-
-    @Test
     void emailsWithoutSavedExpense_areIncluded() {
       when(graphClient.me().mailFolders().get(any())).thenReturn(folderResponse("f1"));
       when(graphClient.me().mailFolders().byMailFolderId("f1").messages().get(any()))
@@ -931,7 +859,7 @@ class OutlookServiceTest {
   }
 
   @Nested
-  class MoveEmailIfConfigured {
+  class MoveEmailIdentityIfConfigured {
 
     @Test
     void autoMoveDisabled_returnsEmpty() {
@@ -945,7 +873,8 @@ class OutlookServiceTest {
                       .moveDestinationFolderId("folder-1")
                       .build()));
 
-      Optional<String> result = outlookService.moveEmailIfConfigured("msg-1");
+      Optional<OutlookMoveResult> result =
+          outlookService.moveEmailIdentityIfConfigured(new OutlookMessageIdentity("msg-1", null));
 
       assertThat(result).isEmpty();
       verify(graphClient.me().messages().byMessageId(anyString()).move(), never()).post(any());
@@ -971,9 +900,14 @@ class OutlookServiceTest {
       when(graphClient.me().messages().byMessageId("immutable-1").move().post(any(), any()))
           .thenReturn(movedMsg);
 
-      Optional<String> result = outlookService.moveEmailIfConfigured("msg-1");
+      Optional<OutlookMoveResult> result =
+          outlookService.moveEmailIdentityIfConfigured(new OutlookMessageIdentity("msg-1", null));
 
-      assertThat(result).contains("msg-1");
+      assertThat(result)
+          .contains(
+              new OutlookMoveResult(
+                  OutlookMoveResult.Status.MOVED,
+                  new OutlookMessageIdentity("msg-1", "immutable-1")));
     }
 
     @Test
@@ -988,7 +922,8 @@ class OutlookServiceTest {
                       .moveDestinationFolderId(null)
                       .build()));
 
-      Optional<String> result = outlookService.moveEmailIfConfigured("msg-1");
+      Optional<OutlookMoveResult> result =
+          outlookService.moveEmailIdentityIfConfigured(new OutlookMessageIdentity("msg-1", null));
 
       assertThat(result).isEmpty();
       verify(graphClient.me().messages().byMessageId(anyString()).move(), never()).post(any());
@@ -998,33 +933,11 @@ class OutlookServiceTest {
     void noSettingsRecord_returnsEmpty() {
       when(outlookSettingsRepository.findById(1L)).thenReturn(Optional.empty());
 
-      Optional<String> result = outlookService.moveEmailIfConfigured("msg-1");
+      Optional<OutlookMoveResult> result =
+          outlookService.moveEmailIdentityIfConfigured(new OutlookMessageIdentity("msg-1", null));
 
       assertThat(result).isEmpty();
       verify(graphClient.me().messages().byMessageId(anyString()).move(), never()).post(any());
-    }
-
-    @Test
-    void alreadyInDestinationFolder_skipsMove_returnsEmpty() {
-      when(outlookSettingsRepository.findById(1L))
-          .thenReturn(
-              Optional.of(
-                  OutlookSettings.builder()
-                      .id(1L)
-                      .folderSettings(List.of())
-                      .autoMoveEnabled(true)
-                      .moveDestinationFolderId("folder-1")
-                      .build()));
-      Message current = new Message();
-      current.setId("immutable-1");
-      current.setParentFolderId("folder-1");
-      when(graphClient.me().messages().byMessageId("msg-1").get(any())).thenReturn(current);
-
-      Optional<String> result = outlookService.moveEmailIfConfigured("msg-1");
-
-      assertThat(result).isEmpty();
-      verify(graphClient.me().messages().byMessageId("immutable-1").move(), never())
-          .post(any(), any());
     }
 
     @Test

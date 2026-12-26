@@ -7,7 +7,6 @@ import {
   deleteTransaction,
   getCounterparties,
   getProperties,
-  getTransactionById,
   getTransactionYears,
   getTransactions,
   toLedgerRow,
@@ -19,17 +18,14 @@ describe('unified transaction API wrappers', () => {
     vi.restoreAllMocks();
   });
 
-  it('delegates list and lookup operations to the generated client', async () => {
+  it('delegates list operations to the generated client', async () => {
     const listSpy = vi.spyOn(transactionApi, 'getTransactions').mockResolvedValue([]);
-    const lookupSpy = vi.spyOn(transactionApi, 'getTransactionById').mockResolvedValue({ id: 42 });
 
     await expect(getTransactions()).resolves.toEqual([]);
     await expect(getTransactions({ direction: 'EXPENSE', year: 2026 })).resolves.toEqual([]);
-    await expect(getTransactionById('42')).resolves.toEqual({ id: 42 });
 
     expect(listSpy).toHaveBeenNthCalledWith(1);
     expect(listSpy).toHaveBeenNthCalledWith(2, { direction: 'EXPENSE', year: 2026 });
-    expect(lookupSpy).toHaveBeenCalledWith({ id: 42 });
 
     const yearsSpy = vi
       .spyOn(transactionApi, 'getTransactionYears')

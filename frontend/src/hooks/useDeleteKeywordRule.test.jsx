@@ -10,7 +10,6 @@ vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('../api/index.js', () => ({
   deleteActivityKeyword: vi.fn(),
   deleteCounterpartyKeyword: vi.fn(),
-  deletePropertyKeyword: vi.fn(),
 }));
 
 describe('useDeleteKeywordRule', () => {
@@ -37,27 +36,31 @@ describe('useDeleteKeywordRule', () => {
     expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'green' }));
   });
 
-  it('deletes counterparty and property keywords and handles errors', async () => {
+  it('deletes a counterparty keyword and invalidates counterpartyKeywords', async () => {
     vi.mocked(api.deleteCounterpartyKeyword).mockResolvedValue(undefined);
-    vi.mocked(api.deletePropertyKeyword).mockRejectedValue(new Error('Not found'));
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-
-    const cpHook = renderHook(() => useDeleteKeywordRule('counterparty'), {
+    const { result } = renderHook(() => useDeleteKeywordRule('counterparty'), {
       wrapper: createQueryWrapper(queryClient),
     });
+
     await act(async () => {
-      await cpHook.result.current.deleteKeywordRule({ id: 11, keyword: 'acwd' });
+      await result.current.deleteKeywordRule({ id: 11, keyword: 'acwd' });
     });
+
     expect(api.deleteCounterpartyKeyword).toHaveBeenCalledWith(11);
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.counterpartyKeywords });
+  });
 
-    const propHook = renderHook(() => useDeleteKeywordRule('property'), {
+  it('reports a failed delete', async () => {
+    vi.mocked(api.deleteActivityKeyword).mockRejectedValue(new Error('Not found'));
+    const { result } = renderHook(() => useDeleteKeywordRule('activity'), {
       wrapper: createQueryWrapper(queryClient),
     });
+
     await act(async () => {
-      await propHook.result.current.deleteKeywordRule({ id: 22, keyword: 'oak' });
+      await result.current.deleteKeywordRule({ id: 22, keyword: 'oak' });
     });
-    expect(api.deletePropertyKeyword).toHaveBeenCalledWith(22);
+
     expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
   });
 });

@@ -1,5 +1,4 @@
 mod backend;
-mod restore;
 mod supervisor;
 mod tray;
 
@@ -35,8 +34,7 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             tray::update_tray_tooltip,
-            backend::get_backend_url,
-            restore::restart_backend_after_restore
+            backend::get_backend_url
         ])
         .setup(|app| {
             // Resolve the platform-correct app data directory to pass to the bundled backend.

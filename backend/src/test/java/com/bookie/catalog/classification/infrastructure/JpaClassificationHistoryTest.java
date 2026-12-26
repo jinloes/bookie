@@ -16,7 +16,6 @@ import com.bookie.catalog.classification.application.ConfirmedClassification;
 import com.bookie.catalog.classification.application.HistoryHint;
 import com.bookie.catalog.classification.domain.EmailKeywordClassificationHistory;
 import com.bookie.catalog.classification.domain.EmailKeywordPayerHistory;
-import com.bookie.catalog.classification.domain.EmailKeywordPropertyHistory;
 import com.bookie.catalog.classification.domain.ParsedEmailKeywords;
 import com.bookie.catalog.classification.domain.PayerPropertyHistory;
 import com.bookie.catalog.counterparty.application.CounterpartyStore;
@@ -45,7 +44,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 class JpaClassificationHistoryTest {
 
   @Mock private PayerPropertyHistoryRepository payerPropertyHistoryRepo;
-  @Mock private EmailKeywordPropertyHistoryRepository keywordPropertyHistoryRepo;
   @Mock private EmailKeywordPayerHistoryRepository keywordPayerHistoryRepo;
   @Mock private EmailKeywordClassificationHistoryRepository keywordClassificationHistoryRepo;
   @Mock private ParsedEmailKeywordsRepository parsedKeywordsRepo;
@@ -190,7 +188,7 @@ class JpaClassificationHistoryTest {
     }
 
     @Test
-    void outlookEmail_recordsKeywordPropertyAndPayerAssociations() {
+    void outlookEmail_recordsKeywordPayerAssociations() {
       Counterparty payer = payer(1L, "National Grid");
       Property prop = property(10L, "456 Oak Ave");
       ConfirmedExpense expense = new ConfirmedExpense();
@@ -211,13 +209,10 @@ class JpaClassificationHistoryTest {
                       .sourceId("msg1")
                       .keyword("inv-001")
                       .build()));
-      when(keywordPropertyHistoryRepo.findByKeywordInAndPropertyId(any(), any()))
-          .thenReturn(List.of());
       when(keywordPayerHistoryRepo.findByKeywordInAndPayer(any(), any())).thenReturn(List.of());
 
       service.record(expense.toClassification());
 
-      verify(keywordPropertyHistoryRepo, org.mockito.Mockito.times(2)).save(any());
       verify(keywordPayerHistoryRepo, org.mockito.Mockito.times(2)).save(any());
       verify(parsedKeywordsRepo).deleteBySourceId("msg1");
     }
@@ -455,21 +450,37 @@ class JpaClassificationHistoryTest {
     }
 
     @Test
-    void returnsKeywordHints() {
-      Property prop = property(10L, "456 Oak Ave");
-      when(keywordPropertyHistoryRepo.findByKeywordInOrderByOccurrencesDesc(List.of("acc-7891")))
+    void addsUpKeywordsOfActivitiesThatHaveAProperty() {
+      NeutralCategory utilities =
+          FinancialCategoryNeutralFixture.category(70L, "UTILITIES", TransactionDirection.EXPENSE);
+      NeutralCategory repairs =
+          FinancialCategoryNeutralFixture.category(71L, "REPAIRS", TransactionDirection.EXPENSE);
+      FinancialActivity oak =
+          FinancialActivity.builder()
+              .id(50L)
+              .name("Oak rental")
+              .property(property(10L, "456 Oak Ave"))
+              .build();
+      FinancialActivity elm =
+          FinancialActivity.builder()
+              .id(51L)
+              .name("Elm rental")
+              .property(property(11L, "9 Elm St"))
+              .build();
+      FinancialActivity teaching = FinancialActivity.builder().id(52L).name("Teaching").build();
+      when(keywordClassificationHistoryRepo.findByKeywordInOrderByOccurrencesDesc(
+              List.of("acc-7891")))
           .thenReturn(
               List.of(
-                  EmailKeywordPropertyHistory.builder()
-                      .id(1L)
-                      .keyword("acc-7891")
-                      .property(prop)
-                      .occurrences(3)
-                      .build()));
+                  classificationHistory("acc-7891", teaching, utilities, 9),
+                  classificationHistory("acc-7891", elm, utilities, 4),
+                  classificationHistory("acc-7891", oak, utilities, 3),
+                  classificationHistory("acc-7891", oak, repairs, 2)));
 
-      List<HistoryHint> hints = service.getPropertyHints(null, List.of("ACC-7891"));
-
-      assertThat(hints).containsExactly(new HistoryHint("456 Oak Ave", 3, "keyword-history"));
+      assertThat(service.getPropertyHints(null, List.of("ACC-7891")))
+          .containsExactly(
+              new HistoryHint("456 Oak Ave", 5, "keyword-history"),
+              new HistoryHint("9 Elm St", 4, "keyword-history"));
     }
 
     @Test
@@ -532,15 +543,11 @@ class JpaClassificationHistoryTest {
           EmailKeywordClassificationHistory.builder().id(1L).keyword("a").occurrences(1).build();
       EmailKeywordPayerHistory payerKw =
           EmailKeywordPayerHistory.builder().id(2L).keyword("b").occurrences(1).build();
-      EmailKeywordPropertyHistory propKw =
-          EmailKeywordPropertyHistory.builder().id(3L).keyword("c").occurrences(1).build();
 
       when(keywordClassificationHistoryRepo.findById(1L)).thenReturn(Optional.of(activityKw));
       when(keywordClassificationHistoryRepo.findById(99L)).thenReturn(Optional.empty());
       when(keywordPayerHistoryRepo.findById(2L)).thenReturn(Optional.of(payerKw));
       when(keywordPayerHistoryRepo.findById(99L)).thenReturn(Optional.empty());
-      when(keywordPropertyHistoryRepo.findById(3L)).thenReturn(Optional.of(propKw));
-      when(keywordPropertyHistoryRepo.findById(99L)).thenReturn(Optional.empty());
 
       assertThat(service.deleteActivityKeyword(1L)).isTrue();
       assertThat(service.deleteActivityKeyword(99L)).isFalse();
@@ -551,11 +558,6 @@ class JpaClassificationHistoryTest {
       assertThat(service.deleteCounterpartyKeyword(99L)).isFalse();
       assertThat(service.deleteCounterpartyKeyword(null)).isFalse();
       verify(keywordPayerHistoryRepo).delete(payerKw);
-
-      assertThat(service.deletePropertyKeyword(3L)).isTrue();
-      assertThat(service.deletePropertyKeyword(99L)).isFalse();
-      assertThat(service.deletePropertyKeyword(null)).isFalse();
-      verify(keywordPropertyHistoryRepo).delete(propKw);
     }
   }
 

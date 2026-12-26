@@ -152,24 +152,11 @@ public class OutlookService {
   }
 
   /**
-   * Moves the Outlook message to the configured destination folder when auto-move is enabled.
+   * Moves the message to the configured folder when auto-move is enabled. The original legacy ID is
+   * kept, because the ledger and inbox refer to the message by it.
    *
-   * @return the original persisted message ID after a move, or empty if no move was needed. The
-   *     immutable identity remains available through {@link #moveEmailIdentityIfConfigured(String)}
-   *     without overwriting the legacy source ID.
+   * @return the move, or empty when auto-move is off
    */
-  public Optional<String> moveEmailIfConfigured(String messageId) {
-    return moveEmailIdentityIfConfigured(messageId)
-        .filter(result -> result.status() == OutlookMoveResult.Status.MOVED)
-        .map(ignored -> messageId);
-  }
-
-  /** Returns a completed move, including the immutable ID, without rewriting the legacy ID. */
-  public Optional<OutlookMoveResult> moveEmailIdentityIfConfigured(String messageId) {
-    return moveEmailIdentityIfConfigured(OutlookMessageIdentity.unresolved(messageId));
-  }
-
-  /** Moves by durable identity while retaining the original legacy ID for compatibility. */
   public Optional<OutlookMoveResult> moveEmailIdentityIfConfigured(
       OutlookMessageIdentity messageIdentity) {
     return outlookSettingsRepository

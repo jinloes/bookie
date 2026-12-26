@@ -9,10 +9,9 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Kicks the durable job relay once the transaction that scheduled a job has committed. Not an
- * {@code @ApplicationModuleListener}: its REQUIRES_NEW transaction would wrap the relay, delaying
- * the bind commit past the JobRunr enqueue. A lost kick is recovered by the scheduled relay, or on
- * demand by the next recovery drain.
+ * Starts the job drain once the transaction that scheduled a job has committed. Not an
+ * {@code @ApplicationModuleListener}: its REQUIRES_NEW transaction would wrap the drain. A lost
+ * kick is recovered by the next kick, retry timer or startup.
  */
 @Component
 @RequiredArgsConstructor

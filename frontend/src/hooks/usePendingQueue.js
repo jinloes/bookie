@@ -10,7 +10,7 @@ const POLL_WHILE_PROCESSING_MS = 5000;
 // need to poll. But a single missed SSE event (dropped connection, reconnect race, backgrounded
 // tab) would otherwise leave a transient item stuck forever with no self-healing. Poll while
 // any item is still received, queued or processing as a safety net; stop once nothing is in
-// flight so we don't hammer the backend during normal use. The poll is also bounded: after two
+// flight so we don't hammer the backend during normal use. The poll is also bounded: after four
 // minutes without a state change it stops so an auto-pausing database can sleep, and resumes on
 // window focus or the next SSE event.
 function refetchWhileProcessing(query) {

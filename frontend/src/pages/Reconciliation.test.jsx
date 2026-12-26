@@ -8,11 +8,11 @@ vi.mock('../api/index.js', () => ({
   listReceipts: vi.fn(),
   getOutlookStatus: vi.fn(),
   getInboxItems: vi.fn(),
-  getTransactions: vi.fn(),
+  getTransactionsNeedingClassification: vi.fn(),
 }));
 const mockListReceipts = vi.mocked(api.listReceipts);
 const mockGetInboxItems = vi.mocked(api.getInboxItems);
-const mockGetTransactions = vi.mocked(api.getTransactions);
+const mockNeedingClassification = vi.mocked(api.getTransactionsNeedingClassification);
 
 import Reconciliation from './Reconciliation.jsx';
 
@@ -21,7 +21,7 @@ describe('Reconciliation', () => {
     vi.clearAllMocks();
     vi.mocked(api.getOutlookStatus).mockResolvedValue({ connected: true });
     mockListReceipts.mockResolvedValue([]);
-    mockGetTransactions.mockResolvedValue([]);
+    mockNeedingClassification.mockResolvedValue([]);
   });
 
   it('shows an error with Retry instead of a false all-clear when the inbox fails to load', async () => {
@@ -51,7 +51,7 @@ describe('Reconciliation', () => {
 
   it('surfaces ledger transactions on NEEDS_CLASSIFICATION with links to Income and Expenses', async () => {
     mockGetInboxItems.mockResolvedValue([]);
-    mockGetTransactions.mockResolvedValue([
+    mockNeedingClassification.mockResolvedValue([
       {
         id: 501,
         direction: 'EXPENSE',

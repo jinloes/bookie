@@ -18,9 +18,6 @@ public interface BackgroundWorkControl {
    */
   boolean drainUntilIdle(Duration timeout);
 
-  /**
-   * Returns unfinished jobs bound to engine executions to the unbound queue, so they run again
-   * after a restore replaced the rows the engine knew about.
-   */
-  int releaseEngineBindings();
+  /** Makes leased but unfinished jobs due again, so they run after a restore replaced them. */
+  int releaseLeases();
 }

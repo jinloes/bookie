@@ -154,7 +154,7 @@ class MicrosoftGraphOutlookAdapterTest {
         });
 
     OutlookMoveResult result =
-        adapter.moveToFolder(OutlookMessageIdentity.unresolved("legacy-1"), "destination-folder");
+        adapter.moveToFolder(new OutlookMessageIdentity("legacy-1", null), "destination-folder");
 
     assertThat(result.status()).isEqualTo(OutlookMoveResult.Status.MOVED);
     assertThat(result.identity()).isEqualTo(new OutlookMessageIdentity("legacy-1", "immutable-1"));
@@ -175,7 +175,7 @@ class MicrosoftGraphOutlookAdapterTest {
         .thenReturn(response(message("immutable-1", "destination-folder")));
 
     OutlookMoveResult result =
-        adapter.moveToFolder(OutlookMessageIdentity.unresolved("legacy-1"), "destination-folder");
+        adapter.moveToFolder(new OutlookMessageIdentity("legacy-1", null), "destination-folder");
 
     assertThat(result.status()).isEqualTo(OutlookMoveResult.Status.ALREADY_AT_DESTINATION);
     assertThat(result.identity()).isEqualTo(new OutlookMessageIdentity("legacy-1", "immutable-1"));

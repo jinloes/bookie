@@ -39,6 +39,14 @@ public class TransactionController {
     return rows.stream().map(TransactionResponse::from).toList();
   }
 
+  @Operation(operationId = "getTransactionsNeedingClassification")
+  @GetMapping("/needs-classification")
+  public List<TransactionResponse> getNeedingClassification() {
+    return transactionService.findNeedingClassification().stream()
+        .map(TransactionResponse::from)
+        .toList();
+  }
+
   @Operation(operationId = "getTransactionYears")
   @GetMapping("/years")
   public List<Integer> getYears(@RequestParam(required = false) TransactionDirection direction) {

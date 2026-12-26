@@ -25,6 +25,7 @@ If a caller of the API leaves out `direction`, only income is imported.
 | Part | File |
 | --- | --- |
 | Bank import | `intake/sources/BankImportService.java` |
+| Lookups shared by both imports | `intake/sources/StatementLookups.java` |
 | Venmo import | `intake/sources/VenmoImportService.java` |
 | OFX/QFX reader | `integrations/bank/OfxStatementInputAdapter.java` |
 | Venmo CSV reader | `integrations/venmo/VenmoCsvInputAdapter.java` |
@@ -42,7 +43,7 @@ If a caller of the API leaves out `direction`, only income is imported.
 
 1. **Categories are never learned.** Rows always get the activity's default category, and saving
    them does not teach Bookie anything about their descriptions.
-2. **About ten queries per imported row**, with nothing looked up in bulk.
+2. **Each new counterparty name costs up to three queries**, and each imported row is saved on its own.
 3. **One database transaction covers the whole file.** For Venmo that includes the OneDrive upload
    and move.
 4. **A Venmo CSV is filed under its earliest year**, even if it covers two.
@@ -54,6 +55,10 @@ If a caller of the API leaves out `direction`, only income is imported.
 | Option | Improves | Cost or risk |
 | --- | --- | --- |
 | Learn from statement descriptions the way emails learn from keywords | Fewer category fixes on repeat merchants | Bank descriptions are noisy and need cleaning first |
-| Look up existing rows, counterparties and history in bulk | Fewer queries, mostly helping Azure SQL | More complex import code |
 | Upload the Venmo CSV in a job after the import commits | No network call inside a transaction | The attachment appears slightly later |
 | Add a CSV format with user-chosen columns | Supports more banks | Needs a mapping screen and a way to detect duplicates without bank IDs |
+
+## Decisions
+
+- **2026-12-25: Look up each thing once per file.** Rows already imported are found in one step, and
+  each name, property and default category only once. Before, every row ran about ten queries.

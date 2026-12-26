@@ -73,6 +73,18 @@ interface FinancialTransactionRepository extends JpaRepository<FinancialTransact
       @Param("to") LocalDate to,
       Sort sort);
 
+  @EntityGraph(
+      attributePaths = {
+        "activity",
+        "activity.owner",
+        "activity.property",
+        "neutralCategory",
+        "attachments",
+        "importReferences"
+      })
+  List<FinancialTransaction> findAllByActivitySystemKeyAndDeletedAtIsNull(
+      String systemKey, Sort sort);
+
   @EntityGraph(attributePaths = {"activity", "neutralCategory"})
   List<FinancialTransaction> findAllByDateBetweenAndDeletedAtIsNull(
       LocalDate from, LocalDate to, Sort sort);

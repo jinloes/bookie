@@ -35,6 +35,8 @@ import com.bookie.intake.domain.BackgroundJob;
 import com.bookie.intake.domain.BackgroundJobState;
 import com.bookie.intake.domain.BackgroundJobType;
 import com.bookie.intake.domain.ExternalSyncState;
+import com.bookie.intake.domain.InboxArtifact;
+import com.bookie.intake.domain.InboxArtifactType;
 import com.bookie.intake.domain.InboxItem;
 import com.bookie.intake.domain.InboxState;
 import com.bookie.ledger.domain.ExpenseSource;
@@ -42,7 +44,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -77,13 +78,14 @@ class InboxControllerTest {
     void exposesActiveItemsWithProposalAndResolvedCatalogReferences() throws Exception {
       when(queryService.findActive()).thenReturn(List.of(readyItem()));
       when(activityCatalog.findAll()).thenReturn(List.of(activity()));
-      when(categoryCatalog.findById(40L)).thenReturn(Optional.of(category()));
+      when(categoryCatalog.findAll()).thenReturn(List.of(category()));
 
       mockMvc
           .perform(get("/api/v2/inbox"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$[0].id").value(2))
           .andExpect(jsonPath("$[0].sourceId").value("receipt-file"))
+          .andExpect(jsonPath("$[0].outlookMessageId").value(nullValue()))
           .andExpect(jsonPath("$[0].state").value("READY"))
           .andExpect(jsonPath("$[0].proposedDirection").value("EXPENSE"))
           .andExpect(jsonPath("$[0].amount").value(12.34))
@@ -103,6 +105,34 @@ class InboxControllerTest {
     }
 
     @Test
+    void saysWhichMessageAnAttachmentCameFrom() throws Exception {
+      InboxItem attachment = item();
+      attachment.setSourceId("outlook-attachment:abc");
+      attachment.addArtifact(
+          InboxArtifact.builder()
+              .type(InboxArtifactType.OUTLOOK_EMAIL)
+              .externalId("message-1")
+              .build());
+      when(queryService.findActive()).thenReturn(List.of(attachment));
+
+      mockMvc
+          .perform(get("/api/v2/inbox"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$[0].outlookMessageId").value("message-1"));
+    }
+
+    @Test
+    void looksUpNoCatalogForAnEmptyQueue() throws Exception {
+      when(queryService.findActive()).thenReturn(List.of());
+
+      mockMvc
+          .perform(get("/api/v2/inbox"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$").isEmpty());
+      verifyNoInteractions(activityCatalog, categoryCatalog);
+    }
+
+    @Test
     void leavesUnresolvedCatalogReferencesEmpty() throws Exception {
       when(queryService.findActive()).thenReturn(List.of(item()));
       when(activityCatalog.findAll()).thenReturn(List.of());
@@ -111,10 +141,10 @@ class InboxControllerTest {
           .perform(get("/api/v2/inbox"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$[0].sourceId").value("legacy-message"))
+          .andExpect(jsonPath("$[0].outlookMessageId").value("legacy-message"))
           .andExpect(jsonPath("$[0].activity").value(nullValue()))
           .andExpect(jsonPath("$[0].category").value(nullValue()))
           .andExpect(jsonPath("$[0].externalSyncState").value("MANUAL_REVIEW"));
-      verifyNoInteractions(categoryCatalog);
     }
   }
 

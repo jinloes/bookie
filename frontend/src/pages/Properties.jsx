@@ -14,22 +14,19 @@ import {
   Text,
   ActionIcon,
   Badge,
-  Tooltip,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
-import { IconPencil, IconTrash, IconX, IconSearch, IconInfoCircle } from '@tabler/icons-react';
+import { IconPencil, IconTrash, IconX, IconSearch } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSessionState } from '../hooks/useSessionState.js';
-import { useDeleteKeywordRule } from '../hooks/useDeleteKeywordRule.js';
 import {
   getProperties,
   createProperty,
   updateProperty,
   deleteProperty,
   getPropertyTypes,
-  getPropertyKeywords,
 } from '../api/index.js';
 import CollapsibleBadges from '../components/CollapsibleBadges.jsx';
 import { getErrorMessage } from '../utils/errors.js';
@@ -41,7 +38,6 @@ const EMPTY_FORM = { name: '', address: '', type: 'SINGLE_FAMILY', notes: '', ac
 
 export default function Properties() {
   const queryClient = useQueryClient();
-  const { deleteKeywordRule } = useDeleteKeywordRule('property');
   const {
     data: properties = [],
     isLoading,
@@ -55,21 +51,6 @@ export default function Properties() {
     queryKey: queryKeys.propertyTypes,
     queryFn: getPropertyTypes,
   });
-  const { data: keywordsRaw = [] } = useQuery({
-    queryKey: queryKeys.propertyKeywords,
-    queryFn: getPropertyKeywords,
-  });
-
-  const keywordsByProperty = useMemo(() => {
-    const map = {};
-    keywordsRaw.forEach((r) => {
-      const id = r.property?.id;
-      if (id == null) return;
-      if (!map[id]) map[id] = [];
-      map[id].push(r);
-    });
-    return map;
-  }, [keywordsRaw]);
 
   const form = useForm({
     initialValues: EMPTY_FORM,
@@ -307,32 +288,13 @@ export default function Properties() {
               {['Name', 'Address', 'Type', 'Notes', 'Accounts'].map((h) => (
                 <Table.Th key={h}>{h}</Table.Th>
               ))}
-              <Table.Th>
-                <Group gap={4} wrap="nowrap">
-                  Auto-matched
-                  <Tooltip
-                    label="Terms automatically learned from processed emails. Used to identify this property in future transactions. Hover each term to see how many times it has been matched."
-                    multiline
-                    w={280}
-                  >
-                    <IconInfoCircle
-                      size={13}
-                      style={{
-                        color: 'var(--mantine-color-gray-4)',
-                        cursor: 'help',
-                        flexShrink: 0,
-                      }}
-                    />
-                  </Tooltip>
-                </Group>
-              </Table.Th>
               <Table.Th>Actions</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {visibleProperties.length === 0 ? (
               <Table.Tr>
-                <Table.Td colSpan={7}>
+                <Table.Td colSpan={6}>
                   <Stack align="center" gap={4} py="xl">
                     <Text ta="center" c="dimmed" size="sm">
                       {filterText ? 'No properties match the current search' : 'No properties yet'}
@@ -369,20 +331,6 @@ export default function Properties() {
                       color="gray"
                       getKey={(a) => a}
                       getLabel={(a) => a}
-                    />
-                  </Table.Td>
-                  <Table.Td>
-                    <CollapsibleBadges
-                      items={keywordsByProperty[p.id]}
-                      color="gray"
-                      variant="dot"
-                      getKey={(k) => k.id ?? k.keyword}
-                      getLabel={(k) => k.keyword}
-                      getTitle={(k) =>
-                        `${k.occurrences} occurrence${k.occurrences !== 1 ? 's' : ''}`
-                      }
-                      onRemove={(k) => deleteKeywordRule(k)}
-                      getRemoveLabel={(k) => `Remove keyword ${k.keyword}`}
                     />
                   </Table.Td>
                   <Table.Td>

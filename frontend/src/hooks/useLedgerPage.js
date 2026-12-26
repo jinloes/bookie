@@ -33,7 +33,10 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
   const [showForm, setShowForm] = useState(false);
   const [saveError, setSaveError] = useState(null);
 
-  const [filterYear, setFilterYear] = useSessionState(`${storagePrefix}.filterYear`, null);
+  // Starts on the current year so opening the page does not load the full history. An empty string
+  // means all years; null would fall back to this default on the next visit.
+  const currentYear = todayISO().slice(0, 4);
+  const [filterYear, setFilterYear] = useSessionState(`${storagePrefix}.filterYear`, currentYear);
   const [filterText, setFilterText] = useSessionState(`${storagePrefix}.filterText`, '');
   const [filterPropertyId, setFilterPropertyId] = useSessionState(
     `${storagePrefix}.filterPropertyId`,
@@ -51,7 +54,7 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
     error: loadError,
     refetch: retryLoad,
   } = useQuery({
-    queryKey: queryKeys.transactionsByDirection(direction, filterYear),
+    queryKey: queryKeys.transactionsByDirection(direction, filterYear || null),
     queryFn: () =>
       getTransactions({
         direction,
@@ -135,7 +138,7 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
   );
   const clearCommonFilters = () => {
     setFilterText('');
-    setFilterYear(null);
+    setFilterYear(currentYear);
     setFilterPropertyId(null);
     setFilterActivityId(null);
     setFilterOwnerId(null);
@@ -172,8 +175,8 @@ export function useLedgerPage({ direction, storagePrefix, form, deleteConfig }) 
     commonFilters: {
       text: filterText,
       setText: setFilterText,
-      year: filterYear,
-      setYear: setFilterYear,
+      year: filterYear || null,
+      setYear: (year) => setFilterYear(year ?? ''),
       yearOptions,
       propertyId: filterPropertyId,
       setPropertyId: setFilterPropertyId,

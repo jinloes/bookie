@@ -4,9 +4,6 @@ import com.bookie.datalifecycle.portable.BackupEncryption;
 import com.bookie.datalifecycle.portable.PortableBackupArchive;
 import com.bookie.datalifecycle.portable.PortableBackupExporter;
 import com.bookie.datalifecycle.portable.PortableBackupImporter;
-import com.bookie.datalifecycle.restore.RestoreJournal;
-import com.bookie.datalifecycle.restore.RestoreState;
-import com.bookie.datalifecycle.restore.ShadowRestoreService;
 import com.bookie.integrations.IntegrationException;
 import com.bookie.integrations.IntegrationFailureKind;
 import com.bookie.integrations.onedrive.OneDriveItem;
@@ -14,13 +11,14 @@ import com.bookie.integrations.onedrive.OneDrivePort;
 import com.bookie.integrations.outlook.OutlookAuthorization;
 import com.bookie.util.BackgroundWorkControl;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
-import javax.sql.DataSource;
 import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -39,50 +37,46 @@ public class BackupService {
   static final String BACKUP_FOLDER = "bookie/backups";
   static final String PRE_MIGRATION_FOLDER = "pre-migration";
   static final String ROLLBACK_FOLDER = "rollback";
+  static final String LAST_BACKUP_FILE = "last-backup";
   static final int RETAINED_DAILY_BACKUPS = 30;
   static final Duration STALE_AFTER = Duration.ofHours(24);
-  static final String SQL_SERVER = "sqlserver";
 
   private final Clock clock;
   private final OneDrivePort oneDrive;
   private final OutlookAuthorization outlookAuthorization;
   private final BackupEncryption encryption;
-  private final WriteFreeze writeFreeze;
-  private final String vendor;
-  private final Path dataDirectory;
+  private final PreMigrationBackup preMigrationBackup;
+  private final Path lastBackupFile;
   private final BackupStorageOperations storage;
   private final BackupRestoreCoordinator restoreCoordinator;
 
-  /** In-process record of the newest verified portable backup; startup always takes one. */
-  private volatile Instant lastDailyBackupAttempt;
+  /** When this machine last tried a scheduled backup, or finished one in an earlier session. */
+  private volatile Instant lastBackupAttempt;
 
   @Builder
   public BackupService(
       Clock clock,
-      DataSource dataSource,
       OneDrivePort oneDrive,
       OutlookAuthorization outlookAuthorization,
-      ShadowRestoreService shadowRestoreService,
       PortableBackupExporter exporter,
       PortableBackupImporter importer,
       PortableBackupArchive archiveFormat,
       BackupEncryption encryption,
+      PreMigrationBackup preMigrationBackup,
       WriteFreeze writeFreeze,
       BackgroundWorkControl backgroundWork,
-      @Value("${bookie.db.vendor:h2}") String vendor,
       @Value("${bookie.data-dir}") Path dataDirectory,
+      @Value("${bookie.restore.max-bytes:524288000}") long maxRestoreBytes,
       @Value("${bookie.backup.drain-timeout:PT5M}") Duration drainTimeout) {
     this.clock = clock;
     this.oneDrive = oneDrive;
     this.outlookAuthorization = outlookAuthorization;
     this.encryption = encryption;
-    this.writeFreeze = writeFreeze;
-    this.vendor = vendor;
-    this.dataDirectory = dataDirectory;
+    this.preMigrationBackup = preMigrationBackup;
+    this.lastBackupFile = dataDirectory.resolve(LAST_BACKUP_FILE);
     this.storage =
         BackupStorageOperations.builder()
             .clock(clock)
-            .dataSource(dataSource)
             .oneDrive(oneDrive)
             .exporter(exporter)
             .archiveFormat(archiveFormat)
@@ -91,42 +85,42 @@ public class BackupService {
     this.restoreCoordinator =
         BackupRestoreCoordinator.builder()
             .oneDrive(oneDrive)
-            .shadowRestoreService(shadowRestoreService)
             .importer(importer)
-            .archiveFormat(archiveFormat)
             .encryption(encryption)
             .writeFreeze(writeFreeze)
             .backgroundWork(backgroundWork)
             .storage(this.storage)
-            .sqlServer(SQL_SERVER.equals(vendor))
+            .maxRestoreBytes(maxRestoreBytes)
             .drainTimeout(drainTimeout)
             .build();
   }
 
-  /** Takes an encrypted portable backup at startup when the backup key and Outlook are ready. */
+  /**
+   * Uploads any backup made before a database upgrade, then takes the daily backup if this machine
+   * has not finished one in the last day.
+   */
   @EventListener(ApplicationReadyEvent.class)
   public void startupBackup() {
-    dailyPortableBackup("Startup");
+    uploadPreMigrationBackups();
+    lastBackupAttempt = readLastBackup().orElse(null);
+    backUpIfStale("Startup");
   }
 
   /**
-   * Takes an encrypted portable backup once this process's last daily-backup attempt is over a day
-   * old. The check touches neither OneDrive nor the database, and keying it on attempts rather than
-   * successes means a skipped or failing backup wakes a paused database at most once a day instead
-   * of every hour.
+   * Takes the daily backup once the last attempt is over a day old. The check touches neither
+   * OneDrive nor the database, and counting attempts rather than successes means a failing backup
+   * wakes a paused database at most once a day instead of every hour.
    */
   @Scheduled(cron = "0 0 * * * *")
   public void hourlyCheck() {
-    Instant last = lastDailyBackupAttempt;
-    if (last == null || last.isBefore(clock.instant().minus(STALE_AFTER))) {
-      dailyPortableBackup("Hourly");
-    }
+    backUpIfStale("Hourly");
   }
 
   /** Creates an on-demand encrypted portable backup ({@code .bookiebak}) and prunes old dailies. */
   public BackupFile backup() throws IOException {
-    BackupFile file = storage.portableBackup(BACKUP_FOLDER, "bookie-");
-    pruneDailyBackups();
+    BackupFile file = storage.portableBackup("bookie-");
+    storage.pruneDailyBackups();
+    recordBackup();
     return file;
   }
 
@@ -140,45 +134,7 @@ public class BackupService {
   }
 
   public BackupStatus status() throws IOException {
-    return new BackupStatus(vendor, writeFreeze.isFrozen(), encryption.isKeyConfirmed());
-  }
-
-  /**
-   * Freezes writes, drains intake work, then writes a verified portable archive and {@code .sql}
-   * script (both encrypted) to OneDrive and plaintext copies plus an H2 file backup locally. H2
-   * mode only. The freeze stays on until a portable restore commits or the user lifts it.
-   */
-  public PreMigrationResult preMigrationBackup() throws IOException {
-    if (isSqlServer()) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Pre-migration backups are only taken from the local H2 database");
-    }
-    requireBackupPreconditions();
-    writeFreeze.freeze();
-    restoreCoordinator.drainOrFail();
-    return storage.writePreMigrationBackups(dataDirectory);
-  }
-
-  /**
-   * Freezes writes, drains intake work, and writes a verified encrypted portable archive to the
-   * rollback folder. SQL Server mode only.
-   */
-  public BackupFile rollbackBackup() throws IOException {
-    if (!isSqlServer()) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Rollback backups are only taken from the SQL Server database");
-    }
-    requireBackupPreconditions();
-    writeFreeze.freeze();
-    restoreCoordinator.drainOrFail();
-    BackupFile file =
-        storage.portableBackup(BACKUP_FOLDER + "/" + ROLLBACK_FOLDER, "bookie-rollback-");
-    log.warn("Rollback backup completed; writes stay frozen: {}", file.name());
-    return file;
-  }
-
-  public void liftFreeze() {
-    writeFreeze.lift();
+    return new BackupStatus(encryption.isKeyConfirmed());
   }
 
   /** Returns the backup key once, until the user confirms saving it. */
@@ -194,49 +150,79 @@ public class BackupService {
     encryption.confirmKey();
   }
 
-  /**
-   * Restores a OneDrive backup. Encrypted portable archives replace all data in place after a
-   * safety backup; legacy {@code .sql} scripts are staged in a shadow H2 database (H2 mode only).
-   */
+  /** Replaces all data with a OneDrive backup after taking a safety backup. */
   public RestoreResult restore(String fileId) throws IOException {
-    return restore(fileId, false);
+    return restoreCoordinator.restore(fileId);
   }
 
-  public RestoreResult restore(String fileId, boolean allowUnsignedLegacySql) throws IOException {
-    return restoreCoordinator.restore(fileId, allowUnsignedLegacySql);
-  }
-
-  public RestoreResult restoreStatus() throws IOException {
-    return restoreCoordinator.restoreStatus();
-  }
-
-  /** Deletes encrypted root backups beyond the newest {@link #RETAINED_DAILY_BACKUPS}. */
-  void pruneDailyBackups() {
-    storage.pruneDailyBackups();
-  }
-
-  private void dailyPortableBackup(String trigger) {
+  private void backUpIfStale(String trigger) {
+    Instant last = lastBackupAttempt;
+    Instant now = clock.instant();
+    if (last != null && !last.isAfter(now) && !last.isBefore(now.minus(STALE_AFTER))) {
+      return;
+    }
     try {
       if (!encryption.isKeyConfirmed()) {
         log.warn("{} portable backup skipped: confirm the backup key on the Backup page", trigger);
         return;
       }
       // Checking the Outlook connection reads the token cache from the database.
-      lastDailyBackupAttempt = clock.instant();
+      lastBackupAttempt = now;
       if (!outlookAuthorization.isConnected()) {
         return;
       }
-      BackupFile file = storage.portableBackup(BACKUP_FOLDER, "bookie-");
-      pruneDailyBackups();
+      BackupFile file = backup();
       log.info("{} portable backup completed: {}", trigger, file.name());
     } catch (Exception e) {
-      Optional<String> reconnectReason = reconnectRequiredReason(e);
-      if (reconnectReason.isPresent()) {
-        log.warn("{} portable backup skipped: {}", trigger, reconnectReason.get());
+      logFailure(trigger + " portable backup", e);
+    }
+  }
+
+  private void uploadPreMigrationBackups() {
+    try {
+      List<Path> waiting = preMigrationBackup.waiting();
+      if (waiting.isEmpty() || !outlookAuthorization.isConnected()) {
         return;
       }
-      log.error("{} portable backup failed", trigger, e);
+      for (Path file : waiting) {
+        storage.uploadPreMigrationBackup(file);
+        Files.delete(file);
+        log.info("Uploaded the backup made before a database upgrade: {}", file.getFileName());
+      }
+    } catch (Exception e) {
+      logFailure("Upload of the backup made before a database upgrade", e);
     }
+  }
+
+  private Optional<Instant> readLastBackup() {
+    try {
+      return Files.exists(lastBackupFile)
+          ? Optional.of(Instant.parse(Files.readString(lastBackupFile).strip()))
+          : Optional.empty();
+    } catch (IOException | DateTimeParseException e) {
+      log.warn("Could not read when the last backup was made", e);
+      return Optional.empty();
+    }
+  }
+
+  private void recordBackup() {
+    Instant now = clock.instant();
+    lastBackupAttempt = now;
+    try {
+      Files.writeString(lastBackupFile, now.toString());
+    } catch (IOException e) {
+      // The backup itself succeeded; the next start only makes another one sooner than needed.
+      log.warn("Could not record when the last backup was made", e);
+    }
+  }
+
+  private static void logFailure(String action, Exception failure) {
+    Optional<String> reconnectReason = reconnectRequiredReason(failure);
+    if (reconnectReason.isPresent()) {
+      log.warn("{} skipped: {}", action, reconnectReason.get());
+      return;
+    }
+    log.error("{} failed", action, failure);
   }
 
   private static Optional<String> reconnectRequiredReason(Throwable error) {
@@ -253,23 +239,10 @@ public class BackupService {
     return Optional.empty();
   }
 
-  private void requireBackupPreconditions() throws IOException {
-    if (!encryption.isKeyConfirmed()) {
-      throw BackupStorageOperations.keyNotConfirmed();
-    }
-    if (!outlookAuthorization.isConnected()) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Connect Outlook so backups can be uploaded to OneDrive");
-    }
-  }
-
-  private boolean isSqlServer() {
-    return SQL_SERVER.equals(vendor);
-  }
-
   /** Where a backup came from, so the Backup page can label it. */
   public enum BackupCategory {
     PORTABLE,
+    /** An unencrypted script of the retired local database, which can only be deleted. */
     LEGACY,
     PRE_MIGRATION,
     ROLLBACK
@@ -278,69 +251,19 @@ public class BackupService {
   public record BackupFile(
       String id, String name, long size, String lastModified, BackupCategory category) {
 
-    static BackupFile from(OneDriveItem item) {
-      return from(
-          item,
-          BackupStorageOperations.isPortable(item)
-              ? BackupCategory.PORTABLE
-              : BackupCategory.LEGACY);
-    }
-
     static BackupFile from(OneDriveItem item, BackupCategory category) {
       return new BackupFile(
           item.id() != null ? item.id() : "",
           item.name() != null ? item.name() : "",
           item.size(),
           item.lastModified() != null ? item.lastModified() : "",
-          category);
+          BackupStorageOperations.isPortable(item) ? category : BackupCategory.LEGACY);
     }
   }
 
-  public record BackupStatus(String vendor, boolean frozen, boolean keyConfirmed) {}
-
-  public record PreMigrationResult(List<BackupFile> uploaded, String localDirectory) {}
+  public record BackupStatus(boolean keyConfirmed) {}
 
   public record BackupKey(String key) {}
 
-  public record RestoreResult(
-      String restoreId,
-      RestoreState state,
-      boolean restored,
-      boolean validated,
-      boolean restartRequired,
-      String message) {
-
-    static RestoreResult from(RestoreJournal journal) {
-      RestoreState state = journal.state();
-      boolean validated =
-          state == RestoreState.VALIDATED
-              || state == RestoreState.LIVE_RETAINED
-              || state == RestoreState.SHADOW_ACTIVATED
-              || state == RestoreState.POST_START_VALIDATED;
-      return new RestoreResult(
-          journal.restoreId(),
-          state,
-          state == RestoreState.POST_START_VALIDATED,
-          validated,
-          state == RestoreState.VALIDATED
-              || state == RestoreState.LIVE_RETAINED
-              || state == RestoreState.ROLLBACK_REQUIRED,
-          journal.message());
-    }
-
-    static RestoreResult idle() {
-      return new RestoreResult(
-          null, RestoreState.IDLE, false, false, false, "No restore is staged");
-    }
-
-    static RestoreResult portableRestored() {
-      return new RestoreResult(
-          null,
-          RestoreState.POST_START_VALIDATED,
-          true,
-          true,
-          false,
-          "Portable backup restored and verified; no restart is needed");
-    }
-  }
+  public record RestoreResult(String message) {}
 }

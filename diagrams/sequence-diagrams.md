@@ -10,8 +10,7 @@ sequenceDiagram
   actor User
   participant Tauri as Tauri host
   participant Backend as Spring Boot
-  participant Restore as Restore bootstrap
-  participant DB as H2
+  participant DB as Azure SQL
   participant UI as React WebView
   participant Supervisor as Backend supervisor
 
@@ -20,13 +19,13 @@ sequenceDiagram
   alt backend is not already available
     Tauri->>Backend: Spawn bundled runtime
   end
-  Backend->>Restore: Check durable restore journal before datasource startup
-  opt validated restore is pending
-    Restore->>DB: Atomically retain live DB and activate shadow DB
+  opt migrations are pending and the backup key is confirmed
+    Backend->>DB: Export every table
+    Backend->>Backend: Check, encrypt and keep the backup in the data directory
+    Note over Backend: If this fails, stop without upgrading
   end
-  Backend->>DB: Flyway migrate and validate schema
-  Backend->>Restore: Post-start integrity validation
-  Tauri->>Backend: Poll port / restore status until ready
+  Backend->>DB: Flyway migrate, Hibernate validates the schema
+  Tauri->>Backend: Check the port until it answers
   Backend-->>Tauri: Ready
   Tauri->>UI: Show main window
   Tauri->>Supervisor: Start release-mode supervision
@@ -50,7 +49,7 @@ sequenceDiagram
   participant Catalog as Catalog + classification
   participant API as TransactionController (/api/v2/transactions)
   participant Ledger as LedgerTransactionService
-  participant DB as H2
+  participant DB as Azure SQL
 
   User->>UI: Describe a transaction
   UI->>Agent: POST /api/agent/transaction
@@ -78,7 +77,7 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-  participant Poller as AutoImportPollingService
+  participant Import as AutoImportService
   participant Graph as Microsoft Graph
   participant Intake as Outlook/receipt intake service
   participant DB as Durable inbox + background_jobs
@@ -87,10 +86,11 @@ sequenceDiagram
   participant LLM as LLM gateway
   participant UI as Review queue
 
-  Poller->>Graph: List watched emails and configured receipt folders
-  Graph-->>Poller: Candidate messages, attachments, and files
-  loop each unseen target within poll budget
-    Poller->>Intake: Queue source identity
+  Note over Import: Once after startup, or on Check for new items
+  Import->>Graph: List watched emails and configured receipt folders
+  Graph-->>Import: Candidate messages, attachments, and files
+  loop each unseen target within the run's limit
+    Import->>Intake: Queue source identity
     rect rgb(235, 248, 235)
       Note over Intake,DB: One database transaction
       Intake->>DB: Create or reuse inbox item by (origin, source id)
@@ -132,7 +132,7 @@ sequenceDiagram
     Save->>Ledger: createFromInbox (validate, insert transaction; never files a receipt)
     Save->>Inbox: Mark item SAVED and persist MOVE_OUTLOOK / MOVE_RECEIPT job
   end
-  Save-->>Worker: After commit, the async kickoff listener triggers an outbox poll
+  Save-->>Worker: After commit, the async kickoff listener starts the job drain
   Save-->>UI: Return saved inbox item
   UI->>UI: Refresh inbox, transactions, and reports
 
@@ -170,7 +170,7 @@ sequenceDiagram
     Filing->>Jobs: Insert inbox-less MOVE_RECEIPT job (source_external_id, target_year)
   end
   API-->>UI: Saved transaction (receipt may not be filed yet)
-  Filing-->>Worker: After commit, BackgroundJobQueued triggers outbox poll
+  Filing-->>Worker: After commit, BackgroundJobQueued starts the job drain
   Worker->>Jobs: claimDue(MOVE_RECEIPT)
   Worker->>OneDrive: Move file into the tax-year folder (idempotent)
   alt move succeeds
@@ -201,8 +201,8 @@ sequenceDiagram
   Service->>Query: Query immutable aggregate totals
   Query->>Query: Aggregate active financial_transactions
   Query-->>Service: Totals by activity/category
-  Service->>Policy: Resolve effective profile and category mappings
-  Policy-->>Service: Included report lines or explicit parity error
+  Service->>Policy: Load the categories and lines of the tax form (tax-summary only)
+  Policy-->>Service: Form lines, or an error if the form has no rules
   Service-->>API: Cashflow or tax-summary result
   API-->>UI: Authoritative server-side report
 ```
@@ -213,43 +213,33 @@ sequenceDiagram
 sequenceDiagram
   actor User
   participant UI as Backup page
-  participant API as BackupController
+  participant Restore as BackupRestoreCoordinator
   participant OneDrive
-  participant Shadow as ShadowRestoreService
-  participant Journal as Durable restore journal
-  participant Tauri as Tauri host
-  participant Backend as Spring Boot
-  participant Bootstrap as RestoreBootstrap
-  participant Validator as PostRestoreValidator
+  participant Jobs as IntakeDrainer
+  participant Importer as PortableBackupImporter
+  participant DB as Azure SQL
 
-  User->>UI: Select backup and restore (confirming unsigned legacy .sql if LEGACY)
-  UI->>API: POST /api/backup/restore/{fileId}?allowUnsignedLegacySql=...
-  API->>OneDrive: Validate metadata and download bounded backup
-  API->>Shadow: Stage isolated shadow database
-  Shadow->>Shadow: Validate SQL safety (LegacySqlSafetyValidator), run Flyway, and verify integrity
-  Shadow->>Journal: Persist checksummed VALIDATED journal
-  API-->>UI: VALIDATED, restartRequired=true
-
-  alt packaged Tauri owns backend
-    UI->>Tauri: restart_backend_after_restore(restoreId)
-    Tauri->>Backend: POST /api/backup/restore/shutdown
-    Backend-->>Tauri: 202 Accepted, close datasource, exit
-    Tauri->>Backend: Start replacement process
-    Backend->>Bootstrap: Read journal before datasource creation
-    Bootstrap->>Bootstrap: Atomic live -> rollback, shadow -> live
-    Backend->>Validator: Capture and reconcile active integrity manifest
-    alt validation succeeds
-      Validator->>Journal: POST_START_VALIDATED
-      Backend-->>Tauri: Restore status ready
-      Tauri-->>UI: Restart complete
-    else validation fails
-      Validator->>Journal: ROLLBACK_REQUIRED
-      Backend--xTauri: Startup exits
-      Tauri->>Backend: Start bounded recovery attempt
-      Backend->>Bootstrap: Preserve failed candidate and reactivate rollback
-      Bootstrap->>Journal: ROLLED_BACK
+  User->>UI: Choose a backup and confirm
+  UI->>Restore: POST /api/backup/restore/{fileId}
+  Restore->>OneDrive: Check the item and download it
+  Restore->>Importer: Decrypt, verify, check the version can be restored
+  Restore->>Restore: Block changes (423)
+  Restore->>Jobs: Wait for running jobs
+  Restore->>OneDrive: Upload and verify a safety backup
+  Restore->>Importer: Import
+  rect rgb(235, 248, 235)
+    Note over Importer,DB: One database transaction
+    Importer->>DB: Drop tables, rebuild them at the backup's version
+    Importer->>DB: Insert rows, compare hashes and totals
+    opt backup is from an earlier version
+      Importer->>DB: Apply later migrations, check nothing was lost
     end
-  else browser or development mode
-    UI-->>User: Leave candidate staged and require manual backend restart
+    Importer->>DB: Check the tables, move identities past used IDs
   end
+  alt any step fails
+    DB-->>Restore: Roll back, data unchanged
+  end
+  Restore->>Restore: Allow changes again
+  Restore-->>UI: Result
+  UI->>UI: Reload all data
 ```

@@ -3,7 +3,6 @@ package com.bookie.intake;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
@@ -11,7 +10,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.bookie.catalog.category.domain.TransactionDirection;
-import com.bookie.intake.application.DurableBackgroundJobWorker;
 import com.bookie.intake.application.InboxCommands;
 import com.bookie.intake.application.SaveInboxItemCommand;
 import com.bookie.intake.domain.InboxItem;
@@ -21,6 +19,7 @@ import com.bookie.intake.sources.InboxItemCreationService;
 import com.bookie.ledger.application.LedgerTransactionInput;
 import com.bookie.ledger.application.LedgerTransactionService;
 import com.bookie.ledger.domain.ExpenseSource;
+import com.bookie.util.BackgroundWorkControl;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -67,15 +66,14 @@ class IntakeTransactionEventsIntegrationTest {
   @Autowired private JdbcTemplate jdbcTemplate;
   @Autowired private PlatformTransactionManager transactionManager;
   // A plain mock rather than a spy: listener threads outlive the context and retain the last mock
-  // they invoked, and a spy would pin every collaborator of the real worker. The configured worker
-  // is disabled, so its real kick does nothing either.
-  @MockitoBean private DurableBackgroundJobWorker worker;
+  // they invoked, and a spy would pin every collaborator of the real drainer.
+  @MockitoBean private BackgroundWorkControl workControl;
 
   @Nested
   class InboxKickoffs {
 
     @Test
-    void aSaveKicksTheRelayOnceOnlyAfterItsTransactionCommits() throws Exception {
+    void aSaveKicksTheDrainOnceOnlyAfterItsTransactionCommits() throws Exception {
       Long itemId = readyReceipt();
       CountDownLatch entered = new CountDownLatch(1);
       AtomicBoolean transactionActive = new AtomicBoolean(true);
@@ -86,8 +84,8 @@ class IntakeTransactionEventsIntegrationTest {
                 entered.countDown();
                 return null;
               })
-          .when(worker)
-          .runAvailableJob(any());
+          .when(workControl)
+          .requestDrain();
 
       transactionally(() -> {
         inboxCommands.save(itemId, saveCommand());
@@ -99,7 +97,7 @@ class IntakeTransactionEventsIntegrationTest {
       await()
           .during(Duration.ofMillis(500))
           .atMost(Duration.ofSeconds(2))
-          .untilAsserted(() -> verify(worker, times(1)).runAvailableJob(null));
+          .untilAsserted(() -> verify(workControl, times(1)).requestDrain());
     }
 
     @Test
@@ -116,7 +114,7 @@ class IntakeTransactionEventsIntegrationTest {
       await()
           .during(Duration.ofSeconds(1))
           .atMost(Duration.ofSeconds(2))
-          .untilAsserted(() -> verify(worker, never()).runAvailableJob(any()));
+          .untilAsserted(() -> verify(workControl, never()).requestDrain());
     }
 
     @Test
@@ -125,7 +123,7 @@ class IntakeTransactionEventsIntegrationTest {
           InboxItemCreationService.IntakeSource.of(
               "receipt-" + UUID.randomUUID(), ExpenseSource.RECEIPT, "queued.pdf"));
 
-      await().atMost(WAIT).untilAsserted(() -> verify(worker).runAvailableJob(null));
+      await().atMost(WAIT).untilAsserted(() -> verify(workControl).requestDrain());
     }
   }
 
@@ -145,10 +143,10 @@ class IntakeTransactionEventsIntegrationTest {
               assertThat(job.get("TARGET_YEAR")).isEqualTo(2026);
               assertThat(job.get("INBOX_ITEM_ID")).isNull();
             });
-        verify(worker, never()).runAvailableJob(any());
+        verify(workControl, never()).requestDrain();
       });
 
-      await().atMost(WAIT).untilAsserted(() -> verify(worker).runAvailableJob(null));
+      await().atMost(WAIT).untilAsserted(() -> verify(workControl).requestDrain());
       assertThat(moveJobs(driveItemId)).hasSize(1);
     }
 
@@ -163,7 +161,7 @@ class IntakeTransactionEventsIntegrationTest {
       await()
           .during(Duration.ofSeconds(1))
           .atMost(Duration.ofSeconds(2))
-          .untilAsserted(() -> verify(worker, never()).runAvailableJob(any()));
+          .untilAsserted(() -> verify(workControl, never()).requestDrain());
     }
 
     @Test
@@ -183,7 +181,7 @@ class IntakeTransactionEventsIntegrationTest {
       await()
           .during(Duration.ofSeconds(1))
           .atMost(Duration.ofSeconds(2))
-          .untilAsserted(() -> verify(worker, never()).runAvailableJob(any()));
+          .untilAsserted(() -> verify(workControl, never()).requestDrain());
     }
   }
 
@@ -212,8 +210,8 @@ class IntakeTransactionEventsIntegrationTest {
             .build(),
         List.of());
     // Let the item's parse kick finish so each test observes only its own kicks.
-    await().atMost(WAIT).untilAsserted(() -> verify(worker).runAvailableJob(null));
-    clearInvocations(worker);
+    await().atMost(WAIT).untilAsserted(() -> verify(workControl).requestDrain());
+    clearInvocations(workControl);
     return item.getId();
   }
 

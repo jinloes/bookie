@@ -1,6 +1,6 @@
 package com.bookie.datalifecycle.migration;
 
-import com.bookie.datalifecycle.portable.DatabaseVendorOperations;
+import com.bookie.datalifecycle.portable.SqlServerOperations;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -32,32 +32,32 @@ class MigrationSnapshotReader {
   private static final Set<String> REFERENCE_COLUMNS =
       Set.of("SOURCE_ID", "RECEIPT_ONE_DRIVE_ID", "RECEIPT_FILE_NAME");
 
-  List<TableDefinition> discoverTables(
-      Connection connection, DatabaseVendorOperations vendor, boolean includeEngineTables)
-      throws SQLException {
+  List<TableDefinition> discoverTables(Connection connection) throws SQLException {
     Map<String, List<ColumnDefinition>> columnsByTable = new TreeMap<>();
     DatabaseMetaData metadata = connection.getMetaData();
     try (ResultSet tables =
-        metadata.getTables(null, vendor.schema(), "%", new String[] {"BASE TABLE", "TABLE"})) {
+        metadata.getTables(null, SqlServerOperations.SCHEMA, "%", new String[] {"TABLE"})) {
       while (tables.next()) {
         String table = tables.getString("TABLE_NAME").toUpperCase(Locale.ROOT);
-        if (DatabaseVendorOperations.isBookieTable(table)
-            || (includeEngineTables
-                && table.startsWith(DatabaseVendorOperations.JOBRUNR_TABLE_PREFIX))) {
+        if (SqlServerOperations.isBookieTable(table)) {
           columnsByTable.put(table, new ArrayList<>());
         }
       }
     }
     for (Map.Entry<String, List<ColumnDefinition>> entry : columnsByTable.entrySet()) {
       try (ResultSet columns =
-          metadata.getColumns(null, vendor.schema(), vendor.physicalName(entry.getKey()), "%")) {
+          metadata.getColumns(
+              null,
+              SqlServerOperations.SCHEMA,
+              SqlServerOperations.physicalName(entry.getKey()),
+              "%")) {
         while (columns.next()) {
           entry
               .getValue()
               .add(
                   new ColumnDefinition(
                       columns.getString("COLUMN_NAME").toUpperCase(Locale.ROOT),
-                      DatabaseVendorOperations.typeFamily(
+                      SqlServerOperations.typeFamily(
                           columns.getInt("DATA_TYPE"), columns.getString("TYPE_NAME")),
                       columns.getInt("ORDINAL_POSITION")));
         }
@@ -68,7 +68,8 @@ class MigrationSnapshotReader {
     for (Map.Entry<String, List<ColumnDefinition>> entry : columnsByTable.entrySet()) {
       List<IndexedColumn> primaryKey = new ArrayList<>();
       try (ResultSet keys =
-          metadata.getPrimaryKeys(null, vendor.schema(), vendor.physicalName(entry.getKey()))) {
+          metadata.getPrimaryKeys(
+              null, SqlServerOperations.SCHEMA, SqlServerOperations.physicalName(entry.getKey()))) {
         while (keys.next()) {
           primaryKey.add(
               new IndexedColumn(
@@ -88,18 +89,17 @@ class MigrationSnapshotReader {
     return List.copyOf(definitions);
   }
 
-  TableSnapshot hashRows(
-      Connection connection, DatabaseVendorOperations vendor, TableDefinition table)
-      throws SQLException {
+  TableSnapshot hashRows(Connection connection, TableDefinition table) throws SQLException {
     List<String> hashes = new ArrayList<>();
     SortedMap<String, SortedMap<String, String>> preservedColumnHashes = new TreeMap<>();
     Map<String, Integer> identityOccurrences = new HashMap<>();
     String selectedColumns =
         table.columns().stream()
             .map(ColumnDefinition::name)
-            .map(vendor::quote)
+            .map(SqlServerOperations::quote)
             .collect(Collectors.joining(", "));
-    String sql = "SELECT " + selectedColumns + " FROM " + vendor.qualified(table.name());
+    String sql =
+        "SELECT " + selectedColumns + " FROM " + SqlServerOperations.qualified(table.name());
     try (var statement = connection.createStatement();
         ResultSet rows = statement.executeQuery(sql)) {
       while (rows.next()) {
@@ -134,8 +134,7 @@ class MigrationSnapshotReader {
     return new TableSnapshot(List.copyOf(hashes), preservedColumnHashes);
   }
 
-  SortedMap<String, Long> referenceCounts(
-      Connection connection, DatabaseVendorOperations vendor, TableDefinition table)
+  SortedMap<String, Long> referenceCounts(Connection connection, TableDefinition table)
       throws SQLException {
     SortedMap<String, Long> counts = new TreeMap<>();
     Set<String> columnNames =
@@ -144,9 +143,9 @@ class MigrationSnapshotReader {
       if (columnNames.contains(column)) {
         String sql =
             "SELECT COUNT(*) FROM "
-                + vendor.qualified(table.name())
+                + SqlServerOperations.qualified(table.name())
                 + " WHERE "
-                + vendor.quote(column)
+                + SqlServerOperations.quote(column)
                 + " IS NOT NULL";
         counts.put(table.name() + "." + column, MigrationDatabaseChecks.queryLong(connection, sql));
       }
@@ -155,18 +154,15 @@ class MigrationSnapshotReader {
       counts.put(
           table.name() + ".*",
           MigrationDatabaseChecks.queryLong(
-              connection, "SELECT COUNT(*) FROM " + vendor.qualified(table.name())));
+              connection, "SELECT COUNT(*) FROM " + SqlServerOperations.qualified(table.name())));
     }
     return counts;
   }
 
   String currentSchemaVersion(Connection connection) throws SQLException {
-    DatabaseVendorOperations vendor = DatabaseVendorOperations.of(connection);
-    if (!tableExists(connection, vendor, "FLYWAY_SCHEMA_HISTORY")) {
+    if (!tableExists(connection, "FLYWAY_SCHEMA_HISTORY")) {
       return MigrationIntegrityVerifier.UNVERSIONED;
     }
-    // Flyway creates its history table with lower-case quoted names on both vendors. Filtering in
-    // Java avoids vendor-specific boolean literals and row limits.
     String sql =
         """
         SELECT "version", "success"
@@ -212,9 +208,9 @@ class MigrationSnapshotReader {
     return value == null ? "<NULL>" : value;
   }
 
-  private static boolean tableExists(
-      Connection connection, DatabaseVendorOperations vendor, String table) throws SQLException {
-    try (ResultSet rows = connection.getMetaData().getTables(null, vendor.schema(), "%", null)) {
+  private static boolean tableExists(Connection connection, String table) throws SQLException {
+    try (ResultSet rows =
+        connection.getMetaData().getTables(null, SqlServerOperations.SCHEMA, "%", null)) {
       while (rows.next()) {
         if (table.equalsIgnoreCase(rows.getString("TABLE_NAME"))) {
           return true;

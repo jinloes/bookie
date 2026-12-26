@@ -12,8 +12,6 @@ public interface LedgerTransactionStore {
 
   Optional<FinancialTransaction> findActiveById(Long id);
 
-  Optional<FinancialTransaction> findAnyById(Long id);
-
   Optional<FinancialTransaction> findBySourceIdentity(String origin, String externalId);
 
   List<FinancialTransaction> findAllActive();
@@ -24,6 +22,8 @@ public interface LedgerTransactionStore {
       TransactionDirection direction, LocalDate from, LocalDate to);
 
   List<FinancialTransaction> findAllActiveByActivityId(Long activityId);
+
+  List<FinancialTransaction> findAllActiveByActivitySystemKey(String systemKey);
 
   List<FinancialTransaction> findAllActiveByCounterpartyId(Long counterpartyId);
 

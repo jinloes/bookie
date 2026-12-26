@@ -1,7 +1,6 @@
 # Bookie Product Overview
 
-Bookie is a local-first household financial-activity tracking desktop application for Windows,
-macOS, and Linux. It helps a household capture, classify, reconcile, and summarize income and
+Bookie is a household financial-activity tracking desktop application for Windows, macOS, and Linux. It helps a household capture, classify, reconcile, and summarize income and
 expenses across rental properties, employment, self-employment, and unclassified activity — without
 handing bank credentials to third-party aggregators or auto-committing unreviewed AI output.
 
@@ -11,9 +10,9 @@ build it, see [`docs/features/`](docs/features/README.md).
 
 ## Target User & Operating Model
 
-- **Single-household desktop app:** Built for one household's financial records on their own
-  machine(s), packaged as a standalone desktop app with a local file database by default and an
-  optional personal Azure SQL database for multi-machine access.
+- **Single-household desktop app:** Built for one household's financial records, packaged as a
+  standalone desktop app. The data lives in the household's own Azure SQL database (the free offer is
+  enough), so several of their computers can share it. Bookie needs an internet connection.
 - **Optional Microsoft 365 integration:** Connects to Outlook and OneDrive for automated email and
   receipt intake, post-save filing, and encrypted cloud backups, while remaining usable manually
   when disconnected.
@@ -22,8 +21,8 @@ build it, see [`docs/features/`](docs/features/README.md).
 
 - **Household Members & Activities:** Every transaction belongs to a financial activity owned by a
   household member. Each activity pairs an activity type (`Rental`, `Employment`,
-  `Self-Employment`, or system `Needs Classification`) with an effective-dated reporting profile
-  (`Schedule E`, `Schedule C`, `W-2`, or `None`).
+  `Self-Employment`, or system `Needs Classification`) with one tax treatment (`Schedule E`,
+  `Schedule C`, `W-2`, or `None`) that applies to every year.
 - **Properties:** Each rental property owns a dedicated Schedule E rental activity. Property
   attribution on transactions always derives from the selected rental activity rather than a
   separate property field.
@@ -37,9 +36,9 @@ build it, see [`docs/features/`](docs/features/README.md).
 
 ### 1. Capture & Intake
 
-- **Outlook Emails:** Scheduled/startup discovery from watched mail folders (optionally pinned to an
+- **Outlook Emails:** Discovery at startup and on request from watched mail folders (optionally pinned to an
   activity, or filtered to rental-tagged mail) plus manual selection on **Emails**.
-- **OneDrive Receipts:** Scheduled/startup discovery from an unfiled OneDrive folder plus manual
+- **OneDrive Receipts:** Discovery at startup and on request from an unfiled OneDrive folder plus manual
   PDF/image upload and OCR/text parsing under **Transactions → Receipts**.
 - **Statement Uploads:** Deterministic import of **Venmo CSV** and **Bank / Credit-Card OFX/QFX**
   statements from the Review Queue, Income, or Expenses tabs with direction filtering (`Both`,
@@ -83,8 +82,9 @@ build it, see [`docs/features/`](docs/features/README.md).
 - Manage rental properties, household members, financial activities, counterparties, and learned
   auto-match keyword associations (inspectable and deletable on Properties, Activities, and
   Counterparties).
-- **Backup:** Automatic (startup and daily) and on-demand AES-256-GCM encrypted portable backups to
-  OneDrive, with pre-validated restores and automatic safety/rollback protection.
+- **Backup:** AES-256-GCM encrypted backups to OneDrive, daily, on demand and before every database
+  upgrade. Backups from earlier versions stay restorable, a safety backup is made first, and a failed
+  restore changes nothing.
 - **Settings:** Configure Outlook connection, watched mail folders, post-save mail archive folder,
   OneDrive receipt folders, and desktop app updates.
 
@@ -100,7 +100,7 @@ build it, see [`docs/features/`](docs/features/README.md).
 3. **Lossless catalog lifecycle:** Deleting a property or counterparty never deletes ledger
    transactions or inbox items; affected records are safely reclassified to `Needs Classification`
    or detached.
-4. **Local ledger durability over external sync:** Saving a transaction commits the financial record
+4. **Ledger durability over external sync:** Saving a transaction commits the financial record
    first; Outlook mail moves and OneDrive receipt moves run asynchronously, verify identity and file
    checksums before mutating user storage, and surface sync failures for retry without losing saved
    transactions.

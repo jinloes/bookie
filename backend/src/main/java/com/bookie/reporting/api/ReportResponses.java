@@ -3,6 +3,7 @@ package com.bookie.reporting.api;
 import com.bookie.catalog.activity.api.FinancialActivityResponse;
 import com.bookie.catalog.category.api.FinancialCategoryResponse;
 import com.bookie.reporting.domain.ReportResults;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -56,10 +57,6 @@ public final class ReportResponses {
 
   public record CategoryTotalResponse(FinancialCategoryResponse category, BigDecimal total) {
 
-    private static CategoryTotalResponse from(ReportResults.CategoryTotal result) {
-      return from(result, "SCHEDULE_E");
-    }
-
     private static CategoryTotalResponse from(
         ReportResults.CategoryTotal result, String taxTreatment) {
       NeutralCategoryRef category =
@@ -87,63 +84,22 @@ public final class ReportResponses {
   }
 
   @Builder
-  public record ScheduleEActivityResponse(
-      FinancialActivityResponse activity,
-      BigDecimal rentalIncome,
-      BigDecimal expenses,
-      BigDecimal netIncome,
-      List<CategoryTotalResponse> categories) {
-
-    public ScheduleEActivityResponse {
-      categories = List.copyOf(categories);
-    }
-
-    private static ScheduleEActivityResponse from(ReportResults.ScheduleEActivity result) {
-      return ScheduleEActivityResponse.builder()
-          .activity(FinancialActivityResponse.from(result.activity()))
-          .rentalIncome(result.rentalIncome())
-          .expenses(result.expenses())
-          .netIncome(result.netIncome())
-          .categories(result.categories().stream().map(CategoryTotalResponse::from).toList())
-          .build();
-    }
-  }
-
-  @Builder
-  public record ScheduleEReportResponse(
-      int year,
-      BigDecimal rentalIncome,
-      BigDecimal expenses,
-      BigDecimal netIncome,
-      List<ScheduleEActivityResponse> activities) {
-
-    public ScheduleEReportResponse {
-      activities = List.copyOf(activities);
-    }
-
-    public static ScheduleEReportResponse from(ReportResults.ScheduleE result) {
-      return ScheduleEReportResponse.builder()
-          .year(result.year())
-          .rentalIncome(result.rentalIncome())
-          .expenses(result.expenses())
-          .netIncome(result.netIncome())
-          .activities(result.activities().stream().map(ScheduleEActivityResponse::from).toList())
-          .build();
-    }
-  }
-
-  @Builder
   public record TaxSummaryActivityResponse(
       FinancialActivityResponse activity,
       BigDecimal totalIncome,
       BigDecimal totalExpenses,
       BigDecimal netIncome,
       List<CategoryTotalResponse> incomeCategories,
-      List<CategoryTotalResponse> expenseCategories) {
+      List<CategoryTotalResponse> expenseCategories,
+      @Schema(
+              description =
+                  "Totals whose category is not on this tax form, so no other amount includes them")
+          List<CategoryTotalResponse> leftOutCategories) {
 
     public TaxSummaryActivityResponse {
       incomeCategories = List.copyOf(incomeCategories);
       expenseCategories = List.copyOf(expenseCategories);
+      leftOutCategories = List.copyOf(leftOutCategories);
     }
 
     private static TaxSummaryActivityResponse from(
@@ -160,6 +116,10 @@ public final class ReportResponses {
           .expenseCategories(
               result.expenseCategories().stream()
                   .map(cat -> CategoryTotalResponse.from(cat, taxTreatment))
+                  .toList())
+          .leftOutCategories(
+              result.leftOutCategories().stream()
+                  .map(cat -> CategoryTotalResponse.from(cat, null))
                   .toList())
           .build();
     }

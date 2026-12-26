@@ -5,9 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -19,13 +16,11 @@ import static org.mockito.Mockito.when;
 import com.bookie.datalifecycle.backup.BackupService.BackupCategory;
 import com.bookie.datalifecycle.backup.BackupService.BackupFile;
 import com.bookie.datalifecycle.backup.BackupService.RestoreResult;
+import com.bookie.datalifecycle.migration.MigrationIntegrityException;
 import com.bookie.datalifecycle.portable.BackupEncryption;
 import com.bookie.datalifecycle.portable.PortableBackupArchive;
 import com.bookie.datalifecycle.portable.PortableBackupExporter;
 import com.bookie.datalifecycle.portable.PortableBackupImporter;
-import com.bookie.datalifecycle.restore.RestoreJournal;
-import com.bookie.datalifecycle.restore.RestoreState;
-import com.bookie.datalifecycle.restore.ShadowRestoreService;
 import com.bookie.integrations.onedrive.OneDriveItem;
 import com.bookie.integrations.onedrive.OneDrivePort;
 import com.bookie.integrations.outlook.OutlookAuthorization;
@@ -37,9 +32,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,15 +45,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
-import javax.sql.DataSource;
-import org.h2.jdbcx.JdbcDataSource;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -72,64 +64,42 @@ class BackupServiceTest {
 
   private static final Instant NOW = Instant.parse("2026-09-22T19:00:00Z");
   private static final Duration DRAIN_TIMEOUT = Duration.ofSeconds(7);
+  private static final long MAX_RESTORE_BYTES = 1024;
 
   @TempDir Path dataDirectory;
 
-  @Mock private DataSource mockDataSource;
   @Mock private OutlookAuthorization outlook;
-  @Mock private ShadowRestoreService shadowRestoreService;
   @Mock private PortableBackupExporter exporter;
   @Mock private PortableBackupImporter importer;
   @Mock private PortableBackupArchive archiveFormat;
   @Mock private BackupEncryption encryption;
+  @Mock private PreMigrationBackup preMigrationBackup;
   @Mock private BackgroundWorkControl backgroundWork;
 
   private final MutableClock clock = new MutableClock(NOW);
   private final FakeOneDrive oneDrive = new FakeOneDrive();
-  private WriteFreeze writeFreeze;
+  private final WriteFreeze writeFreeze = new WriteFreeze();
 
-  @BeforeEach
-  void setUp() {
-    writeFreeze = new WriteFreeze(dataDirectory);
+  private BackupService service() {
+    return service(dataDirectory);
   }
 
-  private BackupService service(String vendor) {
-    return service(vendor, mockDataSource);
-  }
-
-  private BackupService service(String vendor, DataSource dataSource) {
-    return service(vendor, dataSource, dataDirectory);
-  }
-
-  private BackupService service(String vendor, DataSource dataSource, Path directory) {
+  private BackupService service(Path directory) {
     return BackupService.builder()
         .clock(clock)
-        .dataSource(dataSource)
         .oneDrive(oneDrive)
         .outlookAuthorization(outlook)
-        .shadowRestoreService(shadowRestoreService)
         .exporter(exporter)
         .importer(importer)
         .archiveFormat(archiveFormat)
         .encryption(encryption)
+        .preMigrationBackup(preMigrationBackup)
         .writeFreeze(writeFreeze)
         .backgroundWork(backgroundWork)
-        .vendor(vendor)
         .dataDirectory(directory)
+        .maxRestoreBytes(MAX_RESTORE_BYTES)
         .drainTimeout(DRAIN_TIMEOUT)
         .build();
-  }
-
-  private DataSource h2() throws SQLException {
-    JdbcDataSource dataSource = new JdbcDataSource();
-    dataSource.setURL("jdbc:h2:file:" + dataDirectory.resolve("db").toAbsolutePath());
-    dataSource.setUser("sa");
-    try (Connection connection = dataSource.getConnection();
-        Statement statement = connection.createStatement()) {
-      statement.execute("CREATE TABLE IF NOT EXISTS marker (note VARCHAR(20))");
-      statement.execute("INSERT INTO marker VALUES ('h2-script-row')");
-    }
-    return dataSource;
   }
 
   private void keyConfirmed() throws IOException {
@@ -178,33 +148,34 @@ class BackupServiceTest {
   }
 
   private static ResponseStatusException conflict(Throwable thrown) {
+    return assertStatus(thrown, HttpStatus.CONFLICT);
+  }
+
+  private static ResponseStatusException assertStatus(Throwable thrown, HttpStatus status) {
     assertThat(thrown).isInstanceOf(ResponseStatusException.class);
     ResponseStatusException exception = (ResponseStatusException) thrown;
-    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(exception.getStatusCode()).isEqualTo(status);
     return exception;
   }
 
   @Nested
   class Backup {
 
-    @ParameterizedTest
-    @ValueSource(strings = {"h2", "sqlserver"})
-    void writesAVerifiedEncryptedPortableArchiveAcrossVendors(String vendor) throws Exception {
+    @Test
+    void writesAVerifiedEncryptedPortableArchive() throws Exception {
       portableBackupsWork();
 
-      BackupFile file = service(vendor).backup();
+      BackupFile file = service().backup();
 
       assertThat(file.name()).isEqualTo("bookie-2026-09-22_19-00-00.bookiebak");
       assertThat(file.category()).isEqualTo(BackupCategory.PORTABLE);
       assertThat(oneDrive.content(file.id())).isEqualTo("ENC:archive");
       verify(archiveFormat).read(any());
-      verifyNoInteractions(mockDataSource);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"h2", "sqlserver"})
-    void refusesWithoutAConfirmedKey(String vendor) {
-      Throwable thrown = catchThrowable(service(vendor)::backup);
+    @Test
+    void refusesWithoutAConfirmedKey() {
+      Throwable thrown = catchThrowable(service()::backup);
 
       assertThat(conflict(thrown).getReason()).contains("confirm it on the Backup page");
       verifyNoInteractions(exporter);
@@ -215,7 +186,7 @@ class BackupServiceTest {
       keyConfirmed();
       when(exporter.export(any())).thenThrow(new SQLException("snapshot"));
 
-      assertThatThrownBy(service("sqlserver")::backup)
+      assertThatThrownBy(service()::backup)
           .isInstanceOf(IOException.class)
           .hasMessage("Portable export failed");
       assertThat(oneDrive.items).isEmpty();
@@ -226,7 +197,7 @@ class BackupServiceTest {
       portableBackupsWork();
       oneDrive.corruptDownloads = true;
 
-      assertThatThrownBy(service("sqlserver")::backup)
+      assertThatThrownBy(service()::backup)
           .isInstanceOf(IOException.class)
           .hasMessageStartingWith("Uploaded backup failed read-back verification");
       assertThat(oneDrive.items).isEmpty();
@@ -238,7 +209,7 @@ class BackupServiceTest {
       oneDrive.nullDownloads = true;
       oneDrive.failDeletes = true;
 
-      assertThatThrownBy(service("sqlserver")::backup)
+      assertThatThrownBy(service()::backup)
           .isInstanceOf(IOException.class)
           .hasMessageStartingWith("Uploaded backup failed read-back verification");
     }
@@ -249,7 +220,8 @@ class BackupServiceTest {
 
     @Test
     void keepsTheNewestThirtyPortableBackupsAndNeverPrunesOtherFiles() throws Exception {
-      IntStream.range(0, 31)
+      portableBackupsWork();
+      IntStream.range(0, 30)
           .forEach(day ->
               oneDrive.put(
                   "bookie/backups",
@@ -259,58 +231,42 @@ class BackupServiceTest {
       oneDrive.put("bookie/backups", "bookie-undated.bookiebak", null);
       oneDrive.put("bookie/backups", "bookie-legacy.sql", "2020-01-01T00:00:00Z");
       oneDrive.putFolder("bookie/backups", "pre-migration");
-      oneDrive.put("bookie/backups/pre-migration", "old.zip.bookiebak", "2020-01-01T00:00:00Z");
-      oneDrive.put("bookie/backups/rollback", "old.bookiebak", "2020-01-01T00:00:00Z");
+      oneDrive.put("bookie/backups/pre-migration", "old.bookiebak", "2020-01-01T00:00:00Z");
+      oneDrive.put("bookie/backups/rollback", "older.bookiebak", "2020-01-01T00:00:00Z");
 
-      service("sqlserver").pruneDailyBackups();
+      service().backup();
 
       assertThat(oneDrive.names())
           .doesNotContain(
               "bookie-day-00.bookiebak", "bookie-unparseable.bookiebak", "bookie-undated.bookiebak")
           .contains(
               "bookie-day-01.bookiebak",
-              "bookie-day-30.bookiebak",
+              "bookie-2026-09-22_19-00-00.bookiebak",
               "bookie-legacy.sql",
               "pre-migration",
-              "old.zip.bookiebak",
-              "old.bookiebak");
+              "old.bookiebak",
+              "older.bookiebak");
       assertThat(oneDrive.names().stream().filter(name -> name.startsWith("bookie-day-")))
-          .hasSize(30);
-    }
-
-    @Test
-    void prunesAfterEachOnDemandPortableBackup() throws Exception {
-      portableBackupsWork();
-      IntStream.range(0, 30)
-          .forEach(day ->
-              oneDrive.put(
-                  "bookie/backups",
-                  "bookie-day-%02d.bookiebak".formatted(day),
-                  "2026-08-%02dT00:00:00Z".formatted(day + 1)));
-
-      service("sqlserver").backup();
-
-      assertThat(oneDrive.names()).doesNotContain("bookie-day-00.bookiebak").hasSize(30);
+          .hasSize(29);
     }
   }
 
   @Nested
   class StartupBackup {
 
-    @ParameterizedTest
-    @ValueSource(strings = {"h2", "sqlserver"})
-    void alwaysTakesAPortableBackupAcrossVendors(String vendor) throws Exception {
+    @Test
+    void takesABackupWhenNoneWasRecorded() throws Exception {
       portableBackupsWork();
       connected();
 
-      service(vendor).startupBackup();
+      service().startupBackup();
 
       assertThat(oneDrive.names()).containsExactly("bookie-2026-09-22_19-00-00.bookiebak");
     }
 
     @Test
     void skipsUntilTheKeyIsConfirmed() throws Exception {
-      service("h2").startupBackup();
+      service().startupBackup();
 
       verifyNoInteractions(outlook, exporter);
     }
@@ -319,7 +275,7 @@ class BackupServiceTest {
     void skipsWhenOutlookIsNotConnected() throws Exception {
       keyConfirmed();
 
-      service("sqlserver").startupBackup();
+      service().startupBackup();
 
       verifyNoInteractions(exporter);
     }
@@ -330,8 +286,110 @@ class BackupServiceTest {
       connected();
       when(exporter.export(any())).thenThrow(new SQLException("asleep"));
 
-      service("sqlserver").startupBackup();
+      service().startupBackup();
 
+      assertThat(oneDrive.items).isEmpty();
+    }
+  }
+
+  @Nested
+  class RecordedBackup {
+
+    @Test
+    void anotherStartWithinADayOfABackupWakesNeitherOutlookNorTheDatabase() throws Exception {
+      portableBackupsWork();
+      connected();
+      service().startupBackup();
+      clock.advance(Duration.ofHours(23));
+
+      service().startupBackup();
+
+      verify(outlook, times(1)).isConnected();
+      verify(exporter, times(1)).export(any());
+    }
+
+    @Test
+    void anotherStartMoreThanADayAfterABackupTakesANewOne() throws Exception {
+      portableBackupsWork();
+      connected();
+      service().startupBackup();
+      clock.advance(Duration.ofHours(24).plusSeconds(1));
+
+      service().startupBackup();
+
+      assertThat(oneDrive.items).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not a time", "2027-01-01T00:00:00Z"})
+    void anUnreadableOrFutureTimeDoesNotPostponeTheBackup(String recorded) throws Exception {
+      portableBackupsWork();
+      connected();
+      Files.writeString(dataDirectory.resolve(BackupService.LAST_BACKUP_FILE), recorded);
+
+      service().startupBackup();
+
+      assertThat(oneDrive.items).hasSize(1);
+    }
+
+    @Test
+    void aBackupThatCannotBeRecordedStillSucceeds() throws Exception {
+      portableBackupsWork();
+
+      assertThat(service(dataDirectory.resolve("missing")).backup().name()).startsWith("bookie-");
+    }
+
+    @Test
+    void anOnDemandBackupPostponesTheHourlyOne() throws Exception {
+      portableBackupsWork();
+      BackupService service = service();
+      service.backup();
+
+      service.hourlyCheck();
+
+      verify(exporter, times(1)).export(any());
+    }
+  }
+
+  @Nested
+  class BackupsMadeBeforeAnUpgrade {
+
+    private Path waiting;
+
+    @BeforeEach
+    void aBackupIsWaiting() throws Exception {
+      waiting = Files.writeString(dataDirectory.resolve("bookie-before-v27.bookiebak"), "ENC:old");
+      when(preMigrationBackup.waiting()).thenReturn(List.of(waiting));
+    }
+
+    @Test
+    void areUploadedAndThenDeletedLocally() {
+      connected();
+
+      service().startupBackup();
+
+      assertThat(service().listBackups())
+          .extracting(BackupFile::name, BackupFile::category)
+          .containsExactly(tuple("bookie-before-v27.bookiebak", BackupCategory.PRE_MIGRATION));
+      assertThat(waiting).doesNotExist();
+    }
+
+    @Test
+    void stayWhileOutlookIsNotConnected() {
+      service().startupBackup();
+
+      assertThat(waiting).exists();
+      assertThat(oneDrive.items).isEmpty();
+    }
+
+    @Test
+    void stayWhenTheUploadCannotBeVerified() {
+      connected();
+      oneDrive.corruptDownloads = true;
+
+      service().startupBackup();
+
+      assertThat(waiting).exists();
       assertThat(oneDrive.items).isEmpty();
     }
   }
@@ -339,13 +397,12 @@ class BackupServiceTest {
   @Nested
   class HourlyCheck {
 
-    @ParameterizedTest
-    @ValueSource(strings = {"h2", "sqlserver"})
-    void backsUpWithoutDrainingWhenNoBackupWasTakenYet(String vendor) throws Exception {
+    @Test
+    void backsUpWithoutDrainingWhenNoBackupWasTakenYet() throws Exception {
       portableBackupsWork();
       connected();
 
-      service(vendor).hourlyCheck();
+      service().hourlyCheck();
 
       verifyNoInteractions(backgroundWork);
       assertThat(oneDrive.items).hasSize(1);
@@ -354,7 +411,7 @@ class BackupServiceTest {
     @Test
     void doesNotRecheckOutlookWithinADayOfASkippedBackup() throws Exception {
       keyConfirmed();
-      BackupService service = service("sqlserver");
+      BackupService service = service();
       service.startupBackup();
       clock.advance(Duration.ofHours(23));
 
@@ -369,7 +426,7 @@ class BackupServiceTest {
       keyConfirmed();
       connected();
       when(exporter.export(any())).thenThrow(new SQLException("snapshot"));
-      BackupService service = service("sqlserver");
+      BackupService service = service();
       service.startupBackup();
       clock.advance(Duration.ofHours(1));
 
@@ -383,7 +440,7 @@ class BackupServiceTest {
       keyConfirmed();
       connected();
       when(exporter.export(any())).thenThrow(new SQLException("snapshot"));
-      BackupService service = service("sqlserver");
+      BackupService service = service();
       service.startupBackup();
       clock.advance(Duration.ofHours(24).plusSeconds(1));
 
@@ -398,7 +455,7 @@ class BackupServiceTest {
       encryptionPrefixes();
       exporterWrites("archive");
       connected();
-      BackupService service = service("sqlserver");
+      BackupService service = service();
       service.startupBackup();
       clock.advance(Duration.ofHours(1));
 
@@ -411,7 +468,7 @@ class BackupServiceTest {
     void checksStalenessWithoutTouchingTheDatabaseOrOneDrive() throws Exception {
       portableBackupsWork();
       connected();
-      BackupService service = service("sqlserver");
+      BackupService service = service();
       service.startupBackup();
       oneDrive.calls = 0;
       clock.advance(Duration.ofHours(23));
@@ -419,7 +476,6 @@ class BackupServiceTest {
       service.hourlyCheck();
 
       assertThat(oneDrive.calls).isZero();
-      verifyNoInteractions(mockDataSource);
       verify(exporter).export(any());
     }
 
@@ -427,7 +483,7 @@ class BackupServiceTest {
     void backsUpAgainOnceTheNewestBackupIsOverADayOld() throws Exception {
       portableBackupsWork();
       connected();
-      BackupService service = service("sqlserver");
+      BackupService service = service();
       service.startupBackup();
       clock.advance(Duration.ofHours(24).plusSeconds(1));
 
@@ -452,7 +508,7 @@ class BackupServiceTest {
       oneDrive.put("bookie/backups/pre-migration", "bookie-c.zip.bookiebak", null);
       oneDrive.put("bookie/backups/rollback", "bookie-rollback-d.bookiebak", null);
 
-      List<BackupFile> files = service("sqlserver").listBackups();
+      List<BackupFile> files = service().listBackups();
 
       assertThat(files)
           .extracting(BackupFile::name, BackupFile::category)
@@ -466,7 +522,8 @@ class BackupServiceTest {
 
     @Test
     void defaultsMissingFieldsToEmptyText() {
-      BackupFile file = BackupFile.from(OneDriveItem.builder().size(3).build());
+      BackupFile file =
+          BackupFile.from(OneDriveItem.builder().size(3).build(), BackupCategory.PORTABLE);
 
       assertThat(file).isEqualTo(new BackupFile("", "", 3, "", BackupCategory.LEGACY));
     }
@@ -476,7 +533,7 @@ class BackupServiceTest {
       oneDrive.put("bookie/backups", "bookie-a.bookiebak", null);
       String id = oneDrive.items.keySet().iterator().next();
 
-      service("h2").delete(id);
+      service().delete(id);
 
       assertThat(oneDrive.items).isEmpty();
     }
@@ -486,186 +543,107 @@ class BackupServiceTest {
   class KeyAndStatus {
 
     @Test
-    void reportsVendorFreezeAndKeyState() throws Exception {
+    void reportsWhetherTheKeyIsConfirmed() throws Exception {
       keyConfirmed();
-      writeFreeze.freeze();
 
-      assertThat(service("sqlserver").status())
-          .isEqualTo(new BackupService.BackupStatus("sqlserver", true, true));
+      assertThat(service().status()).isEqualTo(new BackupService.BackupStatus(true));
     }
 
     @Test
     void revealsTheKeyUntilItIsConfirmed() throws Exception {
       when(encryption.revealKey()).thenReturn("secret-key");
 
-      assertThat(service("h2").revealBackupKey()).isEqualTo("secret-key");
+      assertThat(service().revealBackupKey()).isEqualTo("secret-key");
     }
 
     @Test
     void answersConflictOnceTheKeyWasConfirmed() throws Exception {
       when(encryption.revealKey()).thenThrow(new IllegalStateException("already confirmed"));
 
-      Throwable thrown = catchThrowable(service("h2")::revealBackupKey);
+      Throwable thrown = catchThrowable(service()::revealBackupKey);
 
       assertThat(conflict(thrown).getReason()).isEqualTo("already confirmed");
     }
 
     @Test
     void confirmsTheKey() throws Exception {
-      service("h2").confirmBackupKey();
+      service().confirmBackupKey();
 
       verify(encryption).confirmKey();
-    }
-
-    @Test
-    void liftsTheFreeze() {
-      writeFreeze.freeze();
-
-      service("h2").liftFreeze();
-
-      assertThat(writeFreeze.isFrozen()).isFalse();
-    }
-  }
-
-  @Nested
-  class PreMigrationBackup {
-
-    @Test
-    void isOnlyTakenFromH2() {
-      Throwable thrown = catchThrowable(service("sqlserver")::preMigrationBackup);
-
-      assertThat(conflict(thrown).getReason()).contains("local H2 database");
-      assertThat(writeFreeze.isFrozen()).isFalse();
-    }
-
-    @Test
-    void requiresAConfirmedKey() {
-      Throwable thrown = catchThrowable(service("h2")::preMigrationBackup);
-
-      assertThat(conflict(thrown).getReason()).contains("backup key");
-      assertThat(writeFreeze.isFrozen()).isFalse();
-    }
-
-    @Test
-    void requiresOutlook() throws Exception {
-      keyConfirmed();
-
-      Throwable thrown = catchThrowable(service("h2")::preMigrationBackup);
-
-      assertThat(conflict(thrown).getReason()).contains("Connect Outlook");
-      assertThat(writeFreeze.isFrozen()).isFalse();
-    }
-
-    @Test
-    void staysFrozenWhenIntakeWorkDoesNotDrain() throws Exception {
-      keyConfirmed();
-      connected();
-      drains(false);
-
-      Throwable thrown = catchThrowable(service("h2")::preMigrationBackup);
-
-      assertThat(conflict(thrown).getReason()).contains("did not finish within PT7S");
-      assertThat(writeFreeze.isFrozen()).isTrue();
-      verifyNoInteractions(exporter);
-    }
-
-    @Test
-    void freezesThenWritesVerifiedLocalAndEncryptedOneDriveCopies() throws Exception {
-      portableBackupsWork();
-      connected();
-      drains(true);
-
-      BackupService.PreMigrationResult result = service("h2", h2()).preMigrationBackup();
-
-      Path local = dataDirectory.resolve("pre-migration").resolve("2026-09-22_19-00-00");
-      assertThat(result.localDirectory()).isEqualTo(local.toString());
-      assertThat(local.resolve("bookie-2026-09-22_19-00-00.zip")).hasContent("archive");
-      assertThat(Files.readString(local.resolve("bookie-2026-09-22_19-00-00.sql")))
-          .contains("h2-script-row");
-      assertThat(local.resolve("bookie-h2-2026-09-22_19-00-00.zip")).isNotEmptyFile();
-      assertThat(result.uploaded())
-          .extracting(BackupFile::name, BackupFile::category)
-          .containsExactly(
-              tuple("bookie-2026-09-22_19-00-00.zip.bookiebak", BackupCategory.PRE_MIGRATION),
-              tuple("bookie-2026-09-22_19-00-00.sql.bookiebak", BackupCategory.PRE_MIGRATION));
-      assertThat(oneDrive.items.values())
-          .allSatisfy(file ->
-              assertThat(file.item().parentPath())
-                  .isEqualTo("/drive/root:/bookie/backups/pre-migration"));
-      assertThat(oneDrive.content(result.uploaded().getFirst().id())).isEqualTo("ENC:archive");
-      assertThat(writeFreeze.isFrozen()).isTrue();
-    }
-
-    @Test
-    void failsWithoutUploadingAnythingWhenTheReadBackDiffers() throws Exception {
-      portableBackupsWork();
-      connected();
-      drains(true);
-      oneDrive.corruptDownloads = true;
-      BackupService service = service("h2", h2());
-
-      assertThatThrownBy(service::preMigrationBackup)
-          .isInstanceOf(IOException.class)
-          .hasMessageStartingWith("Uploaded backup failed read-back verification");
-      assertThat(oneDrive.items).isEmpty();
-    }
-
-    @Test
-    void escapesSpacesAndApostrophesInTheSqlPathLiteral(@TempDir Path parent) throws Exception {
-      Path directory = Files.createDirectories(parent.resolve("it's a dir"));
-      portableBackupsWork();
-      connected();
-      drains(true);
-
-      BackupService.PreMigrationResult result = service("h2", h2(), directory).preMigrationBackup();
-
-      Path local = directory.resolve("pre-migration").resolve("2026-09-22_19-00-00");
-      assertThat(result.localDirectory()).isEqualTo(local.toString());
-      assertThat(Files.readString(local.resolve("bookie-2026-09-22_19-00-00.sql")))
-          .contains("h2-script-row");
-      assertThat(local.resolve("bookie-h2-2026-09-22_19-00-00.zip")).isNotEmptyFile();
-    }
-  }
-
-  @Nested
-  class RollbackBackup {
-
-    @Test
-    void isOnlyTakenFromSqlServer() {
-      Throwable thrown = catchThrowable(service("h2")::rollbackBackup);
-
-      assertThat(conflict(thrown).getReason()).contains("SQL Server database");
-    }
-
-    @Test
-    void freezesDrainsAndWritesAVerifiedRollbackArchive() throws Exception {
-      portableBackupsWork();
-      connected();
-      drains(true);
-
-      BackupFile file = service("sqlserver").rollbackBackup();
-
-      assertThat(file.name()).isEqualTo("bookie-rollback-2026-09-22_19-00-00.bookiebak");
-      assertThat(file.category()).isEqualTo(BackupCategory.ROLLBACK);
-      assertThat(oneDrive.items.get(file.id()).item().parentPath())
-          .isEqualTo("/drive/root:/bookie/backups/rollback");
-      verify(archiveFormat).read(any());
-      assertThat(writeFreeze.isFrozen()).isTrue();
     }
   }
 
   @Nested
   class Restore {
 
+    private final PortableBackupArchive.Contents contents =
+        new PortableBackupArchive.Contents(null, Map.of());
+
     private String put(String folder, String name, long size) {
       return oneDrive.put(folder, name, null, size, "ENC:archive");
     }
 
+    private String putBackup() {
+      return put("bookie/backups", "bookie-x.bookiebak", 10);
+    }
+
+    private void decryptionStrips() throws IOException {
+      doAnswer(
+              invocation -> {
+                byte[] sealed = Files.readAllBytes(invocation.<Path>getArgument(0));
+                Files.write(
+                    invocation.<Path>getArgument(1), Arrays.copyOfRange(sealed, 4, sealed.length));
+                return null;
+              })
+          .when(encryption)
+          .decrypt(any(), any());
+    }
+
+    private void restorable() throws Exception {
+      decryptionStrips();
+      keyConfirmed();
+      when(importer.readRestorable(any())).thenReturn(contents);
+    }
+
+    private void assertNothingChanged() {
+      assertThat(writeFreeze.isFrozen()).isFalse();
+      verifyNoInteractions(exporter);
+    }
+
     @Test
-    void throwsWhenTheItemIsMissing() {
-      assertThatThrownBy(() -> service("h2").restore("missing"))
-          .isInstanceOf(IOException.class)
-          .hasMessage("Backup not found: missing");
+    void takesASafetyBackupAndReplacesTheDataWhileWritesAreBlocked() throws Exception {
+      String id = putBackup();
+      portableBackupsWork();
+      decryptionStrips();
+      drains(true);
+      List<Path> archives = new ArrayList<>();
+      when(importer.readRestorable(any()))
+          .thenAnswer(invocation -> {
+            Path archive = invocation.getArgument(0);
+            assertThat(archive).hasContent("archive");
+            archives.add(archive);
+            return contents;
+          });
+      when(importer.importArchive(contents))
+          .thenAnswer(invocation -> {
+            assertThat(writeFreeze.isFrozen()).isTrue();
+            assertThat(oneDrive.names()).contains("bookie-safety-2026-09-22_19-00-00.bookiebak");
+            return null;
+          });
+
+      RestoreResult result = service().restore(id);
+
+      assertThat(result.message()).isEqualTo("Backup restored and checked");
+      verify(importer).importArchive(contents);
+      assertThat(archives.getFirst().getParent()).doesNotExist();
+      assertThat(writeFreeze.isFrozen()).isFalse();
+    }
+
+    @Test
+    void answersNotFoundWhenTheBackupIsMissing() {
+      Throwable thrown = catchThrowable(() -> service().restore("missing"));
+
+      assertStatus(thrown, HttpStatus.NOT_FOUND);
     }
 
     @ParameterizedTest
@@ -678,16 +656,20 @@ class BackupServiceTest {
           "/drive/root:/Apps/Bookie/receipts/backups"
         })
     void rejectsItemsOutsideTheBackupFolders(String parentPath) {
-      oneDrive.items.put(
-          "file-1",
-          new StoredFile(
-              OneDriveItem.builder().id("file-1").name("x.sql").parentPath(parentPath).build(),
-              new byte[0]));
+      oneDrive.putAt("file-1", "x.bookiebak", parentPath);
 
-      assertThatThrownBy(() -> service("h2").restore("file-1"))
+      assertThatThrownBy(() -> service().restore("file-1"))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("not a backup");
-      verifyNoInteractions(shadowRestoreService);
+      verifyNoInteractions(importer, encryption);
+    }
+
+    @Test
+    void rejectsItemsWithoutAParentPath() {
+      oneDrive.putAt("file-1", "x.bookiebak", null);
+
+      assertThatThrownBy(() -> service().restore("file-1"))
+          .isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
@@ -699,354 +681,162 @@ class BackupServiceTest {
           "/drive/root:/Apps/Bookie/backups/pre-migration"
         })
     void acceptsCaseVariantLegacyAndAppFolderBackupPaths(String parentPath) throws Exception {
-      oneDrive.items.put(
-          "file-ok",
-          new StoredFile(
-              OneDriveItem.builder().id("file-ok").name("x.sql").parentPath(parentPath).build(),
-              "SELECT 1;".getBytes()));
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-      when(shadowRestoreService.stage(anyString(), anyString(), anyLong(), any()))
-          .thenReturn(journal(RestoreState.VALIDATED));
+      oneDrive.putAt("file-ok", "x.bookiebak", parentPath);
+      portableBackupsWork();
+      restorable();
+      drains(true);
 
-      RestoreResult result = service("h2").restore("file-ok", true);
+      service().restore("file-ok");
 
-      assertThat(result.state()).isEqualTo(RestoreState.VALIDATED);
+      verify(importer).importArchive(contents);
     }
-
-    @Test
-    void acceptsAppFolderBackups() throws Exception {
-      oneDrive.items.put(
-          "app-1",
-          new StoredFile(
-              OneDriveItem.builder()
-                  .id("app-1")
-                  .name("bookie-a.sql")
-                  .size(6)
-                  .parentPath("/drive/root:/Apps/Bookie/backups")
-                  .build(),
-              "script".getBytes(StandardCharsets.UTF_8)));
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-      when(shadowRestoreService.stage(eq("app-1"), eq("bookie-a.sql"), eq(6L), any()))
-          .thenReturn(journal(RestoreState.VALIDATED));
-
-      assertThat(service("h2").restore("app-1", true).state()).isEqualTo(RestoreState.VALIDATED);
-    }
-
-    @Test
-    void acceptsParentPathsWithoutTheDriveRootPrefix() throws Exception {
-      oneDrive.items.put(
-          "file-1",
-          new StoredFile(
-              OneDriveItem.builder()
-                  .id("file-1")
-                  .name("bookie-a.sql")
-                  .size(6)
-                  .parentPath("/drives/abc/items/bookie/backups")
-                  .build(),
-              "script".getBytes(StandardCharsets.UTF_8)));
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-      when(shadowRestoreService.stage(eq("file-1"), eq("bookie-a.sql"), eq(6L), any()))
-          .thenReturn(journal(RestoreState.VALIDATED));
-
-      assertThat(service("h2").restore("file-1", true).state()).isEqualTo(RestoreState.VALIDATED);
-    }
-
-    @Test
-    void rejectsItemsWithoutAParentPath() {
-      oneDrive.items.put(
-          "file-1", new StoredFile(OneDriveItem.builder().id("file-1").build(), new byte[0]));
-
-      assertThatThrownBy(() -> service("h2").restore("file-1"))
-          .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void rejectsFilesOverTheSafetyCap() {
-      String id = put("bookie/backups", "bookie-a.sql", 2048);
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-
-      assertThatThrownBy(() -> service("h2").restore(id, true))
-          .isInstanceOf(IOException.class)
-          .hasMessageContaining("safety cap");
-    }
-
-    @Test
-    void rejectsEncryptedSqlCopies() {
-      String id = put("bookie/backups/pre-migration", "bookie-a.sql.bookiebak", 10);
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-
-      assertThatThrownBy(() -> service("sqlserver").restore(id))
-          .isInstanceOf(IllegalArgumentException.class)
-          .hasMessageContaining("Restore the matching portable archive instead");
-      verifyNoInteractions(importer);
-    }
-
-    @Test
-    void rejectsLegacyScriptsInSqlServerMode() {
-      String id = put("bookie/backups", "bookie-a.sql", 10);
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-
-      assertThatThrownBy(() -> service("sqlserver").restore(id, true))
-          .isInstanceOf(IllegalArgumentException.class)
-          .hasMessageContaining("only be restored into the local H2 database");
-    }
-
-    @Test
-    void rejectsUnsignedLegacyScriptsWithoutExplicitConfirmationBeforeDownloading()
-        throws Exception {
-      String id = oneDrive.put("bookie/backups", "bookie-a.sql", null, 6, "script");
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-
-      Throwable thrown = catchThrowable(() -> service("h2").restore(id, false));
-
-      assertThat(conflict(thrown).getReason()).contains("unencrypted and unsigned");
-      assertThat(oneDrive.openStreams).isEmpty();
-      verify(shadowRestoreService, never()).stage(anyString(), anyString(), anyLong(), any());
-    }
-
-    @Test
-    void stagesLegacyScriptsInAShadowH2DatabaseWhenConfirmed() throws Exception {
-      String id = oneDrive.put("bookie/backups", "bookie-a.sql", null, 6, "script");
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-      when(shadowRestoreService.stage(eq(id), eq("bookie-a.sql"), eq(6L), any()))
-          .thenReturn(journal(RestoreState.VALIDATED));
-
-      RestoreResult result = service("h2").restore(id, true);
-
-      assertThat(result.state()).isEqualTo(RestoreState.VALIDATED);
-      assertThat(result.restartRequired()).isTrue();
-      verifyNoInteractions(mockDataSource, importer);
-    }
-
-    @Test
-    void reportsAMissingLegacyDownload() throws Exception {
-      String id = put("bookie/backups", "bookie-a.sql", 10);
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-      oneDrive.nullDownloads = true;
-
-      assertThatThrownBy(() -> service("h2").restore(id, true))
-          .isInstanceOf(IOException.class)
-          .hasMessageContaining("Could not download");
-      verify(shadowRestoreService, never()).stage(anyString(), anyString(), anyLong(), any());
-    }
-
-    @Test
-    void closesTheLegacyDownloadWhenStagingFails() throws Exception {
-      String id = put("bookie/backups", "bookie-a.sql", 10);
-      when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-      doThrow(new IOException("pending restore"))
-          .when(shadowRestoreService)
-          .stage(anyString(), anyString(), anyLong(), any());
-
-      assertThatThrownBy(() -> service("h2").restore(id, true)).hasMessage("pending restore");
-      assertThat(oneDrive.openStreams).allMatch(stream -> stream.closed);
-    }
-
-    @Nested
-    class Portable {
-
-      private String id;
-
-      @BeforeEach
-      void putBackup() {
-        id = put("bookie/backups/rollback", "bookie-rollback-x.bookiebak", 10);
-        when(shadowRestoreService.maxRestoreBytes()).thenReturn(1024L);
-      }
-
-      private void decryptionStrips() throws IOException {
-        doAnswer(
-                invocation -> {
-                  byte[] sealed = Files.readAllBytes(invocation.<Path>getArgument(0));
-                  Files.write(
-                      invocation.<Path>getArgument(1),
-                      Arrays.copyOfRange(sealed, 4, sealed.length));
-                  return null;
-                })
-            .when(encryption)
-            .decrypt(any(), any());
-      }
-
-      @Test
-      void requiresAConfirmedKey() {
-        Throwable thrown = catchThrowable(() -> service("sqlserver").restore(id));
-
-        assertThat(conflict(thrown).getReason()).contains("backup key");
-        assertThat(writeFreeze.isFrozen()).isFalse();
-        verifyNoInteractions(importer);
-      }
-
-      @Test
-      void reportsAMissingKeyBeforeChangingAnything() throws Exception {
-        doThrow(new IllegalStateException("backup key missing/mismatched: no key in Keychain"))
-            .when(encryption)
-            .decrypt(any(), any());
-
-        assertThatThrownBy(() -> service("sqlserver").restore(id))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageStartingWith("backup key missing/mismatched");
-        assertThat(writeFreeze.isFrozen()).isFalse();
-        assertThat(oneDrive.names()).containsExactly("bookie-rollback-x.bookiebak");
-        verifyNoInteractions(importer, backgroundWork);
-      }
-
-      @Test
-      void reportsAMissingDownload() throws Exception {
-        oneDrive.nullDownloads = true;
-
-        assertThatThrownBy(() -> service("sqlserver").restore(id))
-            .isInstanceOf(IOException.class)
-            .hasMessageContaining("Could not download");
-      }
-
-      @Test
-      void takesASafetyBackupThenReplacesTheDataAndLiftsATemporaryFreeze() throws Exception {
-        portableBackupsWork();
-        decryptionStrips();
-        drains(true);
-        List<Path> imported = new ArrayList<>();
-        doAnswer(
-                invocation -> {
-                  Path archive = invocation.getArgument(0);
-                  assertThat(archive).hasContent("archive");
-                  assertThat(writeFreeze.isFrozen()).isTrue();
-                  imported.add(archive);
-                  return null;
-                })
-            .when(importer)
-            .importArchive(any());
-
-        RestoreResult result = service("sqlserver").restore(id);
-
-        assertThat(result.restored()).isTrue();
-        assertThat(result.restartRequired()).isFalse();
-        assertThat(imported).hasSize(1);
-        assertThat(imported.getFirst().getParent()).doesNotExist();
-        assertThat(oneDrive.names()).contains("bookie-safety-2026-09-22_19-00-00.bookiebak");
-        assertThat(writeFreeze.isFrozen()).isFalse();
-      }
-
-      @Test
-      void commitsTheCutoverByLiftingTheMigrationFreeze() throws Exception {
-        portableBackupsWork();
-        decryptionStrips();
-        drains(true);
-        writeFreeze.freeze();
-
-        service("sqlserver").restore(id);
-
-        verify(importer).importArchive(any());
-        assertThat(writeFreeze.isFrozen()).isFalse();
-      }
-
-      @Test
-      void keepsTheMigrationFreezeWhenTheImportFails() throws Exception {
-        portableBackupsWork();
-        decryptionStrips();
-        drains(true);
-        writeFreeze.freeze();
-        when(importer.importArchive(any())).thenThrow(new SQLException("mismatch"));
-
-        assertThatThrownBy(() -> service("sqlserver").restore(id))
-            .isInstanceOf(IOException.class)
-            .hasMessage("Portable restore failed; the database is unchanged");
-        assertThat(writeFreeze.isFrozen()).isTrue();
-      }
-
-      @Test
-      void liftsATemporaryFreezeWhenTheDrainTimesOut() throws Exception {
-        keyConfirmed();
-        decryptionStrips();
-        drains(false);
-
-        Throwable thrown = catchThrowable(() -> service("sqlserver").restore(id));
-
-        assertThat(conflict(thrown).getReason()).contains("did not finish");
-        assertThat(writeFreeze.isFrozen()).isFalse();
-        verifyNoInteractions(importer);
-      }
-    }
-  }
-
-  @Nested
-  class RestoreStatus {
 
     @ParameterizedTest
-    @CsvSource({
-      "VALIDATED, false, true, true",
-      "LIVE_RETAINED, false, true, true",
-      "SHADOW_ACTIVATED, false, true, false",
-      "POST_START_VALIDATED, true, true, false",
-      "ROLLBACK_REQUIRED, false, false, true",
-      "ROLLED_BACK, false, false, false",
-      "FAILED, false, false, false"
-    })
-    void describesTheCurrentJournal(
-        RestoreState state, boolean restored, boolean validated, boolean restartRequired)
-        throws Exception {
-      when(shadowRestoreService.currentJournal()).thenReturn(Optional.of(journal(state)));
+    @ValueSource(strings = {"bookie-a.sql", "bookie-a.sql.bookiebak"})
+    void explainsThatScriptsOfTheOldLocalDatabaseCannotBeRestored(String name) {
+      String id = put("bookie/backups/pre-migration", name, 10);
 
-      RestoreResult result = service("h2").restoreStatus();
-
-      assertThat(result.state()).isEqualTo(state);
-      assertThat(result.restored()).isEqualTo(restored);
-      assertThat(result.validated()).isEqualTo(validated);
-      assertThat(result.restartRequired()).isEqualTo(restartRequired);
+      assertThatThrownBy(() -> service().restore(id))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("can no longer be restored");
+      verifyNoInteractions(importer, encryption);
     }
 
     @Test
-    void isIdleWithoutAJournal() throws Exception {
-      when(shadowRestoreService.currentJournal()).thenReturn(Optional.empty());
+    void rejectsFilesOverTheSizeLimitBeforeDownloading() {
+      String id = put("bookie/backups", "bookie-a.bookiebak", MAX_RESTORE_BYTES + 1);
 
-      assertThat(service("h2").restoreStatus().state()).isEqualTo(RestoreState.IDLE);
+      assertThatThrownBy(() -> service().restore(id))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("larger than the 1024-byte limit");
+      verifyNoInteractions(encryption);
+    }
+
+    @Test
+    void reportsAMissingDownload() {
+      String id = putBackup();
+      oneDrive.nullDownloads = true;
+
+      assertThatThrownBy(() -> service().restore(id))
+          .isInstanceOf(IOException.class)
+          .hasMessageContaining("Could not download");
+      assertNothingChanged();
+    }
+
+    @Test
+    void reportsAMissingKeyBeforeAnUnconfirmedOne() throws Exception {
+      String id = putBackup();
+      doThrow(new IllegalStateException("backup key missing/mismatched: no key in Keychain"))
+          .when(encryption)
+          .decrypt(any(), any());
+
+      assertThatThrownBy(() -> service().restore(id))
+          .isInstanceOf(IllegalStateException.class)
+          .hasMessageStartingWith("backup key missing/mismatched");
+      assertNothingChanged();
+    }
+
+    @Test
+    void requiresAConfirmedKeyForTheSafetyBackup() {
+      String id = putBackup();
+
+      Throwable thrown = catchThrowable(() -> service().restore(id));
+
+      assertThat(conflict(thrown).getReason()).contains("backup key");
+      assertNothingChanged();
+    }
+
+    @Test
+    void passesOnWhyAnArchiveOfAnotherVersionCannotBeRestored() throws Exception {
+      String id = putBackup();
+      decryptionStrips();
+      keyConfirmed();
+      when(importer.readRestorable(any())).thenThrow(new IllegalArgumentException("Update Bookie"));
+
+      assertThatThrownBy(() -> service().restore(id))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessage("Update Bookie");
+      assertNothingChanged();
+    }
+
+    @Test
+    void rejectsADamagedArchiveBeforeChangingAnything() throws Exception {
+      String id = putBackup();
+      decryptionStrips();
+      keyConfirmed();
+      when(importer.readRestorable(any())).thenThrow(new MigrationIntegrityException("hash"));
+
+      Throwable thrown = catchThrowable(() -> service().restore(id));
+
+      assertThat(assertStatus(thrown, HttpStatus.BAD_REQUEST).getReason()).contains("damaged");
+      assertNothingChanged();
+    }
+
+    @Test
+    void refusesASecondRestoreWithoutUnblockingTheFirst() throws Exception {
+      String id = putBackup();
+      restorable();
+      writeFreeze.freeze();
+
+      Throwable thrown = catchThrowable(() -> service().restore(id));
+
+      assertThat(conflict(thrown).getReason()).isEqualTo("A restore is already running");
+      assertThat(writeFreeze.isFrozen()).isTrue();
+      verifyNoInteractions(exporter);
+    }
+
+    @Test
+    void changesNothingWhileImportsAreStillRunning() throws Exception {
+      String id = putBackup();
+      restorable();
+      drains(false);
+
+      Throwable thrown = catchThrowable(() -> service().restore(id));
+
+      assertThat(conflict(thrown).getReason()).contains("still importing");
+      assertNothingChanged();
+    }
+
+    @Test
+    void changesNothingWithoutASafetyBackup() throws Exception {
+      String id = putBackup();
+      restorable();
+      drains(true);
+      when(exporter.export(any())).thenThrow(new SQLException("snapshot"));
+
+      assertThatThrownBy(() -> service().restore(id))
+          .isInstanceOf(IOException.class)
+          .hasMessage("Portable export failed");
+      verify(importer, never()).importArchive(any());
+      assertThat(writeFreeze.isFrozen()).isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("com.bookie.datalifecycle.backup.BackupServiceTest#importFailures")
+    void reportsThatAFailedImportChangedNothing(Exception failure) throws Exception {
+      String id = putBackup();
+      portableBackupsWork();
+      restorable();
+      drains(true);
+      when(importer.importArchive(any())).thenThrow(failure);
+
+      Throwable thrown = catchThrowable(() -> service().restore(id));
+
+      assertThat(assertStatus(thrown, HttpStatus.INTERNAL_SERVER_ERROR).getReason())
+          .contains("your data was not changed");
+      assertThat(writeFreeze.isFrozen()).isFalse();
     }
   }
 
-  private static RestoreJournal journal(RestoreState state) {
-    String at = NOW.toString();
-    return new RestoreJournal(
-        RestoreJournal.CURRENT_VERSION,
-        "restore-123",
-        state,
-        "file-42",
-        "backup.sql",
-        100,
-        "source-hash",
-        "/tmp/bookie",
-        "/tmp/bookie/bookiedb.mv.db",
-        "/tmp/bookie/shadow.mv.db",
-        "/tmp/bookie/rollback.mv.db",
-        "/tmp/bookie/failed.mv.db",
-        "/tmp/bookie/manifest.json",
-        "/tmp/bookie/audit.json",
-        "live-hash",
-        "shadow-hash",
-        "manifest-hash",
-        at,
-        at,
-        "test",
-        "journal-hash");
+  static Stream<Exception> importFailures() {
+    return Stream.of(new SQLException("offline"), new MigrationIntegrityException("mismatch"));
   }
 
   private record StoredFile(OneDriveItem item, byte[] content) {}
 
-  private static final class TrackedStream extends ByteArrayInputStream {
-    private boolean closed;
-
-    private TrackedStream(byte[] bytes) {
-      super(bytes);
-    }
-
-    @Override
-    public void close() throws IOException {
-      closed = true;
-      super.close();
-    }
-  }
-
   private final class FakeOneDrive implements OneDrivePort {
 
     private final Map<String, StoredFile> items = new LinkedHashMap<>();
-    private final List<TrackedStream> openStreams = new ArrayList<>();
     private int nextId;
     private int calls;
     private boolean corruptDownloads;
@@ -1071,6 +861,14 @@ class BackupServiceTest {
                   .build(),
               content.getBytes(StandardCharsets.UTF_8)));
       return id;
+    }
+
+    void putAt(String id, String name, String parentPath) {
+      items.put(
+          id,
+          new StoredFile(
+              OneDriveItem.builder().id(id).name(name).size(6).parentPath(parentPath).build(),
+              "ENC:archive".getBytes(StandardCharsets.UTF_8)));
     }
 
     void putFolder(String parent, String name) {
@@ -1152,9 +950,7 @@ class BackupServiceTest {
       if (corruptDownloads) {
         bytes = "tampered".getBytes(StandardCharsets.UTF_8);
       }
-      TrackedStream stream = new TrackedStream(bytes);
-      openStreams.add(stream);
-      return stream;
+      return new ByteArrayInputStream(bytes);
     }
 
     @Override

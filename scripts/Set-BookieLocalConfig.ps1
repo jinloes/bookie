@@ -5,8 +5,6 @@
 .DESCRIPTION
   - Writes the Outlook app and Azure SQL connection settings to .env.local.properties
     (other keys already in the file are kept) and restricts the file to the current user.
-  - Sets BOOKIE_DB_VENDOR as a user environment variable; it must be a real environment
-    variable because it selects the Spring profile before .env.local.properties is read.
   - Stores the Azure SQL password, the backup key and the Outlook token-cache key in Windows
     Credential Manager, where the backend reads them. Secrets are never printed.
 
@@ -50,7 +48,6 @@ function ConvertTo-PropertyValue([string]$Value) {
   return $Value.Replace('\', '\\')
 }
 
-$vendor = Read-OpField 'Bookie Azure SQL' 'vendor'
 $dbUser = Read-OpField 'Bookie Azure SQL' 'username'
 $settings = [ordered]@{
   BOOKIE_DB_URL         = Read-OpField 'Bookie Azure SQL' 'url'
@@ -83,9 +80,8 @@ if (-not (Test-Path $OutputPath)) {
 [System.IO.File]::WriteAllLines($OutputPath, $lines)
 Write-Host "Wrote $($settings.Count) settings to $OutputPath"
 
-[Environment]::SetEnvironmentVariable('BOOKIE_DB_VENDOR', $vendor, 'User')
-$env:BOOKIE_DB_VENDOR = $vendor
-Write-Host "Set user environment variable BOOKIE_DB_VENDOR=$vendor"
+# Earlier versions of this script set it; Bookie no longer has a choice of database.
+[Environment]::SetEnvironmentVariable('BOOKIE_DB_VENDOR', $null, 'User')
 
 if ($SkipCredentialManager) {
   return
@@ -156,4 +152,4 @@ Write-Host 'Stored the backup key in Credential Manager (com.bookie.backup-key:d
 [BookieCredentialStore]::Write('com.bookie.msal-token-cache', 'default', (Read-OpField 'Bookie Token Cache Key' 'password'))
 Write-Host 'Stored the Outlook token-cache key in Credential Manager (com.bookie.msal-token-cache:default)'
 
-Write-Host 'Done. Restart your terminal or IDE so it picks up BOOKIE_DB_VENDOR.'
+Write-Host 'Done.'

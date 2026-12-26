@@ -8,9 +8,7 @@ import com.bookie.catalog.activity.domain.FinancialActivity;
 import com.bookie.catalog.activity.domain.TaxTreatment;
 import com.bookie.catalog.category.domain.NeutralCategory;
 import com.bookie.catalog.category.domain.TransactionDirection;
-import com.bookie.catalog.classification.domain.EmailKeywordPropertyHistory;
 import com.bookie.catalog.classification.domain.PayerPropertyHistory;
-import com.bookie.catalog.classification.infrastructure.EmailKeywordPropertyHistoryRepository;
 import com.bookie.catalog.classification.infrastructure.PayerPropertyHistoryRepository;
 import com.bookie.catalog.counterparty.domain.Counterparty;
 import com.bookie.catalog.counterparty.domain.CounterpartyType;
@@ -43,7 +41,6 @@ class PropertyDeleteRepositoryTest {
   @Autowired private TestEntityManager em;
   @Autowired private PropertyRepository propertyRepository;
   @Autowired private PayerPropertyHistoryRepository payerPropertyHistoryRepo;
-  @Autowired private EmailKeywordPropertyHistoryRepository keywordPropertyHistoryRepo;
   @Autowired private InboxItemStore inboxItemStore;
 
   private FinancialActivity activity;
@@ -171,32 +168,6 @@ class PropertyDeleteRepositoryTest {
   }
 
   @Nested
-  class DeleteWithKeywordPropertyHistory {
-
-    @Test
-    void deleteWithKeywordPropertyHistory_deleteByPropertyId_thenDeleteSucceeds() {
-      Property property = saveProperty();
-      Long propertyId = property.getId();
-
-      em.persistAndFlush(
-          EmailKeywordPropertyHistory.builder()
-              .keyword("456-oak-svc")
-              .property(property)
-              .occurrences(4)
-              .build());
-
-      keywordPropertyHistoryRepo.deleteByPropertyId(propertyId);
-      em.flush();
-      em.clear();
-
-      assertThatNoException().isThrownBy(() -> propertyRepository.deleteById(propertyId));
-
-      em.flush();
-      assertThat(propertyRepository.findById(propertyId)).isEmpty();
-    }
-  }
-
-  @Nested
   class DeleteWithAllRelations {
 
     @Test
@@ -209,17 +180,10 @@ class PropertyDeleteRepositoryTest {
           TransactionDirection.EXPENSE, activity.getId(), expenseCategory.getId(), propertyId);
       em.persistAndFlush(
           PayerPropertyHistory.builder().payer(payer).property(property).occurrences(3).build());
-      em.persistAndFlush(
-          EmailKeywordPropertyHistory.builder()
-              .keyword("oak-meter-9")
-              .property(property)
-              .occurrences(2)
-              .build());
 
       // Full sequence matching PropertyService.delete()
       inboxItemStore.detachProperty(propertyId);
       payerPropertyHistoryRepo.deleteByPropertyId(propertyId);
-      keywordPropertyHistoryRepo.deleteByPropertyId(propertyId);
       // Flush bulk-update statements before deleteById so Hibernate's removal tracking
       // operates on a clean first-level cache with no stale state.
       em.flush();

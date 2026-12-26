@@ -16,7 +16,6 @@ vi.mock('../api/index.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     toLedgerRow: actual.toLedgerRow,
-    preservedTransactionSource: actual.preservedTransactionSource,
     getTransactions: vi.fn(),
     getTransactionYears: vi.fn(),
     createTransaction: vi.fn(),
@@ -253,20 +252,41 @@ describe('Expenses', () => {
     );
   });
 
-  it('passes selected year to getTransactions while keeping historical year options', async () => {
+  it('starts on the current year and loads another year when it is selected', async () => {
     const { user } = renderExpenses();
     await screen.findByText('Plumbing repair');
+    const currentYear = new Date().getFullYear();
+    expect(mockGetTransactions).toHaveBeenCalledExactlyOnceWith({
+      direction: 'EXPENSE',
+      year: currentYear,
+    });
 
     const yearInput = screen.getByPlaceholderText('All years');
+    expect(yearInput).toHaveValue(String(currentYear));
     await user.click(yearInput);
-    expect(screen.getByRole('option', { name: '2025', hidden: true })).toBeInTheDocument();
-    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    await user.click(screen.getByRole('option', { name: '2025', hidden: true }));
 
     await waitFor(() =>
       expect(mockGetTransactions).toHaveBeenCalledWith({ direction: 'EXPENSE', year: 2025 })
     );
   });
 
+  it('keeps showing all years after the year is cleared and the page is reopened', async () => {
+    const { user, unmount } = renderExpenses();
+    await screen.findByText('Plumbing repair');
+
+    await user.click(screen.getByLabelText('Clear year'));
+    await waitFor(() =>
+      expect(mockGetTransactions).toHaveBeenLastCalledWith({ direction: 'EXPENSE' })
+    );
+    unmount();
+    mockGetTransactions.mockClear();
+    renderExpenses();
+
+    await screen.findByText('Plumbing repair');
+    expect(mockGetTransactions).toHaveBeenCalledExactlyOnceWith({ direction: 'EXPENSE' });
+    expect(screen.getByPlaceholderText('All years')).toHaveValue('');
+  });
   it('keeps an active persisted filterYear visible in year options even when that year has zero rows', async () => {
     sessionStorage.setItem('expenses.filterYear', JSON.stringify('2024'));
     mockGetTransactions.mockResolvedValue([]);

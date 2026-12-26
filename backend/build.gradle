@@ -32,7 +32,6 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
-	implementation 'org.springframework.boot:spring-boot-h2console'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
 	implementation 'org.flywaydb:flyway-core'
 	implementation 'com.microsoft:copilot-sdk:2.0.1'
@@ -40,7 +39,6 @@ dependencies {
 	implementation 'com.microsoft.azure:msal4j:1.26.1'
 	compileOnly 'org.projectlombok:lombok'
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
-	implementation 'com.h2database:h2:2.5.252'
 	implementation 'com.microsoft.sqlserver:mssql-jdbc'
 	implementation 'org.flywaydb:flyway-sqlserver'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -59,6 +57,7 @@ dependencies {
 	testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
 	testImplementation 'org.springframework.modulith:spring-modulith-docs'
 	testImplementation 'org.testcontainers:testcontainers-mssqlserver'
+	testImplementation 'com.h2database:h2:2.5.252'
 	testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	mockitoAgent('org.mockito:mockito-core') {
@@ -83,10 +82,8 @@ tasks.withType(Test).configureEach {
 // tests (tag "slow"), `sqlServerTest` runs against a SQL Server container (tag "sqlserver", needs
 // Docker), and `llmTest` is on-demand only. `check` and CI run `test` + `slowTest`; CI also runs
 // `sqlServerTest`.
-// The H2 tiers pin BOOKIE_DB_VENDOR because DatabaseVendorConfiguration reads it from the OS
-// environment before test properties load, and Set-BookieLocalConfig.ps1 sets it for the user.
+// All tiers except `sqlServerTest` use in-memory H2 with the test-only schema in db/h2-test.
 tasks.named('test') {
-	environment 'BOOKIE_DB_VENDOR', 'h2'
 	useJUnitPlatform {
 		excludeTags 'llm', 'slow', 'sqlserver'
 	}
@@ -107,7 +104,6 @@ tasks.register('slowTest', Test) {
 	testClassesDirs = sourceSets.test.output.classesDirs
 	classpath = sourceSets.test.runtimeClasspath
 	shouldRunAfter tasks.named('test')
-	environment 'BOOKIE_DB_VENDOR', 'h2'
 	useJUnitPlatform {
 		includeTags 'slow'
 		excludeTags 'llm', 'sqlserver'
@@ -135,7 +131,6 @@ tasks.register('llmTest', Test) {
 	description = 'Runs on-demand LLM parsing smoke tests.'
 	testClassesDirs = sourceSets.test.output.classesDirs
 	classpath = sourceSets.test.runtimeClasspath
-	environment 'BOOKIE_DB_VENDOR', 'h2'
 	useJUnitPlatform {
 		includeTags 'llm'
 	}

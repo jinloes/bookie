@@ -7,7 +7,6 @@ import com.bookie.intake.domain.ExternalSyncState;
 import com.bookie.intake.domain.InboxItem;
 import com.bookie.intake.domain.InboxState;
 import com.bookie.intake.domain.InboxStateMachine;
-import com.bookie.ledger.domain.ExpenseSource;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -89,7 +88,7 @@ public class BackgroundJobService {
 
   /**
    * Whether any allowed job is currently leased or due now. Future retry backoffs do not count so
-   * on-demand drains can release the database session between retries.
+   * drains can release the database session between retries.
    */
   @Transactional(readOnly = true)
   public boolean hasDueOrBoundWork(Set<BackgroundJobType> allowedTypes) {
@@ -97,8 +96,8 @@ public class BackgroundJobService {
   }
 
   /**
-   * Delay until the earliest future {@code AVAILABLE} backoff retry, so {@code ON_DEMAND} mode can
-   * stop polling while idle without stranding retries longer than the quiet period.
+   * Delay until the earliest future {@code AVAILABLE} backoff retry, so polling can stop while idle
+   * without stranding retries longer than the quiet period.
    */
   @Transactional(readOnly = true)
   public Optional<Duration> nextRetryDelay(Set<BackgroundJobType> allowedTypes) {
@@ -117,7 +116,7 @@ public class BackgroundJobService {
    * portable backup restore).
    */
   @Transactional
-  public int releaseEngineBindings() {
+  public int releaseLeases() {
     int released = 0;
     LocalDateTime now = now();
     for (BackgroundJob job : jobStore.findByState(BackgroundJobState.LEASED)) {
@@ -246,11 +245,6 @@ public class BackgroundJobService {
     }
   }
 
-  @Transactional(readOnly = true)
-  public Optional<BackgroundJob> findLatest(Long inboxItemId, BackgroundJobType type) {
-    return jobStore.findLatest(inboxItemId, type);
-  }
-
   @Transactional(propagation = Propagation.MANDATORY)
   public BackgroundJob schedule(InboxItem item, BackgroundJobType type, Integer targetYear) {
     return ensureJob(item, type, targetYear, true);
@@ -292,18 +286,6 @@ public class BackgroundJobService {
   @Transactional(readOnly = true)
   public List<BackgroundJob> findByInboxItemId(Long inboxItemId) {
     return jobStore.findByInboxItemId(inboxItemId);
-  }
-
-  @Transactional(readOnly = true)
-  public Optional<BackgroundJob> findAvailableForSource(
-      ExpenseSource origin, String legacySourceId, BackgroundJobType type) {
-    return inboxItemStore
-        .findBySourceIdentity(origin, legacySourceId)
-        .flatMap(item ->
-            jobStore.findByInboxItemId(item.getId()).stream()
-                .filter(job -> job.getType() == type)
-                .filter(job -> job.getState() == BackgroundJobState.AVAILABLE)
-                .findFirst());
   }
 
   private Optional<BackgroundJob> current(Long jobId, String expectedLeaseOwner) {

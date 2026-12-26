@@ -38,7 +38,7 @@ The repository is several times larger than a 264k token context window, so keep
   so a typical task touches one vertical slice (~15k–45k tokens).
 - **Skip generated, frozen, and noisy artifacts:** Never hand-read or edit
   `frontend/src/generated/api/**`; inspect `frontend/src/api/index.js` or backend DTOs/controllers.
-  Avoid reading historical `db/migration*` SQL unless working on migrations. Keep lockfiles,
+  Avoid reading `db/migration-sqlserver` SQL unless working on migrations. Keep lockfiles,
   generated API clients and binary asset folders excluded from ripgrep in `.ignore`.
 - **Scope searches and test runs:** Narrow `grep`/`glob` to the target module or directory. Iterate
   with targeted, quiet test runs (e.g. `./gradlew test --tests com.bookie...FooTest -q`,
@@ -83,7 +83,7 @@ not done.
 | --- | --- |
 | What users can do, a workflow, scope, a trust invariant or a non-goal | `PRODUCT.md` (current state only: no roadmaps, changelogs, or schema/API internals) |
 | How a feature works, where its code lives, or its limits | Its `docs/features/*.md` spec. Delete costs the change fixed and record the choice under **Decisions**. A new feature needs a new spec and an index row |
-| Module boundaries, data model, endpoints, jobs, integrations, backups or database vendors | The matching `docs/architecture/*.md` |
+| Module boundaries, data model, endpoints, jobs, integrations, backups or the database | The matching `docs/architecture/*.md` |
 | Packages or folders | `docs/architecture/project-structure.md`, plus the `README.md` layout for top-level folders |
 | A table, column, key or relationship | `diagrams/erd.md`, and the migration list in `docs/architecture/data-lifecycle.md` |
 | Migration rules, frozen versions, or retired or rewritten tables and columns | `backend/MIGRATIONS.md` |

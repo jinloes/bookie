@@ -26,11 +26,6 @@ import {
   BackupStatusToJSON,
 } from '../models/BackupStatus';
 import {
-  type PreMigrationResult,
-  PreMigrationResultFromJSON,
-  PreMigrationResultToJSON,
-} from '../models/PreMigrationResult';
-import {
   type RestoreResult,
   RestoreResultFromJSON,
   RestoreResultToJSON,
@@ -42,7 +37,6 @@ export interface DeleteBackupRequest {
 
 export interface RestoreBackupRequest {
   fileId: string;
-  allowUnsignedLegacySql?: boolean;
 }
 
 /**
@@ -121,84 +115,6 @@ export class BackupControllerApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction
   ): Promise<BackupFile> {
     const response = await this.createBackupRaw(initOverrides);
-    return await response.value();
-  }
-
-  /**
-   * Creates request options for createPreMigrationBackup without sending the request
-   */
-  async createPreMigrationBackupRequestOpts(): Promise<runtime.RequestOpts> {
-    const queryParameters: any = {};
-
-    const headerParameters: runtime.HTTPHeaders = {};
-
-    let urlPath = `/api/backups/pre-migration`;
-
-    return {
-      path: urlPath,
-      method: 'POST',
-      headers: headerParameters,
-      query: queryParameters,
-    };
-  }
-
-  /**
-   */
-  async createPreMigrationBackupRaw(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<runtime.ApiResponse<PreMigrationResult>> {
-    const requestOptions = await this.createPreMigrationBackupRequestOpts();
-    const response = await this.request(requestOptions, initOverrides);
-
-    return new runtime.JSONApiResponse(response, (jsonValue) =>
-      PreMigrationResultFromJSON(jsonValue)
-    );
-  }
-
-  /**
-   */
-  async createPreMigrationBackup(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<PreMigrationResult> {
-    const response = await this.createPreMigrationBackupRaw(initOverrides);
-    return await response.value();
-  }
-
-  /**
-   * Creates request options for createRollbackBackup without sending the request
-   */
-  async createRollbackBackupRequestOpts(): Promise<runtime.RequestOpts> {
-    const queryParameters: any = {};
-
-    const headerParameters: runtime.HTTPHeaders = {};
-
-    let urlPath = `/api/backups/rollback`;
-
-    return {
-      path: urlPath,
-      method: 'POST',
-      headers: headerParameters,
-      query: queryParameters,
-    };
-  }
-
-  /**
-   */
-  async createRollbackBackupRaw(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<runtime.ApiResponse<BackupFile>> {
-    const requestOptions = await this.createRollbackBackupRequestOpts();
-    const response = await this.request(requestOptions, initOverrides);
-
-    return new runtime.JSONApiResponse(response, (jsonValue) => BackupFileFromJSON(jsonValue));
-  }
-
-  /**
-   */
-  async createRollbackBackup(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<BackupFile> {
-    const response = await this.createRollbackBackupRaw(initOverrides);
     return await response.value();
   }
 
@@ -328,79 +244,6 @@ export class BackupControllerApi extends runtime.BaseAPI {
   }
 
   /**
-   * Creates request options for getRestoreStatus without sending the request
-   */
-  async getRestoreStatusRequestOpts(): Promise<runtime.RequestOpts> {
-    const queryParameters: any = {};
-
-    const headerParameters: runtime.HTTPHeaders = {};
-
-    let urlPath = `/api/backup/restore/status`;
-
-    return {
-      path: urlPath,
-      method: 'GET',
-      headers: headerParameters,
-      query: queryParameters,
-    };
-  }
-
-  /**
-   */
-  async getRestoreStatusRaw(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<runtime.ApiResponse<RestoreResult>> {
-    const requestOptions = await this.getRestoreStatusRequestOpts();
-    const response = await this.request(requestOptions, initOverrides);
-
-    return new runtime.JSONApiResponse(response, (jsonValue) => RestoreResultFromJSON(jsonValue));
-  }
-
-  /**
-   */
-  async getRestoreStatus(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<RestoreResult> {
-    const response = await this.getRestoreStatusRaw(initOverrides);
-    return await response.value();
-  }
-
-  /**
-   * Creates request options for liftWriteFreeze without sending the request
-   */
-  async liftWriteFreezeRequestOpts(): Promise<runtime.RequestOpts> {
-    const queryParameters: any = {};
-
-    const headerParameters: runtime.HTTPHeaders = {};
-
-    let urlPath = `/api/backups/freeze`;
-
-    return {
-      path: urlPath,
-      method: 'DELETE',
-      headers: headerParameters,
-      query: queryParameters,
-    };
-  }
-
-  /**
-   */
-  async liftWriteFreezeRaw(
-    initOverrides?: RequestInit | runtime.InitOverrideFunction
-  ): Promise<runtime.ApiResponse<void>> {
-    const requestOptions = await this.liftWriteFreezeRequestOpts();
-    const response = await this.request(requestOptions, initOverrides);
-
-    return new runtime.VoidApiResponse(response);
-  }
-
-  /**
-   */
-  async liftWriteFreeze(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-    await this.liftWriteFreezeRaw(initOverrides);
-  }
-
-  /**
    * Creates request options for restoreBackup without sending the request
    */
   async restoreBackupRequestOpts(
@@ -414,10 +257,6 @@ export class BackupControllerApi extends runtime.BaseAPI {
     }
 
     const queryParameters: any = {};
-
-    if (requestParameters['allowUnsignedLegacySql'] != null) {
-      queryParameters['allowUnsignedLegacySql'] = requestParameters['allowUnsignedLegacySql'];
-    }
 
     const headerParameters: runtime.HTTPHeaders = {};
 

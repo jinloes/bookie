@@ -67,8 +67,15 @@ the change. CI fails when the committed client differs from the backend.
 | Tag | Task | Use for |
 | --- | --- | --- |
 | _(none)_ | `./gradlew test` | Default fast loop; run before finishing any backend task |
-| `@Tag("slow")` | `./gradlew slowTest` | Tests that wait on real timers, polling, or restarts (durable intake worker, shadow restore). Run when touching those areas |
-| `@Tag("sqlserver")` | `./gradlew sqlServerTest` | SQL Server parity; needs Docker. Run when touching migrations or vendor-specific SQL |
+| `@Tag("slow")` | `./gradlew slowTest` | Tests that wait on real timers or polling (durable intake worker). Run when touching that area |
+| `@Tag("sqlserver")` | `./gradlew sqlServerTest` | Real SQL Server; needs Docker. Run when touching migrations, backup and restore, or native SQL |
 | `@Tag("llm")` | `./gradlew llmTest` | Real LLM calls; on demand only |
 
 `./gradlew check` runs `test` + `slowTest`. CI also runs `sqlServerTest`.
+
+Bookie runs only on Azure SQL. The other tiers use in-memory H2 with a test-only schema in
+`src/test/resources/db/h2-test`; `SqlServerSchemaParityTest` keeps it equal to the real one.
+
+**Never run the app or tests against the user's database.** `.env.local.properties` usually points at
+real financial data. To run the app, use the
+[development database](../docs/architecture/data-lifecycle.md#development-database).

@@ -26,7 +26,6 @@ import com.bookie.integrations.llm.LlmGateway;
 import com.bookie.integrations.llm.LlmTextRequest;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -88,9 +87,7 @@ class EmailParserServiceTest {
                 any(TransactionDirection.class),
                 nullable(Long.class),
                 nullable(String.class),
-                anyList(),
-                nullable(String.class),
-                nullable(LocalDate.class)))
+                anyList()))
         .thenAnswer(invocation -> {
           TransactionDirection direction = invocation.getArgument(0);
           FinancialActivity activity =
@@ -366,13 +363,7 @@ class EmailParserServiceTest {
           .contains("<document_text>\nBody\n</document_text>")
           .doesNotContain("<email_body>");
       verify(classificationService)
-          .resolve(
-              TransactionDirection.INCOME,
-              42L,
-              null,
-              List.of("pay-demo-001"),
-              "North Valley Unified School District",
-              LocalDate.of(2026, 8, 15));
+          .resolve(TransactionDirection.INCOME, 42L, null, List.of("pay-demo-001"));
       verify(tools, org.mockito.Mockito.never()).getPropertyHints(any(), any());
     }
 
@@ -662,12 +653,7 @@ class EmailParserServiceTest {
     void deterministicResolverOverridesModelGuess() {
       stubExpense("SUPPLIES", "inv-001", "Bob");
       when(classificationService.resolve(
-              TransactionDirection.EXPENSE,
-              null,
-              null,
-              List.of("inv-001"),
-              "Bob",
-              LocalDate.of(2026, 3, 1)))
+              TransactionDirection.EXPENSE, null, null, List.of("inv-001")))
           .thenReturn(
               new AutomatedIntakeClassificationService.Resolution(
                   classificationActivity(),

@@ -31,11 +31,6 @@ class JpaLedgerTransactionStore implements LedgerTransactionStore {
   }
 
   @Override
-  public Optional<FinancialTransaction> findAnyById(Long id) {
-    return transactionRepository.findById(id);
-  }
-
-  @Override
   public Optional<FinancialTransaction> findBySourceIdentity(String origin, String externalId) {
     return transactionRepository.findBySourceIdentity(origin, externalId);
   }
@@ -59,6 +54,12 @@ class JpaLedgerTransactionStore implements LedgerTransactionStore {
   @Override
   public List<FinancialTransaction> findAllActiveByActivityId(Long activityId) {
     return transactionRepository.findAllByActivityIdAndDeletedAtIsNull(activityId);
+  }
+
+  @Override
+  public List<FinancialTransaction> findAllActiveByActivitySystemKey(String systemKey) {
+    return transactionRepository.findAllByActivitySystemKeyAndDeletedAtIsNull(
+        systemKey, NEWEST_FIRST);
   }
 
   @Override
