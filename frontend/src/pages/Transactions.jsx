@@ -1,8 +1,10 @@
 import React from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Stack, Tabs, Title } from '@mantine/core';
+import { Group, Stack, Tabs, Title } from '@mantine/core';
 import { IconInbox, IconReceipt, IconReceipt2, IconTrendingUp } from '@tabler/icons-react';
+import { useInboxQuery } from '../hooks/usePendingQueue.js';
 import Inbox from './Inbox.jsx';
+import { InboxActions } from './InboxActions.jsx';
 import Expenses from './Expenses.jsx';
 import Incomes from './Incomes.jsx';
 import Receipts from './Receipts.jsx';
@@ -22,17 +24,23 @@ export default function Transactions() {
   const location = useLocation();
   const navigate = useNavigate();
   const active = TABS.find((t) => location.pathname.endsWith(`/${t.value}`))?.value ?? 'review';
+  const { data: inboxItems = [] } = useInboxQuery();
 
   return (
     <Stack gap="md" className="transactions-workspace">
       <Stack gap="xs">
-        <Title order={2}>Transactions</Title>
+        <Group justify="space-between" gap="xs">
+          <Title order={2}>Transactions</Title>
+          {active === 'review' && <InboxActions />}
+        </Group>
 
         <Tabs value={active} onChange={(value) => navigate(`/transactions/${value}`)}>
           <Tabs.List aria-label="Transactions">
             {TABS.map(({ value, label, icon: Icon }) => (
               <Tabs.Tab key={value} value={value} leftSection={<Icon size={14} stroke={1.75} />}>
-                {label}
+                {value === 'review' && inboxItems.length > 0
+                  ? `${label} (${inboxItems.length})`
+                  : label}
               </Tabs.Tab>
             ))}
           </Tabs.List>

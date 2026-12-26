@@ -17,6 +17,9 @@ vi.mock('@mantine/notifications', () => ({
 }));
 
 import Inbox from './Inbox.jsx';
+import Transactions from './Transactions.jsx';
+
+const row = (name) => screen.findByRole('button', { name });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -59,17 +62,17 @@ beforeEach(() => {
 });
 
 describe('Inbox unified review queue', () => {
-  it('offers a refresh rather than claiming the queue is empty after a failed load', async () => {
+  it('offers to try again rather than claiming the queue is empty after a failed load', async () => {
     mockGetInboxItems.mockRejectedValueOnce(new Error('Unavailable'));
     const { user } = renderWithProviders(<Inbox />);
-    expect(await screen.findByText('Could not refresh the Review Queue')).toBeInTheDocument();
-    expect(screen.queryByText('No items in the Review Queue')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(await screen.findByText('Synthetic tutoring payment')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the Review Queue')).toBeInTheDocument();
+    expect(screen.queryByText(/nothing left to review/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await row(/Synthetic tutoring payment/)).toBeInTheDocument();
     expect(mockSaveInboxItem).not.toHaveBeenCalled();
   });
 
-  it('auto-expands the first ready item, persists edits on Save Income, and advances to the next ready item', async () => {
+  it('opens the first ready item, persists edits on Save Income, and advances to the next ready item', async () => {
     /** @type {import('../api/index.js').InboxItemResponse} */
     const secondItem = {
       id: 52,
@@ -118,9 +121,8 @@ describe('Inbox unified review queue', () => {
       .mockResolvedValue([secondItem]);
     const { user } = renderWithProviders(<Inbox />);
 
-    expect(await screen.findByText('Synthetic tutoring payment')).toBeInTheDocument();
-    expect(screen.getByText('Second tutoring payment')).toBeInTheDocument();
-    // First READY item is already expanded without clicking its header.
+    expect(await row(/Synthetic tutoring payment/)).toHaveAttribute('aria-current', 'true');
+    expect(await row(/Second tutoring payment/)).not.toHaveAttribute('aria-current');
     expect(await screen.findByText(/classification needs review/i)).toBeInTheDocument();
     expect(mockSaveInboxItem).not.toHaveBeenCalled();
 
@@ -150,7 +152,6 @@ describe('Inbox unified review queue', () => {
       activityId: 10,
       neutralCategoryId: 121,
     });
-    // Next READY item automatically expands once the first item is saved.
     await waitFor(() =>
       expect(screen.getByLabelText(/^Description/)).toHaveValue('Second tutoring payment')
     );
@@ -177,12 +178,13 @@ describe('Inbox unified review queue', () => {
         version: 1,
       },
     ]);
-    const { user } = renderWithProviders(<Inbox />);
+    const { user } = renderWithProviders(<Transactions />, { route: '/review' });
 
-    expect(await screen.findByText('Unreadable receipt.pdf')).toBeInTheDocument();
-    await user.click(screen.getByText('Failed (1)'));
-    expect(screen.queryByText('Synthetic tutoring payment')).not.toBeInTheDocument();
-    expect(screen.getByText('Unreadable receipt.pdf')).toBeInTheDocument();
+    await user.click(await screen.findByRole('radio', { name: 'Failed 1' }));
+    expect(
+      screen.queryByRole('button', { name: /Synthetic tutoring payment/ })
+    ).not.toBeInTheDocument();
+    expect(await row(/^Unreadable receipt.pdf/)).toHaveAttribute('aria-current', 'true');
 
     await user.click(screen.getByRole('button', { name: /^import$/i }));
     await user.click(await screen.findByRole('menuitem', { name: /statement \(venmo \/ bank\)/i }));
@@ -236,12 +238,11 @@ describe('Inbox unified review queue', () => {
     ]);
     const { user } = renderWithProviders(<Inbox />);
 
-    const selectReadyBtn = await screen.findByRole('button', { name: 'Select ready (1)' });
-    expect(
-      screen.getByText('Ready for review: 2. Eligible for Select ready: 1.')
-    ).toBeInTheDocument();
-    expect(screen.getByText('Choose an activity before using Select ready')).toBeInTheDocument();
-    await user.click(selectReadyBtn);
+    const selectReady = await screen.findByRole('checkbox', { name: 'Select ready' });
+    expect(screen.getByRole('radio', { name: 'Ready 1' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Needs details 1' })).toBeInTheDocument();
+    expect(await row(/Unknown debit.*Choose an activity/)).toBeInTheDocument();
+    await user.click(selectReady);
 
     const saveSelectedBtn = await screen.findByRole('button', { name: 'Save selected (1)' });
     await user.click(saveSelectedBtn);
@@ -292,12 +293,12 @@ describe('Inbox unified review queue', () => {
     ]);
     const { user } = renderWithProviders(<Inbox />);
 
-    expect(await screen.findByText('Ambiguous deposit')).toBeInTheDocument();
+    expect(await row(/Ambiguous deposit.*Check the classification/)).toBeInTheDocument();
     const descriptionInput = screen.getByLabelText(/^Description/);
     await user.clear(descriptionInput);
     await user.paste('Edited description only');
 
-    expect(screen.queryByRole('button', { name: /Select ready/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Select ready' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: /In-flight email/i })).not.toBeInTheDocument();
   });
 });

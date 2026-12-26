@@ -11,8 +11,8 @@ review? What will this action change?* Start each screen with the task, not a we
 The double rule is an accounting convention, not a decorative border. Put it under **saved
 totals only**. Use [LedgerSummary](frontend/src/components/LedgerSummary.jsx) for Income and
 Expenses and the [cashflow statement](frontend/src/components/dashboard/DashboardStatCards.jsx)
-for Dashboard. A proposal can be ready to review without being eligible for **Select ready**.
-Neither state means saved. See [product workflows](PRODUCT.md) for the underlying rules.
+for Dashboard. In the queue, **Ready** means a proposal can be saved as it is and **Needs details**
+means something must be chosen or checked first. Neither state means saved. See [product workflows](PRODUCT.md) for the underlying rules.
 
 - Use [fmtCurrency](frontend/src/utils/formatters.js) for displayed USD with grouping and two
   decimals. Right-align comparable amounts and keep sign, currency and cents together.
@@ -78,7 +78,8 @@ Use `p={0}` for a flush table with a padded toolbar. Keep shadows for floating U
 | --- | --- |
 | Dashboard | Reporting filters above saved cashflow. Household review count stays independent. Use a 2:1 layout; below 62.5rem of **content** width stack totals, review/recent lists, then breakdowns. |
 | Transactions | Keep Review Queue, Expenses, Income and Receipts in that order. Wrap the tab list at narrow widths. Keep filters and their actions together. |
-| Review Queue and Financial Assistant | State that proposals are unsaved. Let people inspect and edit before explicit Save. In the queue, show source beside editor only when available and at least 56.25rem fits; otherwise stack source first. |
+| Review Queue | State that proposals are unsaved. Keep the list beside the open item, and keep Save in view while the item scrolls. Quote the source line behind each value, or say it was not found. Put the source beside the form when the item pane is at least 48rem wide; otherwise stack the source first. Below a 62rem window, the list and the open item take turns. |
+| Financial Assistant | State that proposals are unsaved. Let people inspect and edit before explicit Save. |
 | Emails and Receipts | Distinguish source selection, parsing and filing from saving. Make the route back to review clear. |
 | Reconciliation | Label unresolved work separately from resolved receipts. Link to the corresponding records; don't present counts as cashflow. |
 | Tax Report | Keep year, reporting profile and activity context with totals and export. Align income, expenses and net consistently. |
@@ -103,7 +104,8 @@ Use `p={0}` for a flush table with a padded toolbar. Keep shadows for floating U
 - **Loading and failure:** reserve space with a skeleton or show progress. Distinguish
   an empty collection from no matches. Use a persistent alert with a recovery action
   (`Could not load expenses. Try again`). Reserve transient notifications for feedback
-  that can safely disappear. Prevent duplicate saves while pending.
+  that can safely disappear; they appear at the top so they never cover a Save button. Prevent
+  duplicate saves while pending.
 - **Interaction:** hover reinforces affordance, never reveals the only action. Keep a
   visible 2px focus outline with 2px offset, inset where containers clip. Use short
   120–140ms feedback, no ambient animation. Respect reduced motion and increased contrast.
@@ -116,7 +118,7 @@ at full size to inspect the type, rules and spacing.
 | Pattern | Light | Dark |
 | --- | --- | --- |
 | Saved statement and household review | [![Light cashflow statement](docs/design/dashboard-light.png)](docs/design/dashboard-light.png) | [![Dark cashflow statement](docs/design/dashboard-dark.png)](docs/design/dashboard-dark.png) |
-| Readiness versus selection | [![Light queue controls](docs/design/review-light.png)](docs/design/review-light.png) | [![Dark queue controls](docs/design/review-dark.png)](docs/design/review-dark.png) |
+| Queue beside the open item, with its evidence | [![Light Review Queue](docs/design/review-light.png)](docs/design/review-light.png) | [![Dark Review Queue](docs/design/review-dark.png)](docs/design/review-dark.png) |
 | Signed total and ledger row | [![Light expense ledger](docs/design/expenses-light.png)](docs/design/expenses-light.png) | [![Dark expense ledger](docs/design/expenses-dark.png)](docs/design/expenses-dark.png) |
 | Named tabs and page hierarchy | [![Light Settings tabs](docs/design/settings-light.png)](docs/design/settings-light.png) | [![Dark Settings tabs](docs/design/settings-dark.png)](docs/design/settings-dark.png) |
 

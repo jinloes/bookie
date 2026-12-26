@@ -1,38 +1,10 @@
 import { EMAIL_TYPE } from '../constants.js';
-import { fmtCurrency, fmtDate } from './formatters.js';
-
-export function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-export function normalizeDateVariants(dateValue) {
-  if (!dateValue) return [];
-  const trimmed = dateValue.trim();
-  if (!trimmed) return [];
-  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return [trimmed];
-  const [, y, m, d] = match;
-  return [trimmed, `${m}/${d}/${y}`, `${Number(m)}/${Number(d)}/${y}`];
-}
-
-export function normalizeAmountVariants(amountValue) {
-  if (amountValue == null || amountValue === '') return [];
-  const numeric = Number(amountValue);
-  if (Number.isNaN(numeric)) return [String(amountValue)];
-  const fixed = numeric.toFixed(2);
-  const withCommas = numeric.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return [fixed, `$${fixed}`, withCommas, `$${withCommas}`];
-}
+import { amountTerms, dateTerms } from './sourceEvidence.js';
 
 export function buildHighlightTerms(item, form, isIncome, activities, categories) {
   const rawTerms = [
-    ...(isIncome
-      ? normalizeAmountVariants(form?.amount)
-      : normalizeAmountVariants(form?.amount ?? item.amount)),
-    ...normalizeDateVariants(form?.date ?? item.date),
+    ...(isIncome ? amountTerms(form?.amount) : amountTerms(form?.amount ?? item.amount)),
+    ...dateTerms(form?.date ?? item.date),
     item.counterpartyName,
     item.propertyName,
     item.description,
@@ -45,21 +17,6 @@ export function buildHighlightTerms(item, form, isIncome, activities, categories
   return Array.from(
     new Set(rawTerms.map((t) => (t == null ? '' : String(t).trim())).filter((t) => t.length >= 3))
   ).sort((a, b) => b.length - a.length);
-}
-
-export function splitHighlightedSegments(rawText, terms) {
-  const text = rawText ?? '';
-  if (!text) return [];
-  if (!terms.length) return [{ text, matched: false }];
-
-  const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi');
-  return text
-    .split(pattern)
-    .filter(Boolean)
-    .map((part) => ({
-      text: part,
-      matched: terms.some((term) => term.toLowerCase() === part.toLowerCase()),
-    }));
 }
 
 // Ledger saves carry neutral categories, so each compatible financial category is offered by the
@@ -136,12 +93,52 @@ export function hasClassificationChanged(form, initial) {
   );
 }
 
-// Recurring emails share a subject and are often queued together, so the extracted amount, date
-// and counterparty are what tell rows apart.
-export function buildPendingItemSummaryParts(item) {
-  return [
-    item.amount != null ? fmtCurrency(item.amount) : null,
-    item.date ? fmtDate(item.date) : null,
-    item.counterpartyName || item.propertyName,
-  ].filter(Boolean);
+/** What stops an item being saved, keyed by form field. */
+export function findSaveProblems(form, activity) {
+  return {
+    ...(!form.activityId || activity?.needsClassification
+      ? { activityId: 'Choose an activity' }
+      : null),
+    ...(!form.categoryId ? { categoryId: 'Choose a category' } : null),
+    ...(!(Number(form.amount) > 0) ? { amount: 'Enter an amount above zero' } : null),
+    ...(!String(form.date ?? '').trim() ? { date: 'Enter a date' } : null),
+    ...(!String(form.description ?? '').trim() ? { description: 'Enter a description' } : null),
+  };
+}
+
+/** The one thing to fix or confirm first, or null when the item can be selected with Select ready. */
+export function firstReviewIssue(problems, needsClassificationCheck) {
+  return (
+    Object.values(problems)[0] ?? (needsClassificationCheck ? 'Check the classification' : null)
+  );
+}
+
+/** The ledger save request for one item, as sent by Save selected. */
+export function buildSaveRequest(item, form) {
+  const income = form.direction === EMAIL_TYPE.INCOME;
+  const counterpartyId = income ? form.counterpartyId : form.payerId;
+  return {
+    direction: /** @type {'INCOME' | 'EXPENSE'} */ (income ? 'INCOME' : 'EXPENSE'),
+    amount: Number(form.amount),
+    date: form.date ?? '',
+    description: form.description ?? '',
+    activityId: Number(form.activityId),
+    neutralCategoryId: Number(form.categoryId),
+    counterpartyId: counterpartyId ? Number(counterpartyId) : undefined,
+    sourceLabel: income
+      ? (form.source ?? item.sourceLabel ?? item.counterpartyName ?? item.subject) || undefined
+      : undefined,
+  };
+}
+
+/** Recurring emails share a subject, so an item is named by its description first. */
+export function pendingItemTitle(item, form) {
+  return (
+    form?.description?.trim() ||
+    item.description ||
+    item.subject ||
+    item.receiptFileName ||
+    item.counterpartyName ||
+    'Untitled item'
+  );
 }

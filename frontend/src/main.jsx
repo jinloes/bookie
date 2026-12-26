@@ -131,7 +131,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <MantineProvider theme={theme} defaultColorScheme="auto">
-        <Notifications />
+        <Notifications position="top-center" />
         <ModalsProvider>
           <App />
         </ModalsProvider>

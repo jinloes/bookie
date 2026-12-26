@@ -1,203 +1,136 @@
-import React, { useCallback, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { modals } from '@mantine/modals';
-import { Alert, Stack, Group, Text, Button, Loader, SegmentedControl, Select } from '@mantine/core';
-import { IconCheck, IconRefresh, IconTrash } from '@tabler/icons-react';
-import { getCounterparties, getFinancialActivities, getProperties } from '../api/index.js';
-import { EMAIL_TYPE, EXPENSE_SOURCE, PENDING_STATUS, isTransientInboxState } from '../constants.js';
+import {
+  Alert,
+  Button,
+  Group,
+  Loader,
+  SegmentedControl,
+  Select,
+  Stack,
+  Text,
+  VisuallyHidden,
+} from '@mantine/core';
+import { useWindowEvent } from '@mantine/hooks';
+import { INTAKE_SOURCE_LABELS, PENDING_STATUS, isTransientInboxState } from '../constants.js';
 import { queryKeys } from '../queryKeys.js';
 import { useBatchInboxActions } from '../hooks/useBatchInboxActions.js';
+import { useOpenReviewItem } from '../hooks/useOpenReviewItem.js';
 import { useInboxQuery } from '../hooks/usePendingQueue.js';
+import { useReviewDrafts } from '../hooks/useReviewDrafts.js';
+import { buildSaveRequest, pendingItemTitle } from '../utils/pendingItemUtils.js';
 import PendingItem from './PendingItem.jsx';
+import { PendingItemList } from './pending-item/PendingItemList.jsx';
+import './review-queue.css';
 
-const ORIGIN_OPTIONS = [
-  { value: EXPENSE_SOURCE.OUTLOOK_EMAIL, label: 'Outlook email' },
-  { value: EXPENSE_SOURCE.RECEIPT, label: 'Receipt' },
-  { value: 'VENMO', label: 'Venmo CSV' },
-  { value: 'BANK', label: 'Bank statement' },
-];
+const SOURCE_OPTIONS = Object.entries(INTAKE_SOURCE_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
 
-function buildSaveRequestFromItemAndDraft(item, draftEntry, payers) {
-  const form = draftEntry?.form;
-  const direction =
-    form?.direction ??
-    (item.proposedDirection === EMAIL_TYPE.INCOME ? EMAIL_TYPE.INCOME : EMAIL_TYPE.EXPENSE);
-  const income = direction === EMAIL_TYPE.INCOME;
-  const amount = Number(form ? form.amount : item.amount);
-  const date = form ? form.date : item.date;
-  const description = form ? form.description : item.description;
-  const activityId = form ? form.activityId : item.activity?.id;
-  const categoryId = form ? form.categoryId : item.category?.neutralCategoryId;
-  let counterpartyId;
-  if (form) {
-    counterpartyId = income ? form.counterpartyId : form.payerId;
-  } else {
-    counterpartyId =
-      item.counterpartyId ??
-      (item.counterpartyName
-        ? payers.find(
-            (p) =>
-              p.name.toLowerCase() === item.counterpartyName.toLowerCase() ||
-              (p.aliases ?? []).some((a) => a.toLowerCase() === item.counterpartyName.toLowerCase())
-          )?.id
-        : undefined);
-  }
-  const sourceLabel = income
-    ? (form?.source ?? item.sourceLabel ?? item.counterpartyName ?? item.subject ?? undefined)
-    : undefined;
-  return {
-    direction: /** @type {'INCOME' | 'EXPENSE'} */ (direction),
-    amount,
-    date: date ?? '',
-    description: description ?? '',
-    activityId: activityId ? Number(activityId) : 0,
-    neutralCategoryId: categoryId ? Number(categoryId) : 0,
-    counterpartyId: counterpartyId ? Number(counterpartyId) : undefined,
-    sourceLabel: sourceLabel || undefined,
-  };
+function without(ids, removed) {
+  return new Set([...ids].filter((id) => !removed.includes(id)));
 }
 
-function readySelectionIssue(item, draftEntry, activities) {
-  const form = draftEntry?.form;
-  const edited = Boolean(draftEntry?.edited);
-  const amount = Number(form ? form.amount : item.amount);
-  const date = String((form ? form.date : item.date) ?? '').trim();
-  const description = String((form ? form.description : item.description) ?? '').trim();
-  const activityId = form ? form.activityId : item.activity?.id;
-  const categoryId = form ? form.categoryId : item.category?.neutralCategoryId;
-  const activity =
-    activities.find((candidate) => String(candidate.id) === String(activityId)) ?? item.activity;
-  if (!activityId || activity?.needsClassification) return 'Choose an activity';
-  if (!categoryId) return 'Choose a category';
-  if (!(amount > 0)) return 'Enter a positive amount';
-  if (!date) return 'Enter a date';
-  if (!description) return 'Enter a description';
-  if (item.classificationAmbiguous && !edited) {
-    return 'Check the classification';
-  }
-  return null;
-}
-
-export default function InboxQueue({ onSaved, toolbarActions = null }) {
+export default function InboxQueue({ onSaved }) {
   const queryClient = useQueryClient();
+  const sheetRef = useRef(null);
+  const openItemRef = useRef(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [originFilter, setOriginFilter] = useState(null);
+  const [sourceFilter, setSourceFilter] = useState(null);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
-  const [drafts, setDrafts] = useState({});
+  // Below the two-column width the list and the open item take turns.
+  const [narrowView, setNarrowView] = useState('list');
+  const [focusRequest, setFocusRequest] = useState(null);
+  const [failedSaveId, setFailedSaveId] = useState(null);
   const { batchSave, batchDismiss, batchSaving, batchDismissing } = useBatchInboxActions({
     onSaved,
   });
-  const { data: items = [], isLoading, error, isFetching } = useInboxQuery();
-  const { data: properties = [] } = useQuery({
-    queryKey: queryKeys.properties,
-    queryFn: getProperties,
-  });
-  const { data: payers = [] } = useQuery({
-    queryKey: queryKeys.counterparties,
-    queryFn: getCounterparties,
-  });
-  const { data: activities = [] } = useQuery({
-    queryKey: queryKeys.financialActivities,
-    queryFn: getFinancialActivities,
+  const { data: items = [], isLoading, error, isFetching, refetch } = useInboxQuery();
+  const { entries, payers, activities, updateForm, discardDraft } = useReviewDrafts(items);
+
+  const statusOf = (item) =>
+    item.state === PENDING_STATUS.READY && entries.get(item.id)?.issue
+      ? 'NEEDS_DETAILS'
+      : item.state;
+  const matches = (item, status = statusFilter, source = sourceFilter) =>
+    (status === 'ALL' || statusOf(item) === status) && (!source || item.origin === source);
+  const { visibleItems, openItem, position, notice, openItemById, openFirst, moveOn } =
+    useOpenReviewItem(items, (item) => matches(item));
+
+  // A queue that failed to load is not an empty one, so leave its counts out.
+  const withCount = (label, count) => (error && !items.length ? label : `${label} ${count}`);
+  const countOf = (status) => items.filter((item) => statusOf(item) === status).length;
+  const selectableIds = visibleItems
+    .filter((item) => statusOf(item) === PENDING_STATUS.READY)
+    .map((item) => item.id);
+  const selectedItems = visibleItems.filter(
+    (item) => !isTransientInboxState(item.state) && selectedIds.has(item.id)
+  );
+  const saveableItems = selectedItems.filter(
+    (item) => entries.has(item.id) && !Object.keys(entries.get(item.id).problems).length
+  );
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    const sheet = sheetRef.current;
+    const active = document.activeElement;
+    const row = sheet?.querySelector('[data-review-row][aria-current]');
+    row?.scrollIntoView?.({ block: 'nearest' });
+    if (focusRequest.to === 'row') {
+      row?.focus();
+    } else if (focusRequest.to === 'item' || !active || active === document.body) {
+      sheet?.querySelector('[data-review-title]')?.focus({ preventScroll: true });
+    }
+  }, [focusRequest]);
+
+  useWindowEvent('keydown', (event) => {
+    const inSheet = sheetRef.current?.contains(/** @type {Node} */ (event.target));
+    if (
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey) &&
+      inSheet &&
+      !event.repeat &&
+      !event.defaultPrevented
+    ) {
+      event.preventDefault();
+      openItemRef.current?.save();
+    }
   });
 
-  const handleDraftChange = useCallback((itemId, form, edited) => {
-    setDrafts((prev) => ({ ...prev, [itemId]: { form, edited } }));
-  }, []);
+  const changeFilter = (status, source) => {
+    setStatusFilter(status);
+    setSourceFilter(source);
+    if (openItem && !matches(openItem, status, source)) openFirst();
+  };
 
   const toggleSelected = useCallback((itemId) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(itemId)) {
-        next.delete(itemId);
-      } else {
-        next.add(itemId);
-      }
-      return next;
-    });
+    setSelectedIds((prev) =>
+      prev.has(itemId) ? without(prev, [itemId]) : new Set([...prev, itemId])
+    );
   }, []);
 
-  const counts = useMemo(() => {
-    let ready = 0;
-    let failed = 0;
-    items.forEach((item) => {
-      if (item.state === PENDING_STATUS.READY) ready += 1;
-      else if (item.state === PENDING_STATUS.FAILED) failed += 1;
-    });
-    return { all: items.length, ready, failed };
-  }, [items]);
-
-  const visibleItems = useMemo(
-    () =>
-      items.filter((item) => {
-        if (statusFilter === 'READY' && item.state !== PENDING_STATUS.READY) return false;
-        if (statusFilter === 'FAILED' && item.state !== PENDING_STATUS.FAILED) return false;
-        if (originFilter && item.origin !== originFilter) return false;
-        return true;
-      }),
-    [items, originFilter, statusFilter]
-  );
-
-  const firstReadyId = useMemo(
-    () => visibleItems.find((item) => item.state === PENDING_STATUS.READY)?.id ?? null,
-    [visibleItems]
-  );
-
-  const readyItems = visibleItems.filter((item) => item.state === PENDING_STATUS.READY);
-  const selectionIssues = new Map(
-    readyItems.map((item) => [item.id, readySelectionIssue(item, drafts[item.id], activities)])
-  );
-  const eligibleReadyIds = readyItems
-    .filter((item) => !selectionIssues.get(item.id))
-    .map((item) => item.id);
-
-  const visibleSelectedItems = useMemo(
-    () =>
-      visibleItems.filter((item) => !isTransientInboxState(item.state) && selectedIds.has(item.id)),
-    [selectedIds, visibleItems]
-  );
-  const selectedReadyItems = useMemo(
-    () => visibleSelectedItems.filter((item) => item.state === PENDING_STATUS.READY),
-    [visibleSelectedItems]
-  );
-  const allEligibleSelected =
-    eligibleReadyIds.length > 0 && eligibleReadyIds.every((id) => selectedIds.has(id));
-
-  const handleToggleSelectReady = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allEligibleSelected) {
-        eligibleReadyIds.forEach((id) => next.delete(id));
-      } else {
-        eligibleReadyIds.forEach((id) => next.add(id));
-      }
-      return next;
-    });
+  const toggleSelectReady = () => {
+    setSelectedIds((prev) =>
+      selectableIds.every((id) => prev.has(id))
+        ? without(prev, selectableIds)
+        : new Set([...prev, ...selectableIds])
+    );
   };
 
   const handleBatchSave = async () => {
-    if (!selectedReadyItems.length) {
-      return;
-    }
-    const payload = selectedReadyItems.map((item) => ({
-      id: item.id,
-      request: buildSaveRequestFromItemAndDraft(item, drafts[item.id], payers),
-    }));
-    const { succeededIds } = await batchSave(payload);
-    if (succeededIds.length > 0) {
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        succeededIds.forEach((id) => next.delete(id));
-        return next;
-      });
-    }
+    const { succeededIds } = await batchSave(
+      saveableItems.map((item) => ({
+        id: item.id,
+        request: buildSaveRequest(item, entries.get(item.id).form),
+      }))
+    );
+    setSelectedIds((prev) => without(prev, succeededIds));
   };
 
   const handleBatchDismiss = () => {
-    const ids = visibleSelectedItems.map((item) => item.id);
-    if (!ids.length) {
-      return;
-    }
+    const ids = selectedItems.map((item) => item.id);
     modals.openConfirmModal({
       title: `Dismiss ${ids.length} selected item${ids.length === 1 ? '' : 's'}?`,
       children: (
@@ -209,161 +142,212 @@ export default function InboxQueue({ onSaved, toolbarActions = null }) {
       confirmProps: { color: 'red' },
       onConfirm: async () => {
         const { succeededIds } = await batchDismiss(ids);
-        if (succeededIds.length > 0) {
-          setSelectedIds((prev) => {
-            const next = new Set(prev);
-            succeededIds.forEach((id) => next.delete(id));
-            return next;
-          });
-        }
+        setSelectedIds((prev) => without(prev, succeededIds));
       },
     });
   };
 
-  const handleSaved = (inboxItemId, savedItem) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      next.delete(inboxItemId);
-      return next;
-    });
+  const leaveQueue = (item, message) => {
+    setSelectedIds((prev) => without(prev, [item.id]));
+    moveOn(item.id, message);
+  };
+
+  const handleSaved = (item, savedItem) => {
     queryClient.setQueryData(queryKeys.inbox, (/** @type {any[] | undefined} */ prev) =>
-      (prev ?? []).filter((i) => i.id !== inboxItemId)
+      (prev ?? []).filter((candidate) => candidate.id !== item.id)
     );
+    leaveQueue(item, `Saved ${pendingItemTitle(item, entries.get(item.id)?.form)}.`);
+    // The focused row is about to disappear, so note now whether focus belongs to the list.
+    setFocusRequest({ to: document.activeElement?.closest('.review-list') ? 'row' : 'open' });
     onSaved?.(savedItem);
+  };
+
+  const handleDismissed = (item) => {
+    leaveQueue(item, `Dismissed ${pendingItemTitle(item)}.`);
+    setFocusRequest({ to: 'item' });
+  };
+
+  const handleRetried = (itemId) => {
+    setSelectedIds((prev) => without(prev, [itemId]));
+    discardDraft(itemId);
+  };
+
+  const handleOpen = (itemId) => {
+    openItemById(itemId);
+    if (itemId === failedSaveId) setFailedSaveId(null);
+    setNarrowView('item');
+    const detail = sheetRef.current?.querySelector('.review-detail');
+    if (detail && window.getComputedStyle(detail).display === 'none') {
+      setFocusRequest({ to: 'item' });
+    }
+  };
+
+  const handleBack = () => {
+    setNarrowView('list');
+    setFocusRequest({ to: 'row' });
   };
 
   if (isLoading)
     return (
-      <Stack pt="md">
-        <Loader size="sm" />
-      </Stack>
+      <Group gap="xs" pt="md" role="status">
+        <Loader size="sm" aria-hidden="true" />
+        <Text size="sm" c="dimmed">
+          Loading the Review Queue
+        </Text>
+      </Group>
     );
 
-  const hasFilters = statusFilter !== 'ALL' || Boolean(originFilter);
+  const openEntry = openItem ? entries.get(openItem.id) : undefined;
+  const failedSave = items.find((item) => item.id === failedSaveId);
 
   return (
-    <Stack gap="sm" className="review-workspace">
-      <Group justify="space-between" align="center" wrap="wrap" gap="xs">
-        <Group gap="xs" wrap="wrap">
+    <Stack gap="sm" className="review-queue">
+      <Group justify="space-between" gap="xs">
+        <Group gap="xs">
           <SegmentedControl
             size="xs"
             aria-label="Filter queue by status"
             value={statusFilter}
-            onChange={(val) => setStatusFilter(String(val))}
+            onChange={(status) => changeFilter(status, sourceFilter)}
             data={[
-              { value: 'ALL', label: `All (${counts.all})` },
-              { value: 'READY', label: `Ready (${counts.ready})` },
-              { value: 'FAILED', label: `Failed (${counts.failed})` },
+              { value: 'ALL', label: withCount('All', items.length) },
+              {
+                value: PENDING_STATUS.READY,
+                label: withCount('Ready', countOf(PENDING_STATUS.READY)),
+              },
+              {
+                value: 'NEEDS_DETAILS',
+                label: withCount('Needs details', countOf('NEEDS_DETAILS')),
+              },
+              {
+                value: PENDING_STATUS.FAILED,
+                label: withCount('Failed', countOf(PENDING_STATUS.FAILED)),
+              },
             ]}
           />
           <Select
             size="xs"
+            w={150}
             aria-label="Filter queue by source"
             placeholder="All sources"
             clearButtonProps={{ 'aria-label': 'Clear source' }}
             clearable
-            data={ORIGIN_OPTIONS}
-            value={originFilter}
-            onChange={setOriginFilter}
-            style={{ width: 165 }}
+            data={SOURCE_OPTIONS}
+            value={sourceFilter}
+            onChange={(source) => changeFilter(statusFilter, source)}
           />
-          {eligibleReadyIds.length > 0 && (
-            <Button variant="subtle" size="xs" onClick={handleToggleSelectReady}>
-              {allEligibleSelected
-                ? 'Clear ready selection'
-                : `Select ready (${eligibleReadyIds.length})`}
-            </Button>
-          )}
         </Group>
-        <Group gap="xs" wrap="wrap">
-          {selectedReadyItems.length > 0 && (
+        <Group gap="xs">
+          {saveableItems.length > 0 && (
             <Button
               size="xs"
-              color="green"
-              leftSection={<IconCheck size={14} />}
+              variant="default"
               loading={batchSaving}
               disabled={batchDismissing}
               onClick={handleBatchSave}
             >
-              Save selected ({selectedReadyItems.length})
+              Save selected ({saveableItems.length})
             </Button>
           )}
-          {visibleSelectedItems.length > 0 && (
+          {selectedItems.length > 0 && (
             <Button
               size="xs"
-              variant="light"
-              color="red"
-              leftSection={<IconTrash size={14} />}
+              variant="default"
               loading={batchDismissing}
               disabled={batchSaving}
               onClick={handleBatchDismiss}
             >
-              Dismiss selected ({visibleSelectedItems.length})
+              Dismiss selected ({selectedItems.length})
             </Button>
           )}
-          {toolbarActions}
-          <Button
-            variant="subtle"
-            size="xs"
-            leftSection={<IconRefresh size={14} />}
-            onClick={() => queryClient.invalidateQueries({ queryKey: queryKeys.inbox })}
-            loading={isFetching && Boolean(error)}
-          >
-            Refresh
-          </Button>
         </Group>
       </Group>
+      <VisuallyHidden role="status">{notice}</VisuallyHidden>
       {error && (
-        <Alert color="red" title="Could not refresh the Review Queue">
-          {items.length > 0 ? 'Showing the last available items. ' : ''}Use Refresh to try again.
+        <Alert color="red" title="Could not load the Review Queue">
+          <Group gap="xs">
+            {items.length > 0 && <Text size="sm">Showing the last items loaded.</Text>}
+            <Button
+              size="compact-xs"
+              variant="default"
+              loading={isFetching}
+              onClick={() => refetch()}
+            >
+              Try again
+            </Button>
+          </Group>
         </Alert>
       )}
-      {visibleItems.length > 0 && (
-        <div className="review-summary">
-          <Text size="sm" fw={600}>
-            Not yet saved
-          </Text>
-          {readyItems.length > 0 && (
-            <Text size="sm" role="status">
-              Ready for review: {readyItems.length}. Eligible for Select ready:{' '}
-              {eligibleReadyIds.length}.
+      {failedSave && (
+        <Alert
+          color="red"
+          title={`Could not save ${pendingItemTitle(failedSave, entries.get(failedSave.id)?.form)}`}
+          withCloseButton
+          closeButtonLabel="Close message"
+          onClose={() => setFailedSaveId(null)}
+        >
+          <Group gap="xs">
+            <Text size="sm">It is still in the queue with your edits.</Text>
+            {failedSave.id !== openItem?.id && (
+              <Button size="compact-xs" variant="default" onClick={() => handleOpen(failedSave.id)}>
+                Open it
+              </Button>
+            )}
+          </Group>
+        </Alert>
+      )}
+      {!openItem && !error && (
+        <div className="review-empty">
+          {notice && <Text size="sm">{notice}</Text>}
+          {items.length === 0 ? (
+            <Text size="sm" c="dimmed">
+              Nothing left to review. Import a file or check for new items to add more.
             </Text>
+          ) : (
+            <>
+              <Text size="sm" c="dimmed">
+                No items match these filters.
+              </Text>
+              <Button size="xs" variant="default" onClick={() => changeFilter('ALL', null)}>
+                Clear filters
+              </Button>
+            </>
           )}
         </div>
       )}
-      {visibleItems.length === 0
-        ? !error && (
-            <Text c="dimmed" size="sm" ta="center" py="xl">
-              {items.length === 0 || !hasFilters
-                ? 'No items in the Review Queue'
-                : 'No items match the current Review Queue filters'}
-            </Text>
-          )
-        : visibleItems.map((item) => (
-            <PendingItem
-              key={item.id}
-              item={item}
-              selectionIssue={selectionIssues.get(item.id)}
-              properties={properties}
-              payers={payers}
-              activities={activities}
-              defaultExpanded={item.id === firstReadyId}
-              selected={selectedIds.has(item.id)}
-              onToggleSelect={toggleSelected}
-              onDraftChange={handleDraftChange}
-              onRetried={(id) =>
-                setSelectedIds((prev) => {
-                  if (!prev.has(id)) {
-                    return prev;
-                  }
-                  const next = new Set(prev);
-                  next.delete(id);
-                  return next;
-                })
-              }
-              onSaved={handleSaved}
-            />
-          ))}
+      {openItem && (
+        <div className="review-sheet" ref={sheetRef} data-view={narrowView}>
+          <PendingItemList
+            items={visibleItems}
+            entries={entries}
+            openId={openItem.id}
+            selectedIds={selectedIds}
+            selectableIds={selectableIds}
+            onToggleSelect={toggleSelected}
+            onToggleSelectReady={toggleSelectReady}
+            onOpen={handleOpen}
+            onBrowse={openItemById}
+            onRetried={handleRetried}
+          />
+          <PendingItem
+            key={openItem.id}
+            ref={openItemRef}
+            item={openItem}
+            entry={openEntry}
+            payers={payers}
+            activities={activities}
+            position={`${position} of ${visibleItems.length}`}
+            notice={notice}
+            onFormChange={(change) => updateForm(openItem.id, change)}
+            onReset={() => discardDraft(openItem.id)}
+            onBack={handleBack}
+            onSaved={(_itemId, savedItem) => handleSaved(openItem, savedItem)}
+            onSaveFailedAway={() => setFailedSaveId(openItem.id)}
+            onDismissed={() => handleDismissed(openItem)}
+            onRetried={handleRetried}
+          />
+        </div>
+      )}
     </Stack>
   );
 }

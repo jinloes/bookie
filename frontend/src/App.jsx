@@ -341,7 +341,7 @@ function AppInner() {
       </AppShell.Navbar>
 
       <AppShell.Main style={{ background: COLORS.CANVAS_BG }}>
-        <Box maw={1440} mx="auto">
+        <Box maw={1440} mx="auto" className="app-content">
           {outlookStatus.isDisconnected && (
             <Alert color="orange" variant="light" mb="md">
               <Group justify="space-between" align="center" wrap="wrap">

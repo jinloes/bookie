@@ -56,10 +56,12 @@ build it, see [`docs/features/`](docs/features/README.md).
 - Activity, category, and counterparty proposals are resolved deterministically from folder
   context, confirmed activity-scoped keyword history, or rental-property matches; unresolved or
   conflicting evidence stays on `Needs Classification` with an explicit ambiguity warning.
-- Users review, edit, and **Save** items individually or in multi-select batches (**Select ready**,
-  **Save selected**, **Dismiss selected**) to commit ledger transactions (queuing post-save Outlook
-  folder moves or OneDrive tax-year receipt filing), **Reparse** source items, retry failed sync
-  jobs, or **Dismiss** non-financial items.
+- Users check each item against the email or receipt it came from, edit it, and **Save** it
+  individually or in multi-select batches (**Select ready**, **Save selected**, **Dismiss selected**)
+  to commit ledger transactions (queuing post-save Outlook folder moves or OneDrive tax-year receipt
+  filing). They can also **Read again** a source item, retry one that could not be read, or
+  **Dismiss** non-financial items. An item on `Needs Classification` needs a real activity before it
+  can be saved.
 
 ### 3. Reconciliation (`Reconciliation`)
 

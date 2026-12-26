@@ -29,13 +29,12 @@ export const EXPENSE_SOURCE = {
   BANK: 'BANK',
 };
 
-// Statement imports that arrive as ready income awaiting acceptance rather than parsed review items.
-const IMPORTED_INCOME_ORIGINS = [EXPENSE_SOURCE.VENMO, EXPENSE_SOURCE.BANK];
-
-export const isImportedIncomeOrigin = (origin) => IMPORTED_INCOME_ORIGINS.includes(origin);
-
-export const importedIncomeSourceLabel = (origin) =>
-  origin === EXPENSE_SOURCE.BANK ? 'bank statement' : 'Venmo CSV';
+export const INTAKE_SOURCE_LABELS = {
+  [EXPENSE_SOURCE.OUTLOOK_EMAIL]: 'Outlook email',
+  [EXPENSE_SOURCE.RECEIPT]: 'Receipt',
+  [EXPENSE_SOURCE.VENMO]: 'Venmo CSV',
+  [EXPENSE_SOURCE.BANK]: 'Bank statement',
+};
 
 export const EMAIL_TYPE = {
   EXPENSE: 'EXPENSE',
