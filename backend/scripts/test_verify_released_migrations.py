@@ -109,9 +109,7 @@ class ReleasedMigrationVerificationTest(unittest.TestCase):
             MODULE.verify_files(self.resources, self.manifest)
 
     def test_manifest_rejects_unknown_location(self) -> None:
-        self.manifest.write_text(
-            f"{'0' * 64}  migration-other/V1__init.sql\n", encoding="utf-8"
-        )
+        self.manifest.write_text(f"{'0' * 64}  migration-other/V1__init.sql\n", encoding="utf-8")
 
         with self.assertRaisesRegex(ValueError, "invalid checksum manifest line"):
             MODULE.load_manifest(self.manifest)
@@ -146,9 +144,7 @@ class ReleasedMigrationVerificationTest(unittest.TestCase):
             frozen,
         )
 
-        self.assertEqual(
-            ["M: backend/src/main/resources/db/migration/V10__released.sql"], changed
-        )
+        self.assertEqual(["M: backend/src/main/resources/db/migration/V10__released.sql"], changed)
 
     def test_migrations_first_added_after_base_are_not_treated_as_modified(self) -> None:
         frozen = MODULE.frozen_paths_from_base_tree(

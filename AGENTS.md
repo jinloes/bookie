@@ -98,7 +98,22 @@ high-signal working set:
 | `@Tag("slow")` | `./gradlew slowTest` | Tests that wait on real timers, polling, or restarts (durable intake worker, shadow restore). Run when touching those areas |
 | `@Tag("llm")` | `./gradlew llmTest` | Real LLM calls; on demand only |
 
-`./gradlew check` and CI run `test` + `slowTest`. Format with `./gradlew spotlessApply` under JDK 21 (google-java-format fails on newer JDKs).
+`./gradlew check` and CI run `test` + `slowTest`.
+
+## Formatting
+
+Formatting is part of every code change, not a separate request. After your last edit and before
+final tests, always run the formatter for each language you touched, without being asked. Never
+report a task as done or commit with unformatted files; CI fails on them. If a formatter cannot run,
+say so in your summary.
+
+- **Java, Gradle:** `./gradlew spotlessApply` in `backend/` under JDK 21 (google-java-format fails on newer JDKs)
+- **JS, TS, CSS, HTML, JSON, YAML (repo-wide):** `npm run format` in `frontend/`
+- **Rust:** `cargo fmt` in `frontend/src-tauri/`
+- **Python:** `uvx ruff@0.17.8 format` from the repo root
+- **PowerShell:** `./scripts/Format-PowerShell.ps1` (add `-InstallAnalyzer` on first use)
+
+Markdown and SQL are not auto-formatted; released migrations must stay byte-identical.
 
 ## Documentation Maintenance
 

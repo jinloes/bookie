@@ -31,7 +31,7 @@ const jpackageOutDir = join(backendDir, 'build', 'jpackage');
 const entries = readdirSync(jpackageOutDir);
 if (entries.length !== 1) {
   throw new Error(
-    `Expected exactly one entry in ${jpackageOutDir}, found: ${entries.join(', ') || '(none)'}`,
+    `Expected exactly one entry in ${jpackageOutDir}, found: ${entries.join(', ') || '(none)'}`
   );
 }
 const producedImage = join(jpackageOutDir, entries[0]);

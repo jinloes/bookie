@@ -1,5 +1,5 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 
 const BACKEND_URL = 'http://localhost:48763';
 
@@ -28,4 +28,4 @@ export default defineConfig({
       '/api': BACKEND_URL,
     },
   },
-})
+});

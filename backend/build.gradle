@@ -67,7 +67,10 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	options.compilerArgs.addAll(['-Xlint:deprecation', '-Xlint:unchecked'])
+	options.compilerArgs.addAll([
+		'-Xlint:deprecation',
+		'-Xlint:unchecked'
+	])
 }
 
 // JDK 21+ warns on (and future JDKs block) Mockito's dynamic agent self-attach, so load it
@@ -142,10 +145,13 @@ spotless {
 	java {
 		googleJavaFormat()
 	}
+	groovyGradle {
+		greclipse()
+	}
 }
 
-// Formatting is enforced by `spotlessCheck` in CI (see .github/workflows/ci.yml) so a PR that
-// doesn't match Google Java Format fails the build instead of being silently reformatted at
+// Formatting is enforced by `spotlessCheck` in CI (see .github/workflows/ci.yml) so a PR with
+// unformatted Java or Gradle files fails the build instead of being silently reformatted at
 // compile time. Run `./gradlew spotlessApply` locally before committing to auto-fix formatting.
 
 // Packages the backend as a self-contained native app-image (bundled JRE, no system Java
@@ -176,14 +182,14 @@ tasks.register('jpackageImage', Exec) {
 	doFirst {
 		def jarFile = bootJarFile.get().asFile
 		def jpackageExe = javaToolchains.launcherFor(java.toolchain).get().executablePath.asFile.parentFile.toPath()
-			.resolve(org.gradle.internal.os.OperatingSystem.current().isWindows() ? 'jpackage.exe' : 'jpackage')
-			.toFile()
+				.resolve(org.gradle.internal.os.OperatingSystem.current().isWindows() ? 'jpackage.exe' : 'jpackage')
+				.toFile()
 		commandLine jpackageExe, '--type', 'app-image',
-			'--input', jarFile.parentFile,
-			'--main-jar', jarFile.name,
-			'--name', 'bookie-backend',
-			'--app-version', jpackageVersion,
-			'--dest', outputDir.get().asFile,
-			'--java-options', '-Dfile.encoding=UTF-8'
+				'--input', jarFile.parentFile,
+				'--main-jar', jarFile.name,
+				'--name', 'bookie-backend',
+				'--app-version', jpackageVersion,
+				'--dest', outputDir.get().asFile,
+				'--java-options', '-Dfile.encoding=UTF-8'
 	}
 }

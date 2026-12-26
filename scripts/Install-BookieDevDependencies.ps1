@@ -10,6 +10,7 @@
   - Node.js LTS                 frontend and Tauri CLI
   - Rustup                      Tauri desktop shell
   - Visual Studio Build Tools   MSVC linker Rust needs on Windows (C++ workload)
+  - uv                          runs the ruff Python formatter
   - Docker Desktop              SQL Server Testcontainers tests (./gradlew sqlServerTest)
   - 1Password CLI               scripts/Set-BookieLocalConfig.ps1
   - GitHub Copilot CLI          AI parsing via the logged-in Copilot user
@@ -22,7 +23,7 @@
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-  [ValidateSet('Java', 'Node', 'Rust', 'BuildTools', 'Docker', 'OnePassword', 'Copilot')]
+  [ValidateSet('Java', 'Node', 'Rust', 'BuildTools', 'Uv', 'Docker', 'OnePassword', 'Copilot')]
   [string[]]$Skip = @()
 )
 
@@ -37,11 +38,12 @@ $packages = @(
   @{ Key = 'Node'; Id = 'OpenJS.NodeJS.LTS'; Name = 'Node.js LTS'; Command = 'node' }
   @{ Key = 'Rust'; Id = 'Rustlang.Rustup'; Name = 'Rustup'; Command = 'rustup' }
   @{
-    Key = 'BuildTools'
-    Id = 'Microsoft.VisualStudio.2022.BuildTools'
-    Name = 'Visual Studio Build Tools (C++)'
+    Key      = 'BuildTools'
+    Id       = 'Microsoft.VisualStudio.2022.BuildTools'
+    Name     = 'Visual Studio Build Tools (C++)'
     Override = '--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
   }
+  @{ Key = 'Uv'; Id = 'astral-sh.uv'; Name = 'uv'; Command = 'uv' }
   @{ Key = 'Docker'; Id = 'Docker.DockerDesktop'; Name = 'Docker Desktop'; Command = 'docker' }
   @{ Key = 'OnePassword'; Id = 'AgileBits.1Password.CLI'; Name = '1Password CLI'; Command = 'op' }
   @{ Key = 'Copilot'; Id = 'GitHub.Copilot'; Name = 'GitHub Copilot CLI'; Command = 'copilot' }

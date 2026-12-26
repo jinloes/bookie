@@ -1,0 +1,7 @@
+# Prettier pads Markdown table columns, which inflates the docs agents load (see AGENTS.md).
+*.md
+
+# Generated
+frontend/src/generated/
+frontend/package-lock.json
+coverage/

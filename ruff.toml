@@ -1,0 +1,5 @@
+# Keep in step with the ruff version in .github/workflows/ci.yml.
+required-version = "==0.17.8"
+line-length = 100
+# Ruff also formats Python blocks in Markdown by default.
+include = ["*.py"]

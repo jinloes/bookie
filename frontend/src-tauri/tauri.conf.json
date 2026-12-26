@@ -43,10 +43,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDExRTNCMTMwMkQwOEU2QTEKUldTaDVnZ3RNTEhqRVhOSmlyM01aRGxpT2xabHhoVDJ3aXR2dGhPNFFJOTg0dU1OdTdHUlhVOUkK",
-      "endpoints": [
-        "https://github.com/jinloes/bookie/releases/latest/download/latest.json"
-      ]
+      "endpoints": ["https://github.com/jinloes/bookie/releases/latest/download/latest.json"]
     }
   }
 }
-

@@ -28,7 +28,8 @@ The frontend is a **React + Vite** app delivered as a **Tauri 2** desktop applic
 
 ## Code Style
 
-- All code is auto-formatted by **Prettier** (100 char line width, 2 spaces, single quotes, ES5 trailing commas)
+- All code is auto-formatted by **Prettier** (100 char line width, 2 spaces, single quotes, ES5 trailing commas; config in the root `.prettierrc`)
+- Rust in `src-tauri/` is formatted with `cargo fmt`
 - All code must pass **ESLint** with no errors (warnings are acceptable)
 - Prettier and ESLint are integrated to avoid conflicting rules
 - Use standard React patterns: hooks, functional components, composition

@@ -176,8 +176,7 @@ def verify_base_diff(repository_root: Path, base_sha: str) -> None:
     changed = released_paths_changed(diff.stdout, frozen_paths)
     if changed:
         raise ValueError(
-            "released migrations were modified, deleted, or renamed:\n  "
-            + "\n  ".join(changed)
+            "released migrations were modified, deleted, or renamed:\n  " + "\n  ".join(changed)
         )
 
 

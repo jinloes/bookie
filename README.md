@@ -36,6 +36,7 @@ docs/architecture/    Topic docs indexed from ARCHITECTURE.md
 - Java 21+
 - Node.js 22 (see `frontend/package.json` `engines`)
 - Rust toolchain (required for Tauri; on Windows also the Visual Studio C++ build tools)
+- [uv](https://docs.astral.sh/uv/) (only for formatting the Python scripts)
 - Docker (only for `./gradlew sqlServerTest`)
 
 On Windows, `.\scripts\Install-BookieDevDependencies.ps1` installs these plus the 1Password and
@@ -246,6 +247,18 @@ Released migration checks can be run without a database:
 cd backend
 python3 scripts/verify_released_migrations.py
 python3 -m unittest scripts/test_verify_released_migrations.py
+```
+
+## Formatting
+
+CI rejects unformatted code. To fix formatting locally, run from the repository root:
+
+```bash
+(cd backend && ./gradlew spotlessApply)       # Java and Gradle (needs JDK 21)
+(cd frontend && npm run format)               # JS, TS, CSS, HTML, JSON and YAML, repo-wide
+(cd frontend/src-tauri && cargo fmt)          # Rust
+uvx ruff@0.17.8 format                        # Python (needs uv)
+pwsh scripts/Format-PowerShell.ps1 -InstallAnalyzer  # PowerShell
 ```
 
 ## API Contract

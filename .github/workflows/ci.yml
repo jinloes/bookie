@@ -26,7 +26,7 @@ jobs:
         run: npm ci
         working-directory: frontend
 
-      - name: Check frontend code formatting
+      - name: Check JS, TS, CSS, HTML, JSON and YAML formatting
         run: npm run format:check
         working-directory: frontend
 
@@ -41,6 +41,21 @@ jobs:
       - name: Run frontend tests
         run: npm test
         working-directory: frontend
+
+  script-formatting:
+    name: Python and PowerShell formatting
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check Python formatting
+        run: pipx run ruff==0.17.8 format --check
+
+      - name: Check PowerShell formatting
+        shell: pwsh
+        run: ./scripts/Format-PowerShell.ps1 -Check -InstallAnalyzer
 
   openapi-contract:
     name: OpenAPI client parity
@@ -168,6 +183,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check Rust formatting
+        run: cargo fmt --check
+        working-directory: frontend/src-tauri
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
