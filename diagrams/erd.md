@@ -3,15 +3,9 @@
 The schema is split into bounded views so the Mermaid diagrams remain readable. These diagrams show
 application-owned tables and their important columns and relationships as of Flyway V25 (V20 retired
 the legacy expense, income, pending and payer-mirror tables; V25 retired `financial_categories`,
-`legacy_category_map`, legacy category-history tables, and the embedded JobRunr tables). Generated
-PNG previews are included for Markdown viewers that do not execute Mermaid.
+`legacy_category_map`, legacy category-history tables, and the embedded JobRunr tables).
 
 ## Catalog and Report Policy
-
-![Catalog and report policy ERD](rendered/erd-catalog-report-policy.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -105,8 +99,6 @@ erDiagram
   COUNTERPARTIES ||--o{ COUNTERPARTY_ACCOUNTS : has
 ```
 
-</details>
-
 V20 renamed `payers`, `payer_aliases` and `payer_accounts` to `counterparties`,
 `counterparty_aliases` and `counterparty_accounts` (column `payer_id` → `counterparty_id`) after
 dropping the V12 mirror, so counterparty IDs and native identity generation are unchanged. V25
@@ -114,11 +106,6 @@ retired `financial_categories` and `legacy_category_map` so `neutral_categories`
 `category_reporting_mappings` are the sole category and report-line tables.
 
 ## Unified Ledger
-
-![Unified ledger ERD](rendered/erd-unified-ledger.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -174,18 +161,11 @@ erDiagram
   FINANCIAL_TRANSACTIONS ||--o{ TRANSACTION_IMPORT_REFERENCES : imports
 ```
 
-</details>
-
 `financial_transactions` is the only financial record table. Deletes tombstone the row
 (`deleted_at`). Historically, V13 copied the legacy `incomes` and `expenses` rows into it through
 `legacy_transaction_map`; V20 verified exact parity and dropped all three.
 
 ## Durable Intake
-
-![Durable intake ERD](rendered/erd-durable-intake.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -268,8 +248,6 @@ erDiagram
   INBOX_ITEMS o|--o{ BACKGROUND_JOBS : executes
 ```
 
-</details>
-
 `inbox_items` is the only intake table. `neutral_category_id` references `neutral_categories` and
 `selected_counterparty_id` references `counterparties`. `background_jobs` is the single durable
 outbox table: each job references either `inbox_item_id` or `source_external_id` (enforced by
@@ -278,11 +256,6 @@ dropped the V21 `EVENT_PUBLICATION` registry, and V25 dropped `background_jobs.e
 `jobrunr_*` tables.
 
 ## Classification and Integration Settings
-
-![Classification and integration settings ERD](rendered/erd-classification-settings.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -373,8 +346,6 @@ erDiagram
   PROPERTIES ||--o{ EMAIL_KEYWORD_PROPERTY_HISTORY : inferred_from
   COUNTERPARTIES ||--o{ EMAIL_KEYWORD_PAYER_HISTORY : inferred_from
 ```
-
-</details>
 
 The history tables keep their `payer_*` table and column names, but their foreign keys follow the
 renamed `counterparties` table. V25 retired `payer_category_history` and

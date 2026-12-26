@@ -54,7 +54,7 @@ backend/src/main/java/com/bookie/
     infrastructure/  JPA stores, unified report query, and catalog reference adapters
   reporting/
     api/             /api/reports transport contract and report DTOs
-    application/     Cashflow and Schedule E use cases over ledger/report-policy ports
+    application/     Cashflow, Schedule E and tax-summary use cases over ledger/report-policy ports
     domain/          Immutable report results
   intake/
     api/             /api/v2/inbox: list, save, dismiss, reparse, SSE, Venmo and bank imports,
@@ -78,6 +78,7 @@ backend/src/main/java/com/bookie/
   datalifecycle/
     backup/     OneDrive backups and restore entry points
     migration/  Versioned integrity manifests and lossless reconciliation
+    portable/   Vendor-neutral archive export and import, and backup encryption
     restore/    Shadow staging, durable restore journal, activation, rollback
   util/         Small shared parsing helpers (dates, account numbers)
 backend/src/main/resources/
@@ -88,6 +89,9 @@ frontend/
     src/        App setup (lib.rs), backend lifecycle, crash supervisor, restore restart, tray
     tauri.conf.json
   vite.config.js  Builds to frontend/dist (consumed by Tauri)
+docs/
+  architecture/  Topic docs indexed from ARCHITECTURE.md
+  features/      One spec per feature: flow, constraints, costs and options
 diagrams/
   architecture.md       Mermaid runtime, module, and intake architecture
   erd.md                Mermaid entity-relationship diagrams by bounded context

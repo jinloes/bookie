@@ -1,7 +1,8 @@
 # Migration Safety
 
 Released Flyway migrations are immutable. Every migration listed in
-`src/main/resources/db/migration-checksums.sha256` (currently V1–V19) is frozen; new migrations are
+`src/main/resources/db/migration-checksums.sha256` (currently H2 V1–V21 and the SQL Server V24
+baseline) is frozen; new migrations are
 frozen by a later release procedure. CI runs:
 
 ```bash
@@ -55,13 +56,11 @@ row is exactly represented in the ledger, inbox and counterparty mirror; only th
 tables dropped and `payers*` renamed to `counterparties*`.
 
 V21 (`V21__event_publication_registry.sql`) creates `EVENT_PUBLICATION`, the Spring Modulith JDBC
-event publication registry, verbatim from the Modulith 1.4 H2 schema (without `IF NOT EXISTS`).
-Flyway owns it: `spring.modulith.events.jdbc.schema-initialization.enabled=false`. Completed
-publications are deleted (`completion-mode=DELETE`) and outstanding ones are not republished on
-restart; `EventPublicationResubmitter` retries incomplete ones instead.
+event publication registry. V22 (`V22__inbox_less_receipt_moves.sql`) turns its unfinished receipt
+filings into `MOVE_RECEIPT` jobs and drops the table.
 
-V20 and V21 are above the highest frozen version, so they need no manifest entry until a later
-release procedure freezes them.
+Migrations newer than the frozen ones need no manifest entry until a later release procedure freezes
+them. They still cannot change once merged, because CI compares them with the base tree.
 
 ## Integrity manifests
 
@@ -78,7 +77,7 @@ The manifest contains hashes rather than raw row values. It is deterministic for
 database and can be written as machine-readable JSON with
 `MigrationIntegrityManifestCodec`. Reconciliation is fail-closed: additive tables are allowed,
 but every table, row, and pre-existing column from the pre-migration manifest must remain
-byte-semantically equivalent, except the fixed set of tables V20 retires. Those may disappear;
+byte-semantically equivalent, except the fixed set of tables V20 and V25 retire. Those may disappear;
 `FLYWAY_SCHEMA_HISTORY` and the transient `EVENT_PUBLICATION` registry are not compared at all;
 the renamed `PAYERS*` tables must match their `COUNTERPARTIES*` successor counts, and legacy income
 plus expense totals per direction and year must equal the active ledger totals afterwards.
@@ -86,8 +85,7 @@ New tables and columns are allowed; reconciliation projects post-migration rows 
 pre-migration columns so additive schema changes cannot hide a changed legacy value. A migration
 that deliberately rewrites a column registers it in `MigrationReconciler.REWRITTEN_COLUMNS`
 under its version; that column alone is skipped, and only for upgrades crossing that version, so the
-migration must carry its own postcheck. V23 registers
-`ACTIVITY_REPORTING_PROFILE_ASSIGNMENTS.EFFECTIVE_FROM`.
+migration must carry its own postcheck. V23 and V25 currently register columns there.
 
 `assertFinancialParity` compares legacy and target ledger aggregates without exposing financial row
 contents.

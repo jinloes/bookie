@@ -33,8 +33,9 @@
   imports ledger repositories. The ledger's only `LedgerReportQuery`, `UnifiedLedgerReportQuery`,
   reads active `FinancialTransaction` rows and resolves each effective neutral category mapping
   into immutable cashflow and Schedule E totals.
-- The Dashboard and Tax Report consume these report endpoints rather than reconstructing totals
-  independently from transaction lists.
+- The Dashboard and Tax Report take their totals from these report endpoints rather than adding up
+  transaction lists. The Dashboard's monthly chart and recent lists are the exception: the browser
+  builds them from the period's transactions.
 
 ## Unified Ledger
 
@@ -85,10 +86,11 @@
   processing); `DELETE /{id}` dismisses an item.
 - `GET /events` streams `inbox-updated` events (`{id, state, origin, proposedDirection}`); the UI
   also polls while any item is transient, because an SSE event can be missed.
-- `POST /imports/venmo` (multipart `file`, optional `counterpartyId`, `activityId`, `propertyId`)
-  creates READY Venmo income items for review.
-- `POST /imports/bank` (multipart OFX/QFX `file`, optional `activityId`) creates one READY `BANK`
-  income item per new deposit; debits are skipped. The import reference is `BANK|ofx:<sha256>`,
+- `POST /imports/venmo` (multipart `file`, optional `counterpartyId`, `activityId`, `propertyId`,
+  `direction`) creates one READY `VENMO` item per new row that matches `direction`.
+- `POST /imports/bank` (multipart OFX/QFX `file`, optional `activityId`, `direction`) creates one
+  READY `BANK` item per new row that matches `direction`. For both imports, `direction` is `INCOME`,
+  `EXPENSE` or `BOTH`, and defaults to `INCOME`. The bank import reference is `BANK|ofx:<sha256>`,
   hashed from the bank ID, account ID and FITID, so re-imports of overlapping statements dedupe
   and the account number is never stored. The file is not archived, so saved rows have no
   attachment.

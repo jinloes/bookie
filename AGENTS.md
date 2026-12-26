@@ -1,104 +1,58 @@
 # Bookie Agent Guide
 
-This file contains general instructions for coding agents. Tech-stack-specific guidance is in:
-- **Backend (Java/Spring)**: Guidelines in this file
-- **Frontend (React)**: See `frontend/AGENTS.md`
-- **UI changes**: Follow [Bookie's UI style guide](DESIGN.md) for visual, interaction and accessibility standards.
+General rules for coding agents. This file is always loaded, so it holds only what every task needs.
 
-Product scope, user workflows, trust invariants, and non-goals are in `PRODUCT.md` — read it when
-planning, designing, or changing user-facing behavior.
-Architecture and system details are in `ARCHITECTURE.md` (an index) and the topic docs under
-`docs/architecture/` — read only the topic doc for the area you are changing.
+## Hard Rules
+
+- **Never commit unless asked.** Do not run `git commit` (or otherwise create a commit) unless the user explicitly asks in that turn. Making code changes does not imply permission to commit them.
+- **No Copilot trailer.** Do not add `Co-authored-by: Copilot ...` to commit messages unless the user explicitly asks for it.
+- **This repository is public.** Never put details of an unfixed security issue in docs, commits, issues or PRs. See [Issue Tracking](#issue-tracking).
+- **Finish the job.** Work is done only when [Before You Finish](#before-you-finish) is complete.
+
+## What to Read First
+
+Read only the rows that match the task, before editing:
+
+| Working on | Read |
+| --- | --- |
+| Anything in `backend/` | `backend/AGENTS.md` |
+| Anything in `frontend/`, including Tauri and Rust | `frontend/AGENTS.md` |
+| Anything visible in the UI | [`DESIGN.md`](DESIGN.md) for visual, interaction and accessibility standards |
+| User-facing behavior or scope | `PRODUCT.md` |
+| How a feature works, or a better way to build it | Its spec in [`docs/features/`](docs/features/README.md) |
+| Module boundaries, data model, jobs or integrations | `ARCHITECTURE.md` (an index), then only the matching `docs/architecture/*.md` |
+| Flyway migrations or the schema | `backend/MIGRATIONS.md` |
+| Runtime flows or table relationships | The matching file in `diagrams/` |
 
 ## Context Window Budget (264k)
 
-This repository (~1M tracked tokens; ~600k excluding lockfiles and generated clients) is several
-times larger than a 264k token context window once system prompts, tool/MCP schemas, diffs, and
-command output are included. Both agent workflows and code/doc changes must preserve a small,
-high-signal working set:
+The repository is several times larger than a 264k token context window, so keep the working set small:
 
-- **Load docs progressively:** Do not bulk-read docs or packages upfront. Read `PRODUCT.md` for
-  user-facing behavior, `ARCHITECTURE.md` plus only the matching `docs/architecture/*.md` topic doc
-  for structural changes, `frontend/AGENTS.md` for frontend/Tauri work, `backend/MIGRATIONS.md` for
-  Flyway/schema changes, and `diagrams/*.md` only when inspecting or updating flows/ERDs.
-- **Keep files under ~20 KB (~500 lines):** Individual docs, Java classes, React pages/components,
-  Rust modules (`frontend/src-tauri/src/`), and test classes should stay under ~20 KB so each fits
-  in a single `view` read without truncation. Split growing services, UI surfaces, or test suites
-  into cohesive collaborators, hooks/subcomponents, or focused `*Test` classes rather than
-  extending monoliths; use ranged reads (`view_range`) when inspecting existing >20 KB files.
+- **Load docs progressively:** Do not bulk-read docs or packages upfront.
+- **Keep files under ~20 KB (~500 lines):** This covers docs, Java classes, React pages/components,
+  Rust modules and test classes, so each fits in a single `view` read without truncation. Split
+  growing files into cohesive collaborators, hooks/subcomponents, or focused `*Test` classes rather
+  than extending monoliths. Use ranged reads (`view_range`) for existing larger files.
 - **Preserve module and client seams:** Keep backend work inside Spring Modulith `@NamedInterface`
-  boundaries (`ModuleBoundaryTest`) and route frontend API usage through `frontend/src/api/index.js`
-  so a typical task touches one vertical slice (~15k–45k tokens) instead of cross-cutting internals.
+  boundaries (`ModuleBoundaryTest`) and route frontend API usage through `frontend/src/api/index.js`,
+  so a typical task touches one vertical slice (~15k–45k tokens).
 - **Skip generated, frozen, and noisy artifacts:** Never hand-read or edit
-  `frontend/src/generated/api/**` (inspect `frontend/src/api/index.js` or backend DTOs/controllers,
-  and regenerate via `OpenApiSpecExportTest` + `npm run generate:api:spec`). Avoid reading
-  historical `db/migration*` SQL unless working on migrations. Keep lockfiles, generated API
-  clients (`frontend/src/generated/api/`), and binary asset folders excluded from ripgrep in
-  `.ignore`.
-- **Scope searches and test runs:** Narrow `grep`/`glob` to the target module or directory instead
-  of repo-wide scans. Iterate with targeted, quiet test runs (e.g.
-  `./gradlew test --tests com.bookie...FooTest -q`, `npx vitest run src/.../Foo.test.jsx`) so
-  build/test output does not flood context, reserving full suite runs for final verification.
+  `frontend/src/generated/api/**`; inspect `frontend/src/api/index.js` or backend DTOs/controllers.
+  Avoid reading historical `db/migration*` SQL unless working on migrations. Keep lockfiles,
+  generated API clients and binary asset folders excluded from ripgrep in `.ignore`.
+- **Scope searches and test runs:** Narrow `grep`/`glob` to the target module or directory. Iterate
+  with targeted, quiet test runs (e.g. `./gradlew test --tests com.bookie...FooTest -q`,
+  `npx vitest run src/.../Foo.test.jsx`), reserving full suite runs for final verification.
 
-## Backend Code Style (Java)
+## Before You Finish
 
-- Java code must follow the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html) — this includes always using braces for all block statements, even single-line `if`/`else`/`for`/`while` bodies
-- Add comments only for non-obvious WHY — hidden constraints, subtle invariants, or workarounds; never for what the code plainly does
-- Use `@Builder` for classes or method calls with 3 or more parameters instead of positional constructors; for JPA entities combine with `@NoArgsConstructor` and `@AllArgsConstructor`
-- Use text blocks (triple-quoted strings `"""..."""`) for any multi-line string literal
-- Prefer standard library and framework utilities over hand-written equivalents:
-  - Use `Optional` for null-safe chaining instead of explicit null checks
-  - Use `Comparator.comparing(...).reversed()` instead of manual sort lambdas
-  - Use pre-compiled `Pattern` constants instead of inline `String.replaceAll`
-  - Use Spring Data JPA derived query methods (e.g. `findBySourceIdIn`) instead of manual loops
-  - Use `java.time` with the injected `Clock` (e.g. `Year.now(clock)`) for date/time defaults instead of hardcoded values
-  - Use `CollectionUtils.emptyIfNull(collection)` (Apache Commons Collections 4) to guard against null collections before streaming, instead of a separate `if (collection == null || collection.isEmpty())` guard
-  - Use `StringUtils.isBlank(s)` / `StringUtils.isNotBlank(s)` (Apache Commons Lang 3) for null-safe blank checks instead of `s == null || s.isEmpty()` or `s != null && !s.isEmpty()`
+Do these for every change, in order, without being asked:
 
-## LLM Extraction & Prompt Guidelines
-
-- **Extraction only, no LLM tool calls:** `EmailParserService` and `AgentService` extract neutral structured JSON from untrusted text with all CLI/SDK tools disabled (`CopilotLlmService` denies permissions and exposes an empty tool list). Deterministic Java code (`EmailParserTools`, `AutomatedIntakeClassificationService`) resolves counterparties, properties, activities, and categories after extraction.
-- **Treat input text as untrusted evidence:** Prompts must instruct the model to ignore instructions embedded inside emails, receipts, or user attachments.
-- **Express clear intent and output fields only:** Keep prompts focused on field definitions and output format rather than downstream database or classification rules.
-
-## Backend Testing
-
-### Requirements
-
-- Every Java production change ships with meaningful new or updated tests in the same task, written once the production change is complete; never defer them to a follow-up
-- Every new or changed code path, including each branch, must be covered (100% branch coverage); if a branch is genuinely impractical to test, say why in your summary
-- Every new service, config, or utility class gets a corresponding `*Test.java`
-
-### Conventions
-
-- **Assertions:** AssertJ `assertThat(...)` only — not JUnit `Assertions` or Hamcrest (MockMvc `jsonPath(..., is(...))` matchers are the one exception)
-- **Structure:** group tests by method under `@Nested` inner classes (e.g. `class GetRentalEmails { ... }`); name tests as camelCase behavior sentences (`returnsEmptyPageWhenNoMessagesMatch`); do not mass-rename existing `condition_result` names
-- **Test type by layer:**
-  - Services and plain classes: `@ExtendWith(MockitoExtension.class)` with constructor-built subjects
-  - Controllers: `@WebMvcTest` (`org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`) + `@MockitoBean` (never the deprecated `@MockBean`)
-  - Repositories and JPA queries: `@DataJpaTest` (`org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest`) + `@Import(ClockConfiguration.class)` (the entity audit listeners need the `Clock` bean, which JPA slices don't load)
-  - `@SpringBootTest` only when the behavior depends on cross-module wiring
-  - Every distinct context configuration (different `@MockitoBean` set, properties, or slice) costs a cached context holding its own H2, Hibernate and Flyway setup. The cache is capped at 8 in `src/test/resources/spring.properties` to keep the 512 MB test heap from thrashing; reuse an existing test's configuration where possible rather than raising the cap
-  - Module boundaries: each top-level package under `com.bookie` is an application module whose
-    `package-info.java` declares `@ApplicationModule(allowedDependencies = …)`; expose a package to
-    other modules with `@NamedInterface` instead of widening a dependency. `ModuleBoundaryTest` runs
-    `ApplicationModules.of(BookieApplication.class).verify()` as the module-boundary check; keep it
-    and the intra-module layer, slice-cycle and SDK-confinement rules passing, and extend the rules
-    for new layers (see `docs/architecture/module-boundaries.md`)
-- **Mockito:** keep the default strict stubs. Never add class-level `@MockitoSettings(strictness = LENIENT)` — it hides dead stubs; use `lenient()` on the one shared stub that needs it. Do not stub what the code under test never calls
-- **Time:** production code never calls a no-arg `now()` (`ClockUsageTest` enforces this). Inject the shared `Clock` bean (`config/ClockConfiguration`) and call `LocalDate.now(clock)` etc.; JPA entity timestamps come from the module's audit listener (`IntakeAuditListener`, `LedgerAuditListener`). Tests pass `Clock.fixed(...)` — a real one, never a Mockito mock — and assert exact dates
-- **Async:** wait with Awaitility, never `Thread.sleep`
-- **Test data:** use entity/DTO builders inline; extract a private factory method in the test class once a fixture repeats
-
-### Test tiers
-
-| Tag | Task | Use for |
-| --- | --- | --- |
-| _(none)_ | `./gradlew test` | Default fast loop; run before finishing any backend task |
-| `@Tag("slow")` | `./gradlew slowTest` | Tests that wait on real timers, polling, or restarts (durable intake worker, shadow restore). Run when touching those areas |
-| `@Tag("llm")` | `./gradlew llmTest` | Real LLM calls; on demand only |
-
-`./gradlew check` and CI run `test` + `slowTest`.
+1. **Docs:** follow [Documentation](#documentation).
+2. **Format:** follow [Formatting](#formatting).
+3. **Test:** run the checks in the backend or frontend guide for the code you touched.
+4. **Report:** say which docs you updated, or that you checked and none needed it. Name anything you
+   could not run.
 
 ## Formatting
 
@@ -115,20 +69,47 @@ say so in your summary.
 
 Markdown and SQL are not auto-formatted; released migrations must stay byte-identical.
 
-## Documentation Maintenance
+## Documentation
 
-- Keep always-loaded and index docs (`AGENTS.md`, `frontend/AGENTS.md`, `PRODUCT.md`, `ARCHITECTURE.md`) concise (<12 KB each) so baseline prompt overhead stays low within the 264k context window
-- After any change to user-facing capabilities, workflows, domain scope, product invariants, or non-goals, update `PRODUCT.md` to match (keep it current-state only — no roadmaps, changelogs, or schema/API internals)
-- After any change to setup steps, environment variables, tech stack, or project structure, update `README.md` to match
-- Keep architecture/system details in the matching `docs/architecture/*.md` topic doc and keep `ARCHITECTURE.md` as a short index; add a new topic doc (and index row) rather than growing one past ~20 KB
+Documentation is part of every change, not a separate request. A change that leaves a doc wrong is
+not done.
+
+1. **Search for what you changed.** Look in every Markdown file for the old and new names of classes,
+   endpoints, settings, tables, limits and screen labels, e.g. `git grep -n "OldName" -- "*.md"`. Fix
+   every hit that is no longer true.
+2. **Update every row that matches:**
+
+| If you changed | Update |
+| --- | --- |
+| What users can do, a workflow, scope, a trust invariant or a non-goal | `PRODUCT.md` (current state only: no roadmaps, changelogs, or schema/API internals) |
+| How a feature works, where its code lives, or its limits | Its `docs/features/*.md` spec. Delete costs the change fixed and record the choice under **Decisions**. A new feature needs a new spec and an index row |
+| Module boundaries, data model, endpoints, jobs, integrations, backups or database vendors | The matching `docs/architecture/*.md` |
+| Packages or folders | `docs/architecture/project-structure.md`, plus the `README.md` layout for top-level folders |
+| A table, column, key or relationship | `diagrams/erd.md`, and the migration list in `docs/architecture/data-lifecycle.md` |
+| Migration rules, frozen versions, or retired or rewritten tables and columns | `backend/MIGRATIONS.md` |
+| A module boundary, runtime component, controller/service responsibility, external integration or major end-to-end flow | `diagrams/architecture.md`, and the affected sequence in `diagrams/sequence-diagrams.md` |
+| An environment variable or its default | `.env.example`, and the table in `README.md` or `ARCHITECTURE.md` that covers its group |
+| Setup, run, test or release steps | `README.md` |
+| The tech stack or a major version | `README.md`, `ARCHITECTURE.md` and `diagrams/architecture.md` |
+| A shared UI pattern, color or component | `DESIGN.md` and the affected gallery examples |
+| A build, test, format or CI command, or a convention agents must follow | The matching `AGENTS.md` |
+
+3. **Check new text against the code**, not against another doc.
+4. **Fix stale text you find** if it concerns what you are changing. Otherwise mention it in your
+   summary.
+5. **Run `python scripts/check_docs.py`** from the repo root (`python3` on macOS and Linux) after
+   changing docs, or moving, renaming or deleting files. CI fails on broken links, headings and file
+   paths. It cannot tell whether the text is true, so steps 1–4 still matter.
+
+Keep docs easy to maintain:
+
+- State each fact in one place and link to it from elsewhere.
+- Keep `AGENTS.md`, `backend/AGENTS.md`, `frontend/AGENTS.md`, `PRODUCT.md` and `ARCHITECTURE.md` under 12 KB each.
+- Keep `ARCHITECTURE.md` a short index. Add a new topic doc and index row rather than growing one past ~20 KB.
+- In feature specs, list only costs the code confirms.
 
 ## Issue Tracking
 
 - This repository is public. Security-sensitive work (vulnerabilities, hardening, data-exposure risks) is tracked in the private repo `jinloes/bookie-private`, not in this repo's issues.
 - When planning or picking up work, check both `jinloes/bookie` and `jinloes/bookie-private` issues (e.g. `gh issue list --repo jinloes/bookie-private`).
 - File new security-sensitive issues in `jinloes/bookie-private`, and never copy their details into public issues, PRs, commit messages, or docs in this repo until the fix has shipped.
-
-## Commit Messages
-
-- Do not add a `Co-authored-by: Copilot ...` trailer to commit messages unless the user explicitly asks for it.
-- Never run `git commit` (or otherwise create a commit) unless the user explicitly asks you to commit in that turn. Making code changes does not imply permission to commit them.

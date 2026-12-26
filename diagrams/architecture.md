@@ -1,17 +1,9 @@
 # Bookie Architecture Diagrams
 
 These Mermaid diagrams show the runtime topology, modular-monolith boundaries, and durable intake
-execution model. Generated PNG previews are included for Markdown viewers that do not execute
-Mermaid, including IntelliJ installations without Mermaid support. See
-[`../ARCHITECTURE.md`](../ARCHITECTURE.md) for the detailed contracts. The PNG previews may lag the
-Mermaid source; the source is authoritative.
+execution model. See [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for the detailed contracts.
 
 ## Runtime Architecture
-
-![Bookie runtime architecture](rendered/architecture-runtime.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 flowchart TB
@@ -28,7 +20,7 @@ flowchart TB
     Catalog["Catalog<br/>household, activity, property, counterparty,<br/>neutral category, report policy"]
     Ledger["Ledger<br/>financial transactions"]
     Intake["Intake<br/>inbox, extraction, sources, outbox poller"]
-    Reporting["Reporting<br/>cashflow + Schedule E"]
+    Reporting["Reporting<br/>cashflow + tax summaries"]
     Lifecycle["Data lifecycle<br/>Flyway, portable backup, shadow restore"]
     Integrations["Typed integration ports"]
 
@@ -66,18 +58,11 @@ flowchart TB
   Integrations -->|local login or token| AI
 ```
 
-</details>
-
 In development, Vite serves the UI on port `5173` and proxies `/api` to port `48763`. In packaged
 builds, Tauri serves the frontend assets, owns the backend process, waits for readiness before
 showing the window, and performs bounded restart supervision.
 
 ## Module Dependencies
-
-![Bookie module dependencies](rendered/architecture-capability-dependencies.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 flowchart LR
@@ -103,18 +88,11 @@ flowchart LR
   Integrations --> Providers
 ```
 
-</details>
-
 The arrows are the `@ApplicationModule(allowedDependencies = …)` declarations; `module :: *`
 admits only that module's named interfaces. `config` and `util` depend on no other module, and
 provider SDK types remain inside integration adapters.
 
 ## Durable Intake Execution
-
-![Bookie durable intake execution](rendered/architecture-durable-intake.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 flowchart TB
@@ -134,8 +112,6 @@ flowchart TB
   Providers --> Finish
   Finish -->|updates| Save
 ```
-
-</details>
 
 Disallowed job types remain `AVAILABLE` without consuming attempts. Expired `LEASED` rows are
 reclaimed automatically on subsequent polls, and `finish` verifies the active `lease_owner` token so

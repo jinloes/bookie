@@ -27,6 +27,12 @@ Detailed contracts live in `docs/architecture/`. Read only the doc for the area 
 | [`integrations.md`](docs/architecture/integrations.md) | Outlook, OneDrive, LLM, document and Tauri plugin boundaries. |
 | [`data-lifecycle.md`](docs/architecture/data-lifecycle.md) | Flyway migrations, released-migration rules, backup restore safety, H2/Azure SQL vendors, encrypted portable backups, and the Azure SQL migration runbook. |
 
+## Feature Specs
+
+[`docs/features/`](docs/features/README.md) has one file per feature: how it works today, its
+constraints, known costs, and options to review. Read the matching file before changing how a feature
+works or comparing ways to build it.
+
 ## Key Conventions
 
 - All API routes are prefixed with `/api`
@@ -57,8 +63,8 @@ Detailed contracts live in `docs/architecture/`. Read only the doc for the area 
 
 ## Diagrams
 
-Diagrams live in `diagrams/` as Markdown files with Mermaid source. Generated PNG previews under
-`diagrams/rendered/` provide consistent rendering in GitHub and IntelliJ:
+Diagrams live in `diagrams/` as Markdown files with Mermaid source, which GitHub renders directly.
+IntelliJ needs Mermaid support turned on:
 
 - [`diagrams/architecture.md`](diagrams/architecture.md) — runtime topology, module dependencies,
   and durable intake execution
@@ -67,11 +73,7 @@ Diagrams live in `diagrams/` as Markdown files with Mermaid source. Generated PN
 - [`diagrams/sequence-diagrams.md`](diagrams/sequence-diagrams.md) — desktop startup, AI proposal
   save, automated intake, inbox save, reporting, and backup restore flows
 
-- After any schema change that adds, removes, or renames a table, column, key, or relationship,
-  update `diagrams/erd.md` before considering the task complete
-- After any change that materially alters a module boundary, runtime component, controller/service
-  responsibility, external integration, or major end-to-end flow, update
-  `diagrams/architecture.md` and the affected sequence in `diagrams/sequence-diagrams.md`
+The [documentation checklist](AGENTS.md#documentation) says when each diagram must be updated.
 
 ## Environment Variables
 

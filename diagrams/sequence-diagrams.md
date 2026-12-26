@@ -1,16 +1,9 @@
 # Bookie Major Flow Sequence Diagrams
 
-These Mermaid sequence diagrams cover the system's major end-to-end flows. Generated PNG previews
-are included for Markdown viewers that do not execute Mermaid. The diagrams emphasize transaction
+These Mermaid sequence diagrams cover the system's major end-to-end flows. They emphasize transaction
 boundaries, explicit user confirmation, asynchronous execution, and failure-safe restore behavior.
-The PNG previews may lag the Mermaid source; the source is authoritative.
 
 ## Desktop Startup and Supervision
-
-![Desktop startup and supervision sequence](rendered/sequence-desktop-startup.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -46,14 +39,7 @@ sequenceDiagram
   end
 ```
 
-</details>
-
 ## AI Proposal and Explicit Save
-
-![AI proposal and explicit save sequence](rendered/sequence-ai-proposal-save.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -88,14 +74,7 @@ sequenceDiagram
   UI->>UI: Invalidate transactions, inbox, and report queries
 ```
 
-</details>
-
 ## Automated Intake Discovery and Parsing
-
-![Automated intake discovery and parsing sequence](rendered/sequence-automated-intake.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -131,14 +110,7 @@ sequenceDiagram
   Note over UI,DB: Poll-while-transient is the fallback if SSE is missed
 ```
 
-</details>
-
 ## Review Queue Save and External Synchronization
-
-![Review queue save and external synchronization sequence](rendered/sequence-review-save.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -175,12 +147,7 @@ sequenceDiagram
   end
 ```
 
-</details>
-
 ## Manual Receipt Filing
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -213,18 +180,11 @@ sequenceDiagram
   end
 ```
 
-</details>
-
 Only the manual create path publishes `TransactionRecorded`; a rolled-back create records and files
 nothing. An inbox receipt save records the transaction without the event; its durable
 `MOVE_RECEIPT` job moves the file after commit (see above).
 
 ## Reporting
-
-![Reporting sequence](rendered/sequence-reporting.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -236,25 +196,18 @@ sequenceDiagram
   participant Policy as ReportPolicyResolver
 
   User->>UI: Open report or change filters
-  UI->>API: GET /api/reports/cashflow or /schedule-e
+  UI->>API: GET /api/reports/cashflow or /tax-summary
   API->>Service: Request period + owner/activity filters
   Service->>Query: Query immutable aggregate totals
   Query->>Query: Aggregate active financial_transactions
   Query-->>Service: Totals by activity/category
   Service->>Policy: Resolve effective profile and category mappings
   Policy-->>Service: Included report lines or explicit parity error
-  Service-->>API: Cashflow or Schedule E result
+  Service-->>API: Cashflow or tax-summary result
   API-->>UI: Authoritative server-side report
 ```
 
-</details>
-
 ## Backup Restore
-
-![Backup restore sequence](rendered/sequence-backup-restore.png)
-
-<details>
-<summary>Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -300,5 +253,3 @@ sequenceDiagram
     UI-->>User: Leave candidate staged and require manual backend restart
   end
 ```
-
-</details>

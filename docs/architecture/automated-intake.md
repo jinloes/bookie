@@ -78,13 +78,15 @@ becomes ready at `ApplicationReadyEvent` and polls `background_jobs` every five 
 session. The `sqlserver` vendor always uses `ON_DEMAND` so Azure SQL serverless can auto-pause. In
 that mode `OnDemandIntakeDrainer` runs passes only when there is work: after Ready (to catch up on
 work queued while the app was closed), after a save or import hint, and on `POST /api/intake/drain`
-(202), which the app calls on window focus as its recovery check. There is no timed recovery drain,
-so a lost kickoff or a retry that falls due after draining stopped waits for the next startup,
-kickoff or focus. It polls every poll interval until no job is due or leased for a quiet period,
-then stops the worker and holds no database session. Outlook and OneDrive auto-import run once at
+(202), which the app calls on window focus as its recovery check. It polls every poll interval until
+no job is due or leased for a 60-second quiet period, then stops the worker and holds no database
+session. When it stops, it sets one timer for the earliest scheduled retry. There is no periodic
+recovery drain, so a lost kickoff waits for that timer or the next startup, kickoff or focus.
+Outlook and OneDrive auto-import run once at
 startup (`bookie.auto-import.startup-only`) and on demand through `POST /api/auto-import/run` (the
-Inbox "Check for new items" action) instead of on a timer. Frontend polls are bounded to two minutes
-after the last change and resume on window focus or an inbox invalidation.
+Inbox "Check for new items" action) instead of on a timer. Frontend polls are bounded to four
+minutes after the last change (`BOUNDED_POLL_IDLE_MS`) and resume on window focus or an inbox
+invalidation.
 
 `BackgroundJobService.claimDue` claims up to `maxJobsPerPoll` allowed due rows (`AVAILABLE` with
 `available_at <= now`, or `LEASED` with `lease_expires_at <= now`) in one short transaction before

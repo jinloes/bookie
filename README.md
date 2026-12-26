@@ -6,9 +6,12 @@ A household income and expense tracking desktop app built with Spring Boot, Reac
 
 - `PRODUCT.md` for product scope, core user workflows, trust invariants, and non-goals
 - [DESIGN.md](DESIGN.md) for UI standards and paired light/dark examples
-- `AGENTS.md` for coding-agent instructions, style rules, and testing requirements
+- `AGENTS.md` for coding-agent rules and the documentation checklist, with style and testing rules in
+  `backend/AGENTS.md` and `frontend/AGENTS.md`
 - `ARCHITECTURE.md` for the architecture overview, conventions, and environment variables, with
   detailed topic docs under `docs/architecture/`
+- [docs/features/](docs/features/README.md) for how each feature works, its constraints and known
+  costs, and options to review
 
 ## Repo Layout
 
@@ -22,6 +25,7 @@ frontend/             React + Vite + Tauri desktop app
   src-tauri/
 diagrams/             Mermaid architecture, ERD, and major-flow sequences
 docs/architecture/    Topic docs indexed from ARCHITECTURE.md
+docs/features/        One spec per feature: flow, constraints, costs and options
 ```
 
 ## Tech Stack
@@ -249,6 +253,16 @@ python3 scripts/verify_released_migrations.py
 python3 -m unittest scripts/test_verify_released_migrations.py
 ```
 
+### Documentation
+
+CI rejects Markdown that links to a missing file or heading, or names a source file that does not
+exist. To check locally, run from the repository root:
+
+```bash
+python3 scripts/check_docs.py
+python3 -m unittest scripts/test_check_docs.py
+```
+
 ## Formatting
 
 CI rejects unformatted code. To fix formatting locally, run from the repository root:
@@ -301,8 +315,8 @@ For each OS (macOS, Windows, Linux) the workflow:
    platform plus `latest.json` (used by the in-app updater).
 
 Review the draft release on GitHub and publish it manually — nothing is public until then. Once
-published, existing installs auto-detect the update via the endpoint configured in
-`tauri.conf.json`'s `plugins.updater.endpoints`.
+published, existing installs find the update when the user clicks **Check for Updates** in Settings,
+using the endpoint in `tauri.conf.json`'s `plugins.updater.endpoints`.
 
 Required repo secret: `TAURI_SIGNING_PRIVATE_KEY` (the Tauri updater signing private key;
 generate a keypair with `npx tauri signer generate` and set the public key in

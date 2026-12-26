@@ -6,7 +6,8 @@ expenses across rental properties, employment, self-employment, and unclassified
 handing bank credentials to third-party aggregators or auto-committing unreviewed AI output.
 
 For technical architecture, module boundaries, schemas, and API contracts, see
-[`ARCHITECTURE.md`](ARCHITECTURE.md).
+[`ARCHITECTURE.md`](ARCHITECTURE.md). For how each feature works today, its costs, and other ways to
+build it, see [`docs/features/`](docs/features/README.md).
 
 ## Target User & Operating Model
 
@@ -64,8 +65,8 @@ For technical architecture, module boundaries, schemas, and API contracts, see
 ### 3. Reconciliation (`Reconciliation`)
 
 - Highlights unlinked OneDrive receipts, saved ledger transactions still on `Needs Classification`,
-  and pending, processing, or failed Review Queue items so missing or unreviewed records are caught
-  before tax-season reporting.
+  and ready or failed Review Queue items so missing or unreviewed records are caught before
+  tax-season reporting.
 
 ### 4. Reporting (`Dashboard` & `Tax Report`)
 
@@ -109,8 +110,9 @@ For technical architecture, module boundaries, schemas, and API contracts, see
 
 ## Explicit Non-Goals
 
-- **Not tax-filing or tax-advice software:** Organizes records and produces cashflow and Schedule E
-  summaries for tax prep; does not compute tax liability, depreciation schedules, or file returns.
+- **Not tax-filing or tax-advice software:** Organizes records and produces cashflow, Schedule E,
+  Schedule C and W-2 summaries for tax prep; does not compute tax liability, depreciation schedules,
+  or file returns.
 - **Not a multi-tenant SaaS:** Built for a single household's trusted desktop workflow, not
   multi-organization tenancy, role-based access control, or public web hosting.
 - **Not a live bank-feed or payment product:** Does not integrate with Plaid/aggregators, track

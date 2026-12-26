@@ -1,6 +1,6 @@
 # Frontend Agent Guide
 
-This file contains instructions for coding agents working on the frontend. General instructions are in the root `AGENTS.md`.
+This file contains instructions for coding agents working on the frontend. General instructions, including the documentation checklist, are in the root [`AGENTS.md`](../AGENTS.md).
 
 ## UI changes
 
@@ -86,6 +86,15 @@ npm test           # Run tests (if applicable)
 - All code must pass `npm run lint` with no errors
 - Do not commit unformatted code
 - Do not skip linting checks
+
+After any Rust change in `src-tauri/`, run the same checks as CI:
+
+```bash
+cd frontend/src-tauri
+cargo fmt
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --lib --locked
+```
 
 ## Dependencies
 
